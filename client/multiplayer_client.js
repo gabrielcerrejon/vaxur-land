@@ -1,7 +1,18 @@
-// Real-time WebSocket + automatic HTTP iframe-fallback multiplayer & shared world sync client for GeminIsland.
+// Real-time WebSocket + HTTP iframe-fallback + Cloud Firestore serverless multiplayer & voice sync client for VAXUR LAND.
+
+import {
+  clearLiveMapPresence,
+  publishLiveMapPresence,
+  sendFirestoreVoiceSignal,
+  subscribeFirestoreVoiceSignals,
+  subscribeLiveMapPresence,
+} from "./firebase_profile.js";
 
 const PING_INTERVAL_MS = 25_000;
 const POSE_TICK_MS = 95;
+const FIRESTORE_POSE_TICK_MS = 260;
+const FIRESTORE_KEEPALIVE_MS = 14_000;
+const FIRESTORE_STALE_PEER_MS = 45_000;
 const HTTP_POLL_INTERVAL_MS = 220;
 const WS_OPEN_TIMEOUT_MS = 2_400;
 const WS_UPGRADE_RETRY_MS = 28_000;
@@ -13,6 +24,7 @@ const RECONNECT_MAX_MS = 12_000;
 const RECONNECT_BACKOFF_FACTOR = 1.8;
 const PROFILE_MIN_INTERVAL_MS = 210;
 const EMOTE_MIN_INTERVAL_MS = 260;
+const CHAT_MIN_INTERVAL_MS = 500;
 
 const APPEARANCE_KEYS = [
   "skin",
@@ -123,9 +135,9 @@ function normalizeClientProfile(raw) {
   return { name, appearance };
 }
 
-function shouldSendPoseUpdate(nextPose, prevPose, nowMs, lastSentMs) {
+function shouldSendPoseUpdate(nextPose, prevPose, nowMs, lastSentMs, keepaliveMs = POSE_KEEPALIVE_MS) {
   if (!prevPose) return true;
-  if (nowMs - lastSentMs >= POSE_KEEPALIVE_MS) return true;
+  if (nowMs - lastSentMs >= keepaliveMs) return true;
 
   if (
     nextPose.mode !== prevPose.mode ||
@@ -171,6 +183,7 @@ export function createMultiplayerClient(options = {}) {
     onPeerPose,
     onPeerProfile,
     onPeerEmote,
+    onPeerChat,
     onPeerLeave,
     onVoiceSignal,
     onVoiceState,
@@ -182,6 +195,10 @@ export function createMultiplayerClient(options = {}) {
   let selfId = null;
   let onlineCount = 0;
 
+  // Auth identity for friend-linking & Firestore serverless multiplayer
+  let authUid = "";
+  let authProfile = null;
+
   // HTTP `/api/mp` fallback state when WebSocket upgrade is blocked by an iframe proxy
   let httpModeActive = false;
   let httpSessionId = null;
@@ -189,6 +206,22 @@ export function createMultiplayerClient(options = {}) {
   let httpPollTimer = null;
   let httpPollInFlight = false;
   let wsRetryTimer = null;
+  let backendUnavailable = false;
+
+  // Cloud Firestore serverless realtime transport (when static hosting has no /ws or /api/mp)
+  let firestoreModeActive = false;
+  let firestoreWelcomeSent = false;
+  let firestorePresenceUnsub = null;
+  let firestoreVoiceUnsub = null;
+  let firestoreVoiceRoom = null;
+  let firestorePoseTimer = null;
+  let firestoreReaperTimer = null;
+  let firestorePublishInFlight = false;
+  let firestorePublishQueued = false;
+  let firestoreLastVoiceState = { muted: false, deafened: false, speaking: false };
+  let firestoreLastChat = { text: "", atMs: 0 };
+  let firestoreLastEmote = { kind: "", atMs: 0 };
+  const firestorePeers = new Map();
 
   let reconnectTimer = null;
   let reconnectAttempts = 0;
@@ -200,6 +233,7 @@ export function createMultiplayerClient(options = {}) {
   let lastPoseSentAt = 0;
   let lastProfileSentAt = 0;
   let lastEmoteSentAt = 0;
+  let lastChatSentAt = 0;
   let latestProfileCache = null;
 
   function setOnlineCount(nextCount) {
@@ -218,7 +252,7 @@ export function createMultiplayerClient(options = {}) {
   }
 
   function isConnected() {
-    return isWsOpen() || httpModeActive;
+    return isWsOpen() || httpModeActive || firestoreModeActive;
   }
 
   function queueHttpEvent(payload) {
@@ -268,12 +302,329 @@ export function createMultiplayerClient(options = {}) {
     return normalizeClientPose(getLocalPose?.());
   }
 
+  function buildAuthMeta() {
+    return {
+      ...(authUid ? { uid: authUid } : {}),
+      ...(authProfile?.division ? { division: authProfile.division } : {}),
+      ...(typeof authProfile?.level === "number" ? { level: authProfile.level } : {}),
+    };
+  }
+
+  // ── Firestore Serverless Realtime Transport ────────────────────────────────
+
+  function syncFirestoreVoiceRoomSubscription(roomId) {
+    const targetRoom = roomId && ROOM_ID_RE.test(roomId) ? roomId : null;
+    if (targetRoom === firestoreVoiceRoom) return;
+    if (firestoreVoiceUnsub) {
+      firestoreVoiceUnsub();
+      firestoreVoiceUnsub = null;
+    }
+    firestoreVoiceRoom = targetRoom;
+    if (!targetRoom || !firestoreModeActive || !authUid || disposed) return;
+
+    const sinceMs = Date.now() - 4_000;
+    firestoreVoiceUnsub = subscribeFirestoreVoiceSignals(
+      targetRoom,
+      authUid,
+      sinceMs,
+      (sigMsg) => {
+        if (disposed || !firestoreModeActive) return;
+        onVoiceSignal?.(sigMsg);
+      },
+    );
+  }
+
+  async function publishFirestoreStateNow(force = false) {
+    if (disposed || !firestoreModeActive || !authUid || !multiplayerEnabled) return false;
+    const pose = resolveCurrentPose();
+    const now = Date.now();
+    if (
+      !force &&
+      !shouldSendPoseUpdate(pose, lastSentPose, now, lastPoseSentAt, FIRESTORE_KEEPALIVE_MS)
+    ) {
+      return false;
+    }
+
+    syncFirestoreVoiceRoomSubscription(pose.room);
+
+    if (firestorePublishInFlight) {
+      firestorePublishQueued = true;
+      return true;
+    }
+
+    firestorePublishInFlight = true;
+    lastSentPose = pose;
+    lastPoseSentAt = now;
+
+    const profile = resolveCurrentProfile();
+    try {
+      await publishLiveMapPresence({
+        profile: authProfile,
+        pose,
+        appearance: { ...profile.appearance, name: profile.name },
+        voiceState: firestoreLastVoiceState,
+        chatText: firestoreLastChat.text,
+        chatAtMs: firestoreLastChat.atMs,
+        emoteKind: firestoreLastEmote.kind,
+        emoteAtMs: firestoreLastEmote.atMs,
+      });
+    } finally {
+      firestorePublishInFlight = false;
+      if (firestorePublishQueued && firestoreModeActive && !disposed) {
+        firestorePublishQueued = false;
+        void publishFirestoreStateNow(false);
+      }
+    }
+    return true;
+  }
+
+  function applyFirestorePeersSnapshot(peers) {
+    if (disposed || !firestoreModeActive) return;
+    const now = Date.now();
+    const activeIds = new Set();
+    const freshPeers = [];
+
+    for (const raw of peers) {
+      if (!raw || !raw.id || raw.id === authUid) continue;
+      if (now - Number(raw.updatedAtMs || 0) > FIRESTORE_STALE_PEER_MS) continue;
+      activeIds.add(raw.id);
+      freshPeers.push(raw);
+    }
+
+    const nextCount = freshPeers.length + 1;
+
+    if (!firestoreWelcomeSent) {
+      firestoreWelcomeSent = true;
+      selfId = authUid;
+      firestorePeers.clear();
+      for (const p of freshPeers) {
+        firestorePeers.set(p.id, {
+          ...p,
+          _lastChatAtMs: Number(p.chatAtMs) || 0,
+          _lastEmoteAtMs: Number(p.emoteAtMs) || 0,
+          _appSig: JSON.stringify(p.appearance || {}) + "|" + (p.name || ""),
+        });
+      }
+      setOnlineCount(nextCount);
+      onWelcome?.({
+        type: "mp_welcome",
+        selfId,
+        onlineCount: nextCount,
+        players: freshPeers,
+      });
+      return;
+    }
+
+    setOnlineCount(nextCount);
+
+    for (const prevId of [...firestorePeers.keys()]) {
+      if (!activeIds.has(prevId)) {
+        firestorePeers.delete(prevId);
+        onPeerLeave?.(prevId, { type: "mp_leave", id: prevId, onlineCount: nextCount });
+      }
+    }
+
+    for (const p of freshPeers) {
+      const prev = firestorePeers.get(p.id);
+      const appSig = JSON.stringify(p.appearance || {}) + "|" + (p.name || "");
+      const chatAtMs = Number(p.chatAtMs) || 0;
+      const emoteAtMs = Number(p.emoteAtMs) || 0;
+
+      if (!prev) {
+        firestorePeers.set(p.id, {
+          ...p,
+          _lastChatAtMs: chatAtMs,
+          _lastEmoteAtMs: emoteAtMs,
+          _appSig: appSig,
+        });
+        onPeerJoin?.(p, { type: "mp_join", onlineCount: nextCount, player: p });
+        if (chatAtMs > 0 && now - chatAtMs < 6_500 && p.chatText) {
+          onPeerChat?.({
+            id: p.id,
+            uid: p.uid,
+            name: p.name,
+            text: p.chatText,
+            room: p.room,
+            ts: chatAtMs,
+          });
+        }
+        continue;
+      }
+
+      if (appSig !== prev._appSig || p.division !== prev.division || p.level !== prev.level) {
+        onPeerProfile?.({
+          id: p.id,
+          uid: p.uid,
+          name: p.name,
+          division: p.division,
+          level: p.level,
+          appearance: p.appearance,
+        });
+      }
+
+      if (
+        p.x !== prev.x ||
+        p.y !== prev.y ||
+        p.z !== prev.z ||
+        p.yaw !== prev.yaw ||
+        p.pitch !== prev.pitch ||
+        p.anim !== prev.anim ||
+        p.mode !== prev.mode ||
+        p.room !== prev.room ||
+        p.ride !== prev.ride ||
+        p.seat !== prev.seat
+      ) {
+        onPeerPose?.({
+          type: "mp_pose",
+          id: p.id,
+          mode: p.mode,
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          yaw: p.yaw,
+          pitch: p.pitch,
+          vx: p.vx,
+          vz: p.vz,
+          anim: p.anim,
+          ride: p.ride,
+          seat: p.seat,
+          room: p.room,
+        });
+      }
+
+      if (emoteAtMs > prev._lastEmoteAtMs && p.emoteKind) {
+        onPeerEmote?.({ id: p.id, kind: p.emoteKind });
+      }
+
+      if (chatAtMs > prev._lastChatAtMs && p.chatText) {
+        onPeerChat?.({
+          id: p.id,
+          uid: p.uid,
+          name: p.name,
+          text: p.chatText,
+          room: p.room,
+          ts: chatAtMs,
+        });
+      }
+
+      if (
+        p.room &&
+        p.room === firestoreVoiceRoom &&
+        (p.voiceMuted !== prev.voiceMuted ||
+          p.voiceDeafened !== prev.voiceDeafened ||
+          p.voiceSpeaking !== prev.voiceSpeaking)
+      ) {
+        onVoiceState?.({
+          id: p.id,
+          name: p.name,
+          room: p.room,
+          muted: Boolean(p.voiceMuted),
+          deafened: Boolean(p.voiceDeafened),
+          speaking: Boolean(p.voiceSpeaking),
+        });
+      }
+
+      firestorePeers.set(p.id, {
+        ...p,
+        _lastChatAtMs: Math.max(prev._lastChatAtMs, chatAtMs),
+        _lastEmoteAtMs: Math.max(prev._lastEmoteAtMs, emoteAtMs),
+        _appSig: appSig,
+      });
+    }
+  }
+
+  function stopFirestoreTransport(clearDoc = false) {
+    const prevUid = authUid;
+    firestoreModeActive = false;
+    firestoreWelcomeSent = false;
+    if (firestorePresenceUnsub) {
+      firestorePresenceUnsub();
+      firestorePresenceUnsub = null;
+    }
+    if (firestoreVoiceUnsub) {
+      firestoreVoiceUnsub();
+      firestoreVoiceUnsub = null;
+    }
+    firestoreVoiceRoom = null;
+    if (firestorePoseTimer !== null) {
+      clearInterval(firestorePoseTimer);
+      firestorePoseTimer = null;
+    }
+    if (firestoreReaperTimer !== null) {
+      clearInterval(firestoreReaperTimer);
+      firestoreReaperTimer = null;
+    }
+    firestorePeers.clear();
+    if (clearDoc && prevUid) {
+      void clearLiveMapPresence(prevUid);
+    }
+  }
+
+  function startFirestoreTransport() {
+    if (disposed || !multiplayerEnabled || isWsOpen() || httpModeActive) return;
+    if (firestoreModeActive) return;
+    if (!authUid) {
+      // Wait for Google Sign-In before opening Firestore listeners
+      return;
+    }
+
+    firestoreModeActive = true;
+    firestoreWelcomeSent = false;
+    selfId = authUid;
+    lastSentPose = null;
+    lastPoseSentAt = 0;
+    setOnlineCount(1);
+
+    firestorePresenceUnsub = subscribeLiveMapPresence(
+      authUid,
+      (peers) => {
+        applyFirestorePeersSnapshot(peers);
+      },
+      () => {
+        // Non-fatal; Firestore SDK retries automatically
+      },
+    );
+
+    void publishFirestoreStateNow(true);
+
+    firestorePoseTimer = setInterval(() => {
+      void publishFirestoreStateNow(false);
+    }, FIRESTORE_POSE_TICK_MS);
+
+    firestoreReaperTimer = setInterval(() => {
+      if (!firestoreModeActive || disposed) return;
+      const now = Date.now();
+      let changed = false;
+      for (const [id, peer] of firestorePeers.entries()) {
+        if (now - Number(peer.updatedAtMs || 0) > FIRESTORE_STALE_PEER_MS) {
+          firestorePeers.delete(id);
+          changed = true;
+          onPeerLeave?.(id, {
+            type: "mp_leave",
+            id,
+            onlineCount: Math.max(1, firestorePeers.size + 1),
+          });
+        }
+      }
+      if (changed) {
+        setOnlineCount(Math.max(1, firestorePeers.size + 1));
+      }
+    }, 5_000);
+  }
+
+  // ── WS / HTTP Protocol Actions ─────────────────────────────────────────────
+
   function sendHello() {
     if (!multiplayerEnabled || !isConnected()) return false;
+    if (firestoreModeActive) {
+      void publishFirestoreStateNow(true);
+      return true;
+    }
     const profile = resolveCurrentProfile();
     const pose = resolveCurrentPose();
     const ok = safeSendJson({
       t: "hello",
+      ...buildAuthMeta(),
       name: profile.name,
       appearance: profile.appearance,
       ...pose,
@@ -288,6 +639,9 @@ export function createMultiplayerClient(options = {}) {
 
   function syncPoseTick(force = false) {
     if (!multiplayerEnabled || !isConnected()) return false;
+    if (firestoreModeActive) {
+      return publishFirestoreStateNow(force);
+    }
     const rawPose = getLocalPose?.();
     if (!rawPose && !force) return false;
 
@@ -311,9 +665,15 @@ export function createMultiplayerClient(options = {}) {
   function flushCachedProfile() {
     profileFlushTimer = null;
     if (!multiplayerEnabled || !isConnected() || !latestProfileCache) return false;
+    if (firestoreModeActive) {
+      lastProfileSentAt = Date.now();
+      void publishFirestoreStateNow(true);
+      return true;
+    }
     const now = Date.now();
     const ok = safeSendJson({
       t: "profile",
+      ...buildAuthMeta(),
       name: latestProfileCache.name,
       appearance: latestProfileCache.appearance,
     });
@@ -327,6 +687,10 @@ export function createMultiplayerClient(options = {}) {
     const normalized = normalizeClientProfile(profile ?? getLocalProfile?.());
     latestProfileCache = normalized;
     if (!multiplayerEnabled || !isConnected()) return false;
+    if (firestoreModeActive) {
+      void publishFirestoreStateNow(true);
+      return true;
+    }
 
     const now = Date.now();
     const elapsed = now - lastProfileSentAt;
@@ -352,17 +716,45 @@ export function createMultiplayerClient(options = {}) {
     if (typeof kind !== "string" || !VALID_EMOTES.has(kind)) return false;
     const now = Date.now();
     if (now - lastEmoteSentAt < EMOTE_MIN_INTERVAL_MS) return false;
-    const ok = safeSendJson({ t: "emote", kind });
-    if (ok) {
-      lastEmoteSentAt = now;
+    lastEmoteSentAt = now;
+    if (firestoreModeActive) {
+      firestoreLastEmote = { kind, atMs: now };
+      void publishFirestoreStateNow(true);
+      return true;
     }
-    return ok;
+    return safeSendJson({ t: "emote", kind });
+  }
+
+  function sendChat(rawText) {
+    if (!multiplayerEnabled || !isConnected()) return false;
+    const text = stripControlChars(rawText).replace(/\s+/g, " ").trim().slice(0, 140);
+    if (!text) return false;
+    const now = Date.now();
+    if (now - lastChatSentAt < CHAT_MIN_INTERVAL_MS) return false;
+    lastChatSentAt = now;
+    if (firestoreModeActive) {
+      firestoreLastChat = { text, atMs: now };
+      void publishFirestoreStateNow(true);
+      return true;
+    }
+    return safeSendJson({ t: "chat", text });
   }
 
   function sendVoiceSignal({ room, to, kind, payload } = {}) {
     if (!multiplayerEnabled || !isConnected()) return false;
     const cleanRoom = sanitizeOptionalId(room, ROOM_ID_RE);
     if (!cleanRoom || typeof kind !== "string" || !VALID_VOICE_SIGNALS.has(kind)) return false;
+    if (firestoreModeActive) {
+      const profile = resolveCurrentProfile();
+      void sendFirestoreVoiceSignal({
+        fromName: profile.name || authProfile?.displayName || "VAXUR",
+        toUid: typeof to === "string" ? to.trim().slice(0, 128) : "",
+        room: cleanRoom,
+        kind,
+        payload,
+      });
+      return true;
+    }
     const msg = {
       t: "voice_signal",
       room: cleanRoom,
@@ -377,6 +769,15 @@ export function createMultiplayerClient(options = {}) {
     if (!multiplayerEnabled || !isConnected()) return false;
     const cleanRoom = sanitizeOptionalId(room, ROOM_ID_RE);
     if (!cleanRoom) return false;
+    if (firestoreModeActive) {
+      firestoreLastVoiceState = {
+        muted: Boolean(muted),
+        deafened: Boolean(deafened),
+        speaking: Boolean(speaking),
+      };
+      void publishFirestoreStateNow(true);
+      return true;
+    }
     return safeSendJson({
       t: "voice_state",
       room: cleanRoom,
@@ -384,6 +785,34 @@ export function createMultiplayerClient(options = {}) {
       deafened: Boolean(deafened),
       speaking: Boolean(speaking),
     });
+  }
+
+  function setAuthUser(user, profile) {
+    const nextUid = user?.uid ? String(user.uid) : "";
+    const prevUid = authUid;
+    authUid = nextUid;
+    authProfile = profile || null;
+
+    if (!nextUid) {
+      if (firestoreModeActive) {
+        stopFirestoreTransport(true);
+        selfId = null;
+        setOnlineCount(0);
+      }
+      return;
+    }
+
+    if (backendUnavailable && !isWsOpen() && !httpModeActive) {
+      if (prevUid && prevUid !== nextUid && firestoreModeActive) {
+        stopFirestoreTransport(false);
+      }
+      startFirestoreTransport();
+      return;
+    }
+
+    if (isConnected()) {
+      sendProfile(profile?.appearance || getLocalProfile?.());
+    }
   }
 
   function forcePoseSync() {
@@ -436,6 +865,12 @@ export function createMultiplayerClient(options = {}) {
     }
   }
 
+  function switchToFirestoreBecauseBackendUnavailable() {
+    backendUnavailable = true;
+    stopHttpFallback(false);
+    startFirestoreTransport();
+  }
+
   async function pumpHttpSync() {
     if (disposed || !httpModeActive || httpPollInFlight || typeof fetch !== "function") {
       return;
@@ -458,7 +893,17 @@ export function createMultiplayerClient(options = {}) {
           events: batch,
         }),
       });
+      if (res.status === 404 || res.status === 405) {
+        // Static host (e.g. Firebase Hosting / Vercel dist/) -> switch to Firestore Realtime!
+        switchToFirestoreBecauseBackendUnavailable();
+        return;
+      }
       if (!res.ok) return;
+      const contentType = res.headers?.get?.("content-type") || "";
+      if (!contentType.toLowerCase().includes("application/json")) {
+        switchToFirestoreBecauseBackendUnavailable();
+        return;
+      }
       const data = await res.json();
       if (!data?.ok || !httpModeActive || disposed) return;
 
@@ -482,7 +927,11 @@ export function createMultiplayerClient(options = {}) {
   }
 
   function startHttpFallback() {
-    if (disposed || httpModeActive || isWsOpen()) return;
+    if (disposed || httpModeActive || firestoreModeActive || isWsOpen()) return;
+    if (backendUnavailable) {
+      startFirestoreTransport();
+      return;
+    }
     httpModeActive = true;
     httpSessionId = null;
     httpOutbox = [];
@@ -499,14 +948,14 @@ export function createMultiplayerClient(options = {}) {
     }, HTTP_POLL_INTERVAL_MS);
 
     wsRetryTimer = setInterval(() => {
-      if (!disposed && httpModeActive && !ws) {
+      if (!disposed && httpModeActive && !backendUnavailable && !ws) {
         connect(true);
       }
     }, WS_UPGRADE_RETRY_MS);
   }
 
   function scheduleReconnect() {
-    if (disposed || reconnectTimer !== null || httpModeActive) return;
+    if (disposed || reconnectTimer !== null || httpModeActive || firestoreModeActive) return;
     const delay = Math.min(
       RECONNECT_MAX_MS,
       Math.round(RECONNECT_MIN_MS * Math.pow(RECONNECT_BACKOFF_FACTOR, reconnectAttempts)),
@@ -575,6 +1024,12 @@ export function createMultiplayerClient(options = {}) {
         }
         break;
       }
+      case "mp_chat": {
+        if (msg.id && msg.id !== selfId) {
+          onPeerChat?.(msg);
+        }
+        break;
+      }
       case "mp_leave": {
         if (typeof msg.onlineCount === "number") {
           setOnlineCount(msg.onlineCount);
@@ -612,7 +1067,10 @@ export function createMultiplayerClient(options = {}) {
   }
 
   function connect(isBackgroundProbe = false) {
-    if (disposed || typeof location === "undefined") {
+    if (disposed || typeof location === "undefined" || backendUnavailable) {
+      if (backendUnavailable && !firestoreModeActive) {
+        startFirestoreTransport();
+      }
       return;
     }
     if (typeof WebSocket === "undefined") {
@@ -661,8 +1119,12 @@ export function createMultiplayerClient(options = {}) {
       }
 
       openedOnce = true;
+      backendUnavailable = false;
       if (httpModeActive) {
         stopHttpFallback(true);
+      }
+      if (firestoreModeActive) {
+        stopFirestoreTransport(true);
       }
 
       reconnectAttempts = 0;
@@ -700,7 +1162,7 @@ export function createMultiplayerClient(options = {}) {
       clearSocketTimers();
 
       if (!openedOnce) {
-        // WebSocket upgrade was rejected or intercepted by iframe proxy -> switch to HTTP sync immediately!
+        // WebSocket upgrade was rejected or static host -> switch to HTTP sync (or Firestore if 404)!
         startHttpFallback();
         return;
       }
@@ -755,6 +1217,7 @@ export function createMultiplayerClient(options = {}) {
     }
     clearSocketTimers();
     stopHttpFallback(true);
+    stopFirestoreTransport(true);
     const activeSocket = ws;
     ws = null;
     selfId = null;
@@ -798,6 +1261,7 @@ export function createMultiplayerClient(options = {}) {
     }
     clearSocketTimers();
     stopHttpFallback(true);
+    stopFirestoreTransport(true);
 
     if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -827,12 +1291,21 @@ export function createMultiplayerClient(options = {}) {
   return {
     sendProfile,
     sendEmote,
+    sendChat,
     sendVoiceSignal,
     sendVoiceState,
+    setAuthUser,
     forcePoseSync,
     getSelfId: () => selfId,
     getOnlineCount: () => onlineCount,
-    getTransport: () => (isWsOpen() ? "ws" : httpModeActive ? "http" : "connecting"),
+    getTransport: () =>
+      isWsOpen()
+        ? "ws"
+        : httpModeActive
+          ? "http"
+          : firestoreModeActive
+            ? "firestore"
+            : "connecting",
     isConnected,
     dispose,
   };

@@ -972,11 +972,20 @@ function disposeObjectGeometries(group) {
   }
 }
 
+const SHARED_OUTLINE_MAT = new THREE.MeshBasicMaterial({
+  color: 0x00e599,
+  side: THREE.BackSide,
+  transparent: true,
+  opacity: 0.9,
+  depthWrite: false,
+});
+
 export function buildCharacterAvatarRig(appearance, options = {}) {
   const {
     isLocalPlayer = false,
     scale = 0.145,
     castShadow = true,
+    enableOutline = !isLocalPlayer,
   } = options;
 
   const s = scale;
@@ -1019,9 +1028,30 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   rightLeg.position.set(-1.12 * s, 4.1 * s, 0);
   bodyPivot.add(rightLeg);
 
+  let highlightRing = null;
+  if (enableOutline) {
+    const ringGeo = new THREE.RingGeometry(0.46, 0.6, 32);
+    ringGeo.rotateX(-Math.PI / 2);
+    const ringMat = new THREE.MeshBasicMaterial({
+      color: 0x00e599,
+      transparent: true,
+      opacity: 0.85,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    highlightRing = new THREE.Mesh(ringGeo, ringMat);
+    highlightRing.position.y = 0.04;
+    highlightRing.visible = false;
+    highlightRing.raycast = () => {};
+    root.add(highlightRing);
+  }
+
   let currentAppearance = sanitizeAppearance(appearance);
   let currentSig = "";
   let fpMode = false;
+  let highlighted = false;
+  let remotePeerIdTag = "";
+  const outlineMeshes = [];
   let gaitPhase = 0;
   let smoothBodyLift = 0;
   let smoothTorsoRx = 0;
@@ -1033,7 +1063,25 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let smoothRightArmRy = 0;
   let smoothRightArmRz = 0;
 
+  function attachPartMesh(pivot, mesh, posX = 0, posY = 0, posZ = 0) {
+    mesh.position.set(posX, posY, posZ);
+    if (remotePeerIdTag) {
+      mesh.userData.remotePeerId = remotePeerIdTag;
+    }
+    pivot.add(mesh);
+    if (enableOutline) {
+      const outline = new THREE.Mesh(mesh.geometry, SHARED_OUTLINE_MAT);
+      outline.position.set(posX, posY, posZ);
+      outline.scale.setScalar(1.09);
+      outline.visible = highlighted;
+      outline.raycast = () => {};
+      pivot.add(outline);
+      outlineMeshes.push(outline);
+    }
+  }
+
   function rebuildParts(cleanApp) {
+    outlineMeshes.length = 0;
     disposeObjectGeometries(torsoPivot);
     disposeObjectGeometries(headPivot);
     disposeObjectGeometries(leftArm);
@@ -1048,47 +1096,64 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       depthLayer: 0,
       castShadow: Boolean(castShadow),
     });
-    torsoMesh.position.set(0, 0, -0.25 * s);
-    torsoPivot.add(torsoMesh);
+    attachPartMesh(torsoPivot, torsoMesh, 0, 0, -0.25 * s);
 
     const headMesh = buildVoxelMesh(sculptHeadVox(cleanApp), {
       scale: vs,
       depthLayer: 1,
       castShadow: Boolean(castShadow),
     });
-    headPivot.add(headMesh);
+    attachPartMesh(headPivot, headMesh, 0, 0, 0);
 
     const lArmMesh = buildVoxelMesh(sculptArmVox(cleanApp, true), {
       scale: vs,
       depthLayer: 3,
       castShadow: limbCast,
     });
-    lArmMesh.position.set(0.18 * s, 0, -0.25 * s);
-    leftArm.add(lArmMesh);
+    attachPartMesh(leftArm, lArmMesh, 0.18 * s, 0, -0.25 * s);
 
     const rArmMesh = buildVoxelMesh(sculptArmVox(cleanApp, false), {
       scale: vs,
       depthLayer: 3,
       castShadow: limbCast,
     });
-    rArmMesh.position.set(-0.18 * s, 0, -0.25 * s);
-    rightArm.add(rArmMesh);
+    attachPartMesh(rightArm, rArmMesh, -0.18 * s, 0, -0.25 * s);
 
     const lLegMesh = buildVoxelMesh(sculptLegVox(cleanApp, true), {
       scale: vs,
       depthLayer: 2,
       castShadow: limbCast,
     });
-    lLegMesh.position.set(-0.25 * s, -0.1 * s, 0);
-    leftLeg.add(lLegMesh);
+    attachPartMesh(leftLeg, lLegMesh, -0.25 * s, -0.1 * s, 0);
 
     const rLegMesh = buildVoxelMesh(sculptLegVox(cleanApp, false), {
       scale: vs,
       depthLayer: 2,
       castShadow: limbCast,
     });
-    rLegMesh.position.set(-0.25 * s, -0.1 * s, 0);
-    rightLeg.add(rLegMesh);
+    attachPartMesh(rightLeg, rLegMesh, -0.25 * s, -0.1 * s, 0);
+  }
+
+  function setHighlighted(active) {
+    const next = Boolean(active);
+    if (next === highlighted) return;
+    highlighted = next;
+    for (const m of outlineMeshes) {
+      m.visible = next;
+    }
+    if (highlightRing) {
+      highlightRing.visible = next;
+    }
+  }
+
+  function setRemotePeerId(id) {
+    remotePeerIdTag = String(id || "");
+    root.userData.remotePeerId = remotePeerIdTag;
+    root.traverse((obj) => {
+      if (obj.isMesh && !outlineMeshes.includes(obj) && obj !== highlightRing) {
+        obj.userData.remotePeerId = remotePeerIdTag;
+      }
+    });
   }
 
   function setAppearance(nextAppearance) {
@@ -1267,7 +1332,37 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     }
   }
 
+  let speechBubble = null;
+  function showSpeechBubble(text) {
+    if (!speechBubble) {
+      speechBubble = createSpeechBubbleSprite();
+      if (speechBubble) {
+        speechBubble.position.set(0, computeNameplateHeight(currentAppearance, s) + 0.34, 0);
+        root.add(speechBubble);
+      }
+    }
+    if (speechBubble) {
+      speechBubble.position.set(0, computeNameplateHeight(currentAppearance, s) + 0.34, 0);
+      speechBubble.userData.showText(text);
+    }
+  }
+
+  function stepSpeechBubble(dt = 0.016) {
+    speechBubble?.userData?.step?.(dt);
+  }
+
   function dispose() {
+    outlineMeshes.length = 0;
+    if (highlightRing) {
+      highlightRing.geometry.dispose();
+      highlightRing.material.dispose();
+      root.remove(highlightRing);
+    }
+    if (speechBubble) {
+      root.remove(speechBubble);
+      speechBubble.userData?.dispose?.();
+      speechBubble = null;
+    }
     disposeObjectGeometries(torsoPivot);
     disposeObjectGeometries(headPivot);
     disposeObjectGeometries(leftArm);
@@ -1291,6 +1386,10 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     getAppearance: () => ({ ...currentAppearance }),
     setAppearance,
     setFirstPersonMode,
+    setHighlighted,
+    setRemotePeerId,
+    showSpeechBubble,
+    stepSpeechBubble,
     applyPose,
     dispose,
   };
@@ -1457,12 +1556,180 @@ function computeNameplateHeight(app, scale = 0.145) {
   return 2.44 * ratio;
 }
 
+function wrapSpeechLines(ctx, text, maxWidth, maxLines = 3) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const lines = [];
+  let cur = "";
+  for (const word of words) {
+    const candidate = cur ? `${cur} ${word}` : word;
+    if (ctx.measureText(candidate).width <= maxWidth) {
+      cur = candidate;
+    } else {
+      if (cur) {
+        lines.push(cur);
+        if (lines.length >= maxLines) break;
+      }
+      if (ctx.measureText(word).width > maxWidth) {
+        let sliced = "";
+        for (const ch of word) {
+          if (ctx.measureText(sliced + ch + "…").width > maxWidth) break;
+          sliced += ch;
+        }
+        cur = sliced + (sliced.length < word.length ? "…" : "");
+      } else {
+        cur = word;
+      }
+    }
+  }
+  if (cur && lines.length < maxLines) {
+    lines.push(cur);
+  } else if (cur && lines.length === maxLines) {
+    const last = lines[maxLines - 1];
+    if (!last.endsWith("…")) {
+      lines[maxLines - 1] = last.slice(0, Math.max(1, last.length - 1)) + "…";
+    }
+  }
+  return lines;
+}
+
+export function createSpeechBubbleSprite() {
+  if (typeof document === "undefined") {
+    return null;
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 96;
+  const ctx = canvas.getContext("2d");
+  const font = "600 24px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif";
+
+  let tex = null;
+  const mat = new THREE.SpriteMaterial({
+    transparent: true,
+    depthTest: true,
+    depthWrite: false,
+    opacity: 0,
+  });
+  const sprite = new THREE.Sprite(mat);
+  sprite.center.set(0.5, 0.0);
+  sprite.visible = false;
+  sprite.raycast = () => {};
+
+  let remainingSec = 0;
+  const TOTAL_SEC = 6.5;
+
+  function showText(rawText) {
+    const clean = String(rawText ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+    if (!clean) return;
+
+    ctx.font = font;
+    const maxTextW = 360;
+    const lines = wrapSpeechLines(ctx, clean, maxTextW, 3);
+    if (!lines.length) return;
+
+    let widest = 0;
+    for (const ln of lines) {
+      widest = Math.max(widest, Math.ceil(ctx.measureText(ln).width));
+    }
+
+    const padX = 24;
+    const padY = 16;
+    const lineH = 30;
+    const tailH = 14;
+    const bubbleW = Math.max(96, Math.min(maxTextW + padX * 2, widest + padX * 2));
+    const bubbleH = lines.length * lineH + padY * 2;
+    const nextW = bubbleW + 12;
+    const nextH = bubbleH + tailH + 12;
+    const dimsChanged = canvas.width !== nextW || canvas.height !== nextH || !tex;
+
+    if (canvas.width !== nextW) canvas.width = nextW;
+    if (canvas.height !== nextH) canvas.height = nextH;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const bx = 6;
+    const by = 6;
+    const r = 18;
+    const cx = bx + bubbleW * 0.5;
+
+    ctx.beginPath();
+    ctx.moveTo(bx + r, by);
+    ctx.arcTo(bx + bubbleW, by, bx + bubbleW, by + bubbleH, r);
+    ctx.arcTo(bx + bubbleW, by + bubbleH, bx, by + bubbleH, r);
+    ctx.lineTo(cx + 10, by + bubbleH);
+    ctx.lineTo(cx, by + bubbleH + tailH);
+    ctx.lineTo(cx - 10, by + bubbleH);
+    ctx.arcTo(bx, by + bubbleH, bx, by, r);
+    ctx.arcTo(bx, by, bx + bubbleW, by, r);
+    ctx.closePath();
+
+    ctx.fillStyle = "rgba(10, 18, 15, 0.94)";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#00e599";
+    ctx.stroke();
+
+    ctx.font = font;
+    ctx.fillStyle = "#f4fbf8";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    for (let i = 0; i < lines.length; i++) {
+      ctx.fillText(lines[i], cx, by + padY + lineH * (i + 0.5));
+    }
+
+    if (dimsChanged) {
+      if (tex) tex.dispose();
+      tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      mat.map = tex;
+      mat.needsUpdate = true;
+    } else {
+      tex.needsUpdate = true;
+    }
+
+    const worldH = 0.145 * (canvas.height / 44);
+    const worldW = worldH * (canvas.width / canvas.height);
+    sprite.scale.set(worldW, worldH, 1);
+    remainingSec = TOTAL_SEC;
+    mat.opacity = 1;
+    sprite.visible = true;
+  }
+
+  function step(dt = 0.016) {
+    if (!sprite.visible) return;
+    remainingSec = Math.max(0, remainingSec - dt);
+    if (remainingSec <= 0) {
+      sprite.visible = false;
+      mat.opacity = 0;
+    } else if (remainingSec < 0.85) {
+      mat.opacity = Math.max(0, remainingSec / 0.85);
+    } else {
+      mat.opacity = 1;
+    }
+  }
+
+  sprite.userData.showText = showText;
+  sprite.userData.step = step;
+  sprite.userData.dispose = () => {
+    if (tex) {
+      tex.dispose();
+      tex = null;
+    }
+    mat.dispose();
+  };
+
+  return sprite;
+}
+
 export class RemotePlayerManager {
   constructor(options = {}) {
     this.options = options;
     this.group = new THREE.Group();
     this.group.name = "remote-player-group";
     this.peers = new Map();
+    this.hoveredPeerId = null;
   }
 
   upsertPeer(peerData) {
@@ -1490,7 +1757,9 @@ export class RemotePlayerManager {
         isLocalPlayer: false,
         scale,
         castShadow: true,
+        enableOutline: true,
       });
+      rig.setRemotePeerId(id);
 
       const nameplate = createNameplateSprite(cleanName);
       if (nameplate) {
@@ -1498,13 +1767,23 @@ export class RemotePlayerManager {
         rig.root.add(nameplate);
       }
 
+      const speechBubble = createSpeechBubbleSprite();
+      if (speechBubble) {
+        speechBubble.position.set(0, computeNameplateHeight(cleanApp, scale) + 0.34, 0);
+        rig.root.add(speechBubble);
+      }
+
       peer = {
         id,
+        uid: typeof peerData.uid === "string" ? peerData.uid : "",
+        division: typeof peerData.division === "string" ? peerData.division : "Explorer",
+        level: Number.isFinite(peerData.level) ? Math.max(1, Math.trunc(peerData.level)) : 1,
         scale,
         name: cleanName,
         appearance: cleanApp,
         rig,
         nameplate,
+        speechBubble,
         mode: peerData.mode === "aerial" ? "aerial" : "walk",
         tx,
         ty,
@@ -1536,8 +1815,11 @@ export class RemotePlayerManager {
       return peer;
     }
 
+    if (typeof peerData.uid === "string" && peerData.uid) peer.uid = peerData.uid;
+    if (typeof peerData.division === "string" && peerData.division) peer.division = peerData.division;
+    if (Number.isFinite(peerData.level)) peer.level = Math.max(1, Math.trunc(peerData.level));
     if (peerData.appearance || typeof peerData.name === "string") {
-      this.updatePeerProfile(id, cleanName, cleanApp);
+      this.updatePeerProfile(id, cleanName, cleanApp, peerData);
     }
     this.updatePeerPose(peerData);
     return peer;
@@ -1583,18 +1865,23 @@ export class RemotePlayerManager {
     }
   }
 
-  updatePeerProfile(idOrObj, name, appearance) {
+  updatePeerProfile(idOrObj, name, appearance, extra = null) {
     const isObj = idOrObj && typeof idOrObj === "object";
     const id = String(isObj ? idOrObj.id : idOrObj || "");
     if (!id) return;
     const nextName = isObj ? idOrObj.name : name;
     const nextApp = isObj ? idOrObj.appearance : appearance;
+    const meta = isObj ? idOrObj : extra;
 
     const peer = this.peers.get(id);
     if (!peer) {
-      this.upsertPeer({ id, name: nextName, appearance: nextApp });
+      this.upsertPeer({ id, name: nextName, appearance: nextApp, ...(meta || {}) });
       return;
     }
+
+    if (typeof meta?.uid === "string" && meta.uid) peer.uid = meta.uid;
+    if (typeof meta?.division === "string" && meta.division) peer.division = meta.division;
+    if (Number.isFinite(meta?.level)) peer.level = Math.max(1, Math.trunc(meta.level));
 
     if (typeof nextName === "string") {
       peer.name = sanitizeName(nextName);
@@ -1606,11 +1893,15 @@ export class RemotePlayerManager {
         ...nextApp,
         name: peer.name,
       });
+      const npH = computeNameplateHeight(
+        peer.appearance,
+        peer.scale ?? this.options.scale ?? 0.145,
+      );
       if (peer.nameplate) {
-        peer.nameplate.position.y = computeNameplateHeight(
-          peer.appearance,
-          peer.scale ?? this.options.scale ?? 0.145,
-        );
+        peer.nameplate.position.y = npH;
+      }
+      if (peer.speechBubble) {
+        peer.speechBubble.position.y = npH + 0.34;
       }
     }
   }
@@ -1619,6 +1910,80 @@ export class RemotePlayerManager {
     const peer = this.peers.get(String(id || ""));
     if (!peer || !peer.nameplate) return;
     peer.nameplate.userData?.setVoiceState?.(voiceState);
+  }
+
+  showPeerChat(id, text) {
+    const peer = this.peers.get(String(id || ""));
+    if (!peer || !peer.speechBubble) return;
+    peer.speechBubble.userData?.showText?.(text);
+  }
+
+  setHoveredPeer(peerId) {
+    const nextId = peerId ? String(peerId) : null;
+    if (nextId === this.hoveredPeerId) return;
+    if (this.hoveredPeerId) {
+      const prev = this.peers.get(this.hoveredPeerId);
+      prev?.rig?.setHighlighted?.(false);
+    }
+    this.hoveredPeerId = nextId;
+    if (nextId) {
+      const next = this.peers.get(nextId);
+      next?.rig?.setHighlighted?.(true);
+    }
+  }
+
+  getPickableRoots(localRoomId = null) {
+    const out = [];
+    for (const peer of this.peers.values()) {
+      const vis = peer.room ? localRoomId === peer.room : localRoomId === null;
+      if (vis && peer.rig?.root?.visible) {
+        out.push(peer.rig.root);
+      }
+    }
+    return out;
+  }
+
+  getPeerInfo(id) {
+    const peer = this.peers.get(String(id || ""));
+    if (!peer) return null;
+    return {
+      id: peer.id,
+      uid: peer.uid || "",
+      name: peer.name || "Explorer",
+      division: peer.division || "Explorer",
+      level: peer.level || 1,
+      room: peer.room || null,
+      mode: peer.mode,
+      x: peer.curX,
+      y: peer.curY,
+      z: peer.curZ,
+    };
+  }
+
+  findNearestPeer(worldX, worldZ, localRoomId = null, maxDist = 4.2, lookDir = null) {
+    let best = null;
+    let bestScore = Infinity;
+    for (const peer of this.peers.values()) {
+      const vis = peer.room ? localRoomId === peer.room : localRoomId === null;
+      if (!vis || !peer.rig?.root?.visible) continue;
+      const px = peer.curX;
+      const pz = peer.curZ;
+      const dx = px - worldX;
+      const dz = pz - worldZ;
+      const d = Math.hypot(dx, dz);
+      if (d > maxDist) continue;
+      let score = d;
+      if (lookDir && d > 0.2) {
+        const dot = (dx * lookDir.x + dz * lookDir.z) / d;
+        if (dot < 0.25) continue;
+        score = d * (1.25 - dot * 0.45);
+      }
+      if (score < bestScore) {
+        bestScore = score;
+        best = this.getPeerInfo(peer.id);
+      }
+    }
+    return best;
   }
 
   triggerPeerEmote(idOrObj, kindArg) {
@@ -1644,9 +2009,16 @@ export class RemotePlayerManager {
     const key = String(idOrObj && typeof idOrObj === "object" ? idOrObj.id : idOrObj || "");
     const peer = this.peers.get(key);
     if (!peer) return;
+    if (this.hoveredPeerId === key) {
+      this.hoveredPeerId = null;
+    }
     if (peer.nameplate) {
       peer.rig.root.remove(peer.nameplate);
       peer.nameplate.userData?.dispose?.();
+    }
+    if (peer.speechBubble) {
+      peer.rig.root.remove(peer.speechBubble);
+      peer.speechBubble.userData?.dispose?.();
     }
     this.group.remove(peer.rig.root);
     peer.rig.dispose();
@@ -1654,6 +2026,7 @@ export class RemotePlayerManager {
   }
 
   clear() {
+    this.hoveredPeerId = null;
     for (const id of Array.from(this.peers.keys())) {
       this.removePeer(id);
     }
@@ -1673,6 +2046,7 @@ export class RemotePlayerManager {
     for (const peer of this.peers.values()) {
       peer.packetAge = Math.min(2.0, peer.packetAge + safeDt);
       peer.waveTimer = Math.max(0, peer.waveTimer - safeDt);
+      peer.speechBubble?.userData?.step?.(safeDt);
 
       if (peer.emoteJumpY > 0 || peer.emoteJumpVy > 0) {
         peer.emoteJumpY += peer.emoteJumpVy * safeDt;

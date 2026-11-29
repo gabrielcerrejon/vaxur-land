@@ -3224,5 +3224,224 @@ body[data-og-capture="1"] .vx-desk-panel {
   }
 }
 
+/* ==========================================================================
+   VAXUR LAND — In-World Chat Bar & Player Interaction Card
+   ========================================================================== */
+
+body[data-og-capture="1"] .vx-chat-wrap,
+body[data-og-capture="1"] .vx-player-card {
+  display: none !important;
+}
+
+.vx-chat-wrap {
+  position: fixed;
+  left: max(14px, env(safe-area-inset-left, 14px));
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  z-index: 16;
+  width: min(320px, calc(100vw - 28px));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: none;
+}
+
+body[data-in-interior="1"] .vx-chat-wrap,
+body[data-walk-mobile="1"] .vx-chat-wrap {
+  bottom: auto;
+  top: calc(max(14px, env(safe-area-inset-top, 14px)) + 44px);
+}
+
+.vx-chat-log {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 124px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.vx-chat-msg {
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(9, 15, 13, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 229, 153, 0.22);
+  font-size: 12px;
+  line-height: 1.35;
+  color: #f1f7f4;
+  word-break: break-word;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.vx-chat-msg strong {
+  color: #00e599;
+  font-weight: 650;
+  margin-right: 5px;
+}
+
+.vx-chat-form {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 5px 4px 10px;
+  border-radius: 12px;
+  background: rgba(9, 15, 13, 0.84);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: var(--shadow-pill);
+  transition: border-color 0.16s ease;
+}
+
+.vx-chat-form:focus-within {
+  border-color: rgba(0, 229, 153, 0.65);
+}
+
+.vx-chat-form input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  outline: none;
+  user-select: text;
+}
+
+.vx-chat-form input::placeholder {
+  color: var(--ink-subtle);
+}
+
+.vx-chat-send-btn {
+  appearance: none;
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 10px;
+  background: rgba(0, 229, 153, 0.18);
+  color: #00e599;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.vx-chat-send-btn:hover {
+  background: #00e599;
+  color: #05110c;
+}
+
+.vx-player-card {
+  position: fixed;
+  top: calc(max(14px, env(safe-area-inset-top, 14px)) + 52px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 36;
+  width: min(330px, calc(100vw - 28px));
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(9, 15, 13, 0.92);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  border: 1px solid rgba(0, 229, 153, 0.36);
+  box-shadow: 0 24px 54px rgba(0, 0, 0, 0.65);
+  color: var(--ink);
+}
+
+.vx-player-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.vx-player-card-id {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.vx-player-card-avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 229, 153, 0.16);
+  border: 1.5px solid rgba(0, 229, 153, 0.55);
+  color: #00e599;
+  font-weight: 700;
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.vx-player-card-meta {
+  min-width: 0;
+}
+
+.vx-player-card-name {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-player-card-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.vx-player-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+
+.vx-player-card-btn {
+  flex: 1 1 auto;
+  min-height: 34px;
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.vx-player-card-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(0, 229, 153, 0.45);
+}
+
+.vx-player-card-btn.is-primary {
+  background: #00e599;
+  border-color: #00e599;
+  color: #05110c;
+}
+
+.vx-player-card-btn.is-primary:hover:not(:disabled) {
+  background: #34f2b0;
+}
+
+.vx-player-card-btn:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+
+
 
 

@@ -348,7 +348,10 @@ export interface MultiplayerPose {
 
 export interface MultiplayerPlayerState extends MultiplayerPose {
   id: string;
+  uid?: string;
   name: string;
+  division?: string;
+  level?: number;
   appearance: MultiplayerAppearance;
 }
 
@@ -356,6 +359,7 @@ export interface MultiplayerSocketAttachment extends MultiplayerPlayerState {
   joined: boolean;
   connectedAt: number;
   lastSeenAt: number;
+  lastChatAt?: number;
   voiceMuted?: boolean;
   voiceDeafened?: boolean;
   voiceSpeaking?: boolean;
@@ -364,7 +368,10 @@ export interface MultiplayerSocketAttachment extends MultiplayerPlayerState {
 export type MultiplayerClientMessage =
   | ({
       t: "hello";
+      uid?: string;
       name?: string;
+      division?: string;
+      level?: number;
       appearance?: Partial<MultiplayerAppearance>;
     } & Partial<MultiplayerPose>)
   | ({
@@ -372,12 +379,19 @@ export type MultiplayerClientMessage =
     } & Partial<MultiplayerPose>)
   | {
       t: "profile";
+      uid?: string;
       name?: string;
+      division?: string;
+      level?: number;
       appearance?: Partial<MultiplayerAppearance>;
     }
   | {
       t: "emote";
       kind: MultiplayerEmoteKind;
+    }
+  | {
+      t: "chat";
+      text: string;
     }
   | {
       t: "voice_signal";
@@ -413,13 +427,25 @@ export type MultiplayerServerMessage =
   | {
       type: "mp_profile";
       id: string;
+      uid?: string;
       name: string;
+      division?: string;
+      level?: number;
       appearance: MultiplayerAppearance;
     }
   | {
       type: "mp_emote";
       id: string;
       kind: MultiplayerEmoteKind;
+    }
+  | {
+      type: "mp_chat";
+      id: string;
+      uid?: string;
+      name: string;
+      text: string;
+      room: string | null;
+      ts: number;
     }
   | {
       type: "mp_voice_signal";

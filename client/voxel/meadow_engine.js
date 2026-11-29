@@ -4242,6 +4242,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function clearInteractiveHover() {
     pendingHover = null;
+    remotePlayers?.setHoveredPeer?.(null);
     if (hoveredInteractiveEnt) {
       hoveredInteractiveEnt.interactive?.setHovered?.(null);
       hoveredInteractiveEnt = null;
@@ -4487,6 +4488,37 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
     }
     return best;
+  }
+
+  function pickRemotePlayerAt(clientX, clientY) {
+    if (ogMode) return null;
+    const localRoomId = interiorSystem?.getCurrentRoomId?.() || null;
+    const roots = remotePlayers.getPickableRoots(localRoomId);
+    if (!roots.length) return null;
+
+    const rect = canvas.getBoundingClientRect();
+    const locked = fp.active && document.pointerLockElement === canvas;
+    const ndcX = locked ? 0 : ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ndcY = locked ? 0 : -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    const activeCam = fp.active || introSweep.usingFpCam ? fpCamera : camera;
+    raycaster.setFromCamera({ x: ndcX, y: ndcY }, activeCam);
+
+    const prevFar = raycaster.far;
+    raycaster.far = fp.active ? 38 : 650;
+    const hits = raycaster.intersectObjects(roots, true);
+    raycaster.far = prevFar;
+
+    for (const hit of hits) {
+      let cur = hit.object;
+      while (cur) {
+        const pid = cur.userData?.remotePeerId;
+        if (pid) {
+          return remotePlayers.getPeerInfo(pid);
+        }
+        cur = cur.parent;
+      }
+    }
+    return null;
   }
 
   function updateBiomeShaderUniforms(zones) {
@@ -5825,6 +5857,43 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       yaw: fp.yaw,
       pitch: fp.pitch,
     });
+    let targetedPeerId = null;
+    if (fp.active && !target) {
+      const localRoomId = interiorSystem.getCurrentRoomId();
+      const locked = document.pointerLockElement === canvas;
+      let aimedPeer = null;
+      if (locked) {
+        const rect = canvas.getBoundingClientRect();
+        aimedPeer = pickRemotePlayerAt(rect.left + rect.width * 0.5, rect.top + rect.height * 0.5);
+        if (aimedPeer) {
+          const curX = inside ? INTERIOR_ORIGIN.x + fp.localX : fp.x;
+          const curZ = inside ? INTERIOR_ORIGIN.z + fp.localZ : fp.z;
+          if (Math.hypot(aimedPeer.x - curX, aimedPeer.z - curZ) > 9.5) {
+            aimedPeer = null;
+          }
+        }
+      }
+      if (!aimedPeer) {
+        const curX = inside ? INTERIOR_ORIGIN.x + fp.localX : fp.x;
+        const curZ = inside ? INTERIOR_ORIGIN.z + fp.localZ : fp.z;
+        const lookDir = { x: -Math.sin(fp.yaw), z: -Math.cos(fp.yaw) };
+        aimedPeer = remotePlayers.findNearestPeer(curX, curZ, localRoomId, 4.0, lookDir);
+      }
+      if (aimedPeer) {
+        targetedPeerId = aimedPeer.id;
+        target = {
+          kind: "interact_player",
+          id: aimedPeer.id,
+          peer: aimedPeer,
+          label: `Interactuar con ${aimedPeer.name || "Explorer"}`,
+          keyHint: "E",
+          execute: () => ({ ok: true, peer: aimedPeer }),
+        };
+      }
+    }
+    if (fp.active && document.pointerLockElement === canvas) {
+      remotePlayers.setHoveredPeer(targetedPeerId);
+    }
     if (!target && !fp.active && !inside) {
       target = findExteriorFallbackVaxurTarget();
     }
@@ -6158,6 +6227,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (res?.ok) {
         releaseWalkPointerLock();
         callbacks.onOpenProjectPlot?.(res.creation);
+      }
+      refreshInteractionTarget();
+      return Boolean(res?.ok);
+    }
+
+    if (target.kind === "interact_player") {
+      const res = target.execute?.();
+      if (res?.ok && res.peer) {
+        releaseWalkPointerLock();
+        callbacks.onSelectRemotePlayer?.(res.peer);
       }
       refreshInteractionTarget();
       return Boolean(res?.ok);
@@ -6782,6 +6861,22 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (pointerGesture?.moved || activePointers.size >= 2) return;
     if (fp.active && document.pointerLockElement === canvas) return;
 
+    const hoveredPeer = spotState.mode === "hidden" ? pickRemotePlayerAt(x, y) : null;
+    if (hoveredPeer) {
+      if (hoveredInteractiveEnt) {
+        hoveredInteractiveEnt.interactive?.setHovered?.(null);
+        hoveredInteractiveEnt = null;
+      }
+      remotePlayers.setHoveredPeer(hoveredPeer.id);
+      lastHoveredCreationId = null;
+      callbacks.onHoverRemotePlayer?.(hoveredPeer, x, y);
+      canvas.style.cursor = "pointer";
+      return;
+    }
+
+    remotePlayers.setHoveredPeer(null);
+    callbacks.onHoverRemotePlayer?.(null, x, y);
+
     const iHit = pickInteractiveAt(x, y);
     if (iHit) {
       if (hoveredInteractiveEnt && hoveredInteractiveEnt !== iHit.ent) {
@@ -6807,6 +6902,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   const handleFirstPersonTap = (clientX, clientY) => {
+    const pickedPeer = pickRemotePlayerAt(clientX, clientY);
+    if (pickedPeer) {
+      remotePlayers.setHoveredPeer(pickedPeer.id);
+      releaseWalkPointerLock();
+      callbacks.onSelectRemotePlayer?.(pickedPeer);
+      return;
+    }
     const iHit = pickInteractiveAt(clientX, clientY);
     if (iHit) {
       highlightedId = iHit.ent.id;
@@ -6905,6 +7007,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
 
       if (spotState.mode === "hidden") {
+        const pickedPeer = pickRemotePlayerAt(e.clientX, e.clientY);
+        if (pickedPeer) {
+          remotePlayers.setHoveredPeer(pickedPeer.id);
+          callbacks.onSelectRemotePlayer?.(pickedPeer);
+          return;
+        }
         const iHit = pickInteractiveAt(e.clientX, e.clientY);
         if (iHit) {
           highlightedId = iHit.ent.id;
@@ -8159,6 +8267,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
 
     // 4. Step remote multiplayer peers & contextual [E] interaction scanner
+    localAvatarRig.stepSpeechBubble?.(dt);
     remotePlayers.group.visible = !ogMode;
     if (!ogMode) {
       remotePlayers.step(dt, t, {
@@ -8266,6 +8375,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     updateRemotePlayerPose,
     updateRemotePlayerProfile,
     setRemotePlayerVoiceState: (id, state) => remotePlayers.setPeerVoiceState?.(id, state),
+    showLocalChatBubble: (text) => localAvatarRig.showSpeechBubble?.(text),
+    showRemotePlayerChatBubble: (id, text) => remotePlayers.showPeerChat?.(id, text),
+    clearHoveredRemotePlayer: () => remotePlayers.setHoveredPeer?.(null),
     triggerRemotePlayerEmote,
     removeRemotePlayer,
     getRemotePlayerCount,

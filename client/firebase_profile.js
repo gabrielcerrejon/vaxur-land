@@ -569,8 +569,9 @@ export async function respondFriendRequest(req, accept) {
       ].sort((a, b) => a.uid.localeCompare(b.uid));
       const pairId = `${sorted[0].uid}_${sorted[1].uid}`;
       await setDoc(doc(db, "friendships", pairId), {
+        uidA: sorted[0].uid,
+        uidB: sorted[1].uid,
         users: [sorted[0].uid, sorted[1].uid],
-        handles: [sorted[0].handle, sorted[1].handle],
         createdAt: serverTimestamp(),
       });
     }
@@ -631,6 +632,7 @@ export async function upsertWorkTask({
   title,
   repo = "",
   githubUrl = "",
+  linearId = "",
   linearUrl = "",
   status = "in_progress",
 }) {
@@ -649,28 +651,34 @@ export async function upsertWorkTask({
     const existing = await getDoc(ref);
     if (existing.exists()) {
       await updateDoc(ref, {
-        deskId: clampStr(deskId, 48, ""),
+        officeId: clampStr(officeId, 48, "c-vaxur-studio"),
+        deskId: clampStr(deskId, 64, ""),
         status: cleanStatus,
         title: clampStr(title, 140, "Tarea"),
-        repo: clampStr(repo, 120, ""),
-        githubUrl: clampStr(githubUrl, 400, ""),
-        linearUrl: clampStr(linearUrl, 400, ""),
+        externalKey: clampStr(externalKey || existing.data()?.externalKey || "VXR", 48, "VXR"),
+        source: cleanSource,
+        githubRepo: clampStr(repo, 120, ""),
+        githubUrl: clampStr(githubUrl, 320, ""),
+        linearId: clampStr(linearId, 48, ""),
+        linearUrl: clampStr(linearUrl, 320, ""),
+        assignedByUid: user.uid,
         updatedAt: serverTimestamp(),
       });
-      return { id: safeId, ...existing.data(), deskId: clampStr(deskId, 48, ""), status: cleanStatus };
+      return { id: safeId, ...existing.data(), deskId: clampStr(deskId, 64, ""), status: cleanStatus };
     }
     const payload = {
       officeId: clampStr(officeId, 48, "c-vaxur-studio"),
-      deskId: clampStr(deskId, 48, ""),
+      deskId: clampStr(deskId, 64, ""),
       source: cleanSource,
-      externalKey: clampStr(externalKey || safeId.slice(0, 12).toUpperCase(), 40, "VXR"),
+      externalKey: clampStr(externalKey || safeId.slice(0, 12).toUpperCase(), 48, "VXR"),
       title: clampStr(title, 140, "Tarea VAXUR"),
-      repo: clampStr(repo, 120, ""),
-      githubUrl: clampStr(githubUrl, 400, ""),
-      linearUrl: clampStr(linearUrl, 400, ""),
+      githubRepo: clampStr(repo, 120, ""),
+      githubUrl: clampStr(githubUrl, 320, ""),
+      linearId: clampStr(linearId, 48, ""),
+      linearUrl: clampStr(linearUrl, 320, ""),
       status: cleanStatus,
       totalSeconds: 0,
-      createdByUid: user.uid,
+      assignedByUid: user.uid,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -713,15 +721,16 @@ export async function startWorkSession({
   const payload = {
     uid: user.uid,
     officeId: clampStr(officeId, 48, "c-vaxur-studio"),
-    deskId: clampStr(deskId, 48, "desk"),
-    taskId: clampStr(taskId, 80, "task"),
-    taskKey: clampStr(taskKey || "VXR", 40, "VXR"),
+    deskId: clampStr(deskId, 64, "desk"),
+    taskId: clampStr(taskId, 128, "task"),
+    taskKey: clampStr(taskKey || "VXR", 48, "VXR"),
     taskTitle: clampStr(taskTitle, 140, "Tarea VAXUR"),
     source: cleanSource,
     startedAtMs: now,
     endedAtMs: now,
     durationSec: 0,
     createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
   };
   try {
     await setDoc(doc(db, "workSessions", sessionId), payload);
@@ -739,6 +748,7 @@ export async function updateWorkSessionProgress(sessionId, durationSec, endedAtM
     await updateDoc(doc(db, "workSessions", sessionId), {
       durationSec: safeDur,
       endedAtMs: Math.max(0, Math.trunc(endedAtMs)),
+      updatedAt: serverTimestamp(),
     });
   } catch {
     // Best-effort heartbeat
@@ -760,6 +770,201 @@ export async function fetchMyWorkSessions(uid) {
     handleFirestoreError(error, OperationType.LIST, "workSessions");
     return [];
   }
+}
+
+// ─── Real-Time Map Presence & Office Voice Signaling (Firestore Transport) ───
+
+const VALID_MP_ANIMS = new Set(["idle", "walk", "run", "crouch", "jump", "ride", "sit", "wave"]);
+const VALID_MP_EMOTES = new Set(["", "wave", "jump", "cheer"]);
+const VALID_OFFICE_IDS = new Set([
+  "c-vaxur-studio",
+  "c-vaxur-ai",
+  "c-vaxur-innova",
+  "c-vaxur-numbers",
+]);
+
+function clampFinite(val, min, max, scale, fallback = 0) {
+  if (typeof val !== "number" || !Number.isFinite(val)) return fallback;
+  const c = Math.max(min, Math.min(max, val));
+  return Math.round(c * scale) / scale;
+}
+
+export async function publishLiveMapPresence({
+  profile,
+  pose,
+  appearance,
+  voiceState,
+  chatText = "",
+  chatAtMs = 0,
+  emoteKind = "",
+  emoteAtMs = 0,
+}) {
+  const user = auth.currentUser;
+  if (!user?.uid) return false;
+
+  const cleanApp = sanitizeStrictAppearance(
+    appearance || profile?.appearance || {},
+    profile?.displayName || "VAXUR",
+  );
+  const name = clampStr(cleanApp.name || profile?.displayName || "VAXUR", 24, "VAXUR");
+  const division = normalizeDivision(profile?.division);
+  const level = Math.max(1, Math.min(999, Math.trunc(Number(profile?.level) || 1)));
+  const anim = VALID_MP_ANIMS.has(pose?.anim) ? pose.anim : "idle";
+  const emote = VALID_MP_EMOTES.has(emoteKind) ? emoteKind : "";
+
+  const payload = {
+    uid: user.uid,
+    name,
+    division,
+    level,
+    appearance: cleanApp,
+    mode: pose?.mode === "aerial" ? "aerial" : "walk",
+    x: clampFinite(pose?.x, -260, 260, 1000, 0),
+    y: clampFinite(pose?.y, -20, 600, 1000, 0),
+    z: clampFinite(pose?.z, -260, 260, 1000, 0),
+    yaw: clampFinite(pose?.yaw, -6.3, 6.3, 1000, 0),
+    pitch: clampFinite(pose?.pitch, -1.6, 1.6, 1000, 0),
+    vx: clampFinite(pose?.vx, -25, 25, 100, 0),
+    vz: clampFinite(pose?.vz, -25, 25, 100, 0),
+    anim,
+    ride: typeof pose?.ride === "string" ? clampStr(pose.ride, 48, "") : "",
+    seat: Math.max(0, Math.min(3, Math.trunc(Number(pose?.seat) || 0))),
+    room: typeof pose?.room === "string" ? clampStr(pose.room, 48, "") : "",
+    voiceMuted: Boolean(voiceState?.muted),
+    voiceDeafened: Boolean(voiceState?.deafened),
+    voiceSpeaking: Boolean(voiceState?.speaking),
+    chatText: clampStr(chatText, 140, ""),
+    chatAtMs: Math.max(0, Math.trunc(Number(chatAtMs) || 0)),
+    emoteKind: emote,
+    emoteAtMs: Math.max(0, Math.trunc(Number(emoteAtMs) || 0)),
+    updatedAtMs: Date.now(),
+  };
+
+  try {
+    await setDoc(doc(db, "livePresence", user.uid), payload);
+    return true;
+  } catch (err) {
+    console.warn("livePresence publish skipped:", err?.message || err);
+    return false;
+  }
+}
+
+export async function clearLiveMapPresence(uid) {
+  const targetUid = uid || auth.currentUser?.uid;
+  if (!targetUid) return;
+  try {
+    await deleteDoc(doc(db, "livePresence", targetUid));
+  } catch {
+    // Non-fatal on unload
+  }
+}
+
+export function subscribeLiveMapPresence(myUid, onPeers, onError) {
+  const q = query(collection(db, "livePresence"), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const now = Date.now();
+      const peers = [];
+      snap.forEach((d) => {
+        const data = d.data();
+        if (!data || !data.uid || data.uid === myUid) return;
+        const updatedAtMs = Number(data.updatedAtMs) || 0;
+        if (updatedAtMs <= 0 || now - updatedAtMs > 45_000) return;
+        peers.push({
+          ...data,
+          id: String(data.uid),
+          uid: String(data.uid),
+          ride: data.ride || null,
+          room: data.room || null,
+        });
+      });
+      onPeers?.(peers);
+    },
+    (err) => {
+      console.warn("livePresence subscription error:", err?.message || err);
+      onError?.(err);
+    },
+  );
+}
+
+export async function sendFirestoreVoiceSignal({
+  fromName = "",
+  toUid = "",
+  room,
+  kind,
+  payload,
+}) {
+  const user = auth.currentUser;
+  if (!user?.uid || !VALID_OFFICE_IDS.has(room)) return false;
+  const sigId = `vs-${user.uid.slice(0, 8)}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  const payloadJson = payload !== undefined ? JSON.stringify(payload).slice(0, 12000) : "";
+  try {
+    await setDoc(doc(db, "voiceSignals", sigId), {
+      fromUid: user.uid,
+      fromName: clampStr(fromName || "VAXUR", 24, "VAXUR"),
+      toUid: clampStr(toUid || "", 128, ""),
+      room,
+      kind,
+      payloadJson,
+      createdAtMs: Date.now(),
+    });
+    return true;
+  } catch (err) {
+    console.warn("voiceSignal send error:", err?.message || err);
+    return false;
+  }
+}
+
+export function subscribeFirestoreVoiceSignals(room, myUid, sinceMs, onSignal, onError) {
+  if (!room || !myUid || !VALID_OFFICE_IDS.has(room)) return () => {};
+  const q = query(
+    collection(db, "voiceSignals"),
+    where("room", "==", room),
+    limit(60),
+  );
+  const seenIds = new Set();
+  return onSnapshot(
+    q,
+    (snap) => {
+      snap.docChanges().forEach((change) => {
+        if (change.type !== "added") return;
+        const docSnap = change.doc;
+        if (seenIds.has(docSnap.id)) return;
+        seenIds.add(docSnap.id);
+
+        const data = docSnap.data();
+        if (!data || data.fromUid === myUid) return;
+        if (Number(data.createdAtMs || 0) < sinceMs) return;
+        if (data.toUid && data.toUid !== myUid) return;
+
+        let parsedPayload;
+        if (data.payloadJson) {
+          try {
+            parsedPayload = JSON.parse(data.payloadJson);
+          } catch {
+            parsedPayload = undefined;
+          }
+        }
+        onSignal?.({
+          type: "mp_voice_signal",
+          from: String(data.fromUid),
+          fromName: String(data.fromName || ""),
+          room: String(data.room),
+          kind: String(data.kind),
+          ...(parsedPayload !== undefined ? { payload: parsedPayload } : {}),
+        });
+
+        if (data.toUid === myUid) {
+          void deleteDoc(doc(db, "voiceSignals", docSnap.id)).catch(() => {});
+        }
+      });
+    },
+    (err) => {
+      console.warn("voiceSignals subscription error:", err?.message || err);
+      onError?.(err);
+    },
+  );
 }
 
 // ─── Auth Helpers ────────────────────────────────────────────────────────────

@@ -85,6 +85,13 @@ const loginGateEl = document.getElementById("vaxur-login-gate");
 const googleLoginBtn = document.getElementById("vx-google-login-btn");
 const googleLoginLabel = document.getElementById("vx-google-login-label");
 const loginErrorEl = document.getElementById("vx-login-error");
+const chatWrapEl = document.getElementById("vaxur-chat-wrap");
+const chatLogEl = document.getElementById("vx-chat-log");
+const chatFormEl = document.getElementById("vx-chat-form");
+const chatInputEl = document.getElementById("vx-chat-input");
+const playerCardEl = document.getElementById("vaxur-player-card");
+
+let isStaticHostingMode = false;
 
 const VAXUR_PILLAR_IDS = new Set([
   "c-vaxur-studio",
@@ -434,6 +441,30 @@ async function reportTrafficIncidentToObserver(incident) {
 engine = createMeadowWorldEngine(
   worldCanvas,
   {
+    onHoverRemotePlayer(peer, clientX, clientY) {
+      if (
+        !peer ||
+        uiState === "picking" ||
+        isOgCapture ||
+        (activeInteractionPrompt && engine?.isFirstPerson?.())
+      ) {
+        if (!peer) hoverCard.hidden = true;
+        return;
+      }
+      hoverName.textContent = peer.name || "Explorer";
+      hoverFeed.textContent = `${peer.division || "Explorer"} · NVL ${peer.level || 1}`;
+      hoverFeed.hidden = false;
+      hoverStatus.textContent = "Clic para ver perfil o añadir amigo";
+      hoverCard.style.left = `${clientX}px`;
+      hoverCard.style.top = `${clientY}px`;
+      hoverCard.hidden = false;
+    },
+    onSelectRemotePlayer(peer) {
+      if (!peer || isOgCapture) return;
+      hoverCard.hidden = true;
+      resetWalkJoystick();
+      openPlayerInteractionCard(peer);
+    },
     onHoverCreation(creation, clientX, clientY, reading) {
       if (
         !creation ||
@@ -565,6 +596,8 @@ engine = createMeadowWorldEngine(
       stationController?.openProjectPlot?.(creation);
     },
     onInteriorChange(roomInfo) {
+      hoverCard.hidden = true;
+      mpClient?.forcePoseSync();
       if (roomInfo) {
         document.body.dataset.inInterior = "1";
         if (uiState === "picking" || uiState === "composing") {
@@ -604,8 +637,6 @@ engine = createMeadowWorldEngine(
           });
         }
       }
-      hoverCard.hidden = true;
-      mpClient?.forcePoseSync();
     },
     onSeatChange(seatPose) {
       void workspaceUI?.handleSeatChange?.(seatPose);
@@ -820,6 +851,186 @@ walkEscHintBtn?.addEventListener("click", () => {
 
 window.__geminIslandCharacterBuilder = characterBuilder;
 
+const OFFICE_NAMES = {
+  "c-vaxur-studio": "VAXUR Studio",
+  "c-vaxur-ai": "VAXUR AI",
+  "c-vaxur-innova": "VAXUR Innova",
+  "c-vaxur-numbers": "VAXUR Numbers",
+};
+
+function escapeChatHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function appendChatMessage(senderName, text) {
+  if (!chatLogEl || !text || isOgCapture) return;
+  const row = document.createElement("div");
+  row.className = "vx-chat-msg";
+  row.innerHTML = `<strong>${escapeChatHtml(senderName || "Explorer")}:</strong><span>${escapeChatHtml(text)}</span>`;
+  chatLogEl.appendChild(row);
+  while (chatLogEl.children.length > 5) {
+    chatLogEl.removeChild(chatLogEl.firstChild);
+  }
+  setTimeout(() => {
+    row.remove();
+  }, 16_000);
+}
+
+let selectedRemotePeer = null;
+
+function closePlayerInteractionCard() {
+  selectedRemotePeer = null;
+  if (playerCardEl) {
+    playerCardEl.hidden = true;
+    playerCardEl.innerHTML = "";
+  }
+  engine?.clearHoveredRemotePlayer?.();
+}
+
+function renderPlayerInteractionCard() {
+  if (!playerCardEl || !selectedRemotePeer) return;
+  const peer = selectedRemotePeer;
+  const targetUid = peer.uid || "";
+  const rel = targetUid ? workspaceUI?.getRelationshipWithUid?.(targetUid) : "none";
+  const dirInfo = targetUid ? workspaceUI?.getDirectoryProfile?.(targetUid) : null;
+  const roomId = peer.room || dirInfo?.currentRoomId || "";
+  const locText = roomId ? `En ${OFFICE_NAMES[roomId] || roomId}` : "En el mapa exterior";
+
+  let friendBtnHtml = "";
+  if (rel === "friend") {
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled>✓ Amigos</button>`;
+  } else if (rel === "outgoing") {
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled>Solicitud enviada</button>`;
+  } else if (rel === "incoming") {
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn is-primary" data-pc-action="accept">Aceptar solicitud</button>`;
+  } else if (targetUid) {
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn is-primary" data-pc-action="add">+ Añadir amigo</button>`;
+  } else {
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled title="El usuario aún no ha iniciado sesión con Google">Sin cuenta Google</button>`;
+  }
+
+  const joinRoomBtnHtml =
+    roomId && roomId !== engine?.getCurrentRoomId?.()
+      ? `<button type="button" class="vx-player-card-btn" data-pc-action="join-room" data-room-id="${escapeChatHtml(roomId)}">Ir a su sala</button>`
+      : "";
+
+  const initial = (peer.name || "V").slice(0, 1).toUpperCase();
+  playerCardEl.innerHTML = `
+    <div class="vx-player-card-head">
+      <div class="vx-player-card-id">
+        <span class="vx-player-card-avatar">${escapeChatHtml(initial)}</span>
+        <div class="vx-player-card-meta">
+          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Explorer")}</div>
+          <div class="vx-player-card-sub">${escapeChatHtml(peer.division || "Explorer")} · NVL ${peer.level || 1} · ${escapeChatHtml(locText)}</div>
+        </div>
+      </div>
+      <button type="button" class="vx-icon-close" data-pc-action="close" aria-label="Cerrar">×</button>
+    </div>
+    <div class="vx-player-card-actions">
+      ${friendBtnHtml}
+      <button type="button" class="vx-player-card-btn" data-pc-action="wave">Saludar 👋</button>
+      ${joinRoomBtnHtml}
+    </div>
+  `;
+  playerCardEl.hidden = false;
+}
+
+function openPlayerInteractionCard(peer) {
+  if (!peer) return;
+  selectedRemotePeer = peer;
+  renderPlayerInteractionCard();
+}
+
+playerCardEl?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-pc-action]");
+  if (!btn || !selectedRemotePeer) return;
+  const action = btn.dataset.pcAction;
+  if (action === "close") {
+    closePlayerInteractionCard();
+    return;
+  }
+  if (action === "wave") {
+    engine?.triggerLocalWave?.();
+    mpClient?.sendEmote("wave");
+    showToast(`Saludaste a ${selectedRemotePeer.name || "Explorer"}`, 2200);
+    return;
+  }
+  if (action === "join-room") {
+    const roomId = btn.dataset.roomId;
+    closePlayerInteractionCard();
+    if (roomId) engine?.enterBuildingById?.(roomId);
+    return;
+  }
+  if (action === "add") {
+    btn.disabled = true;
+    const res = await workspaceUI?.sendFriendRequestToTarget?.({
+      uid: selectedRemotePeer.uid,
+      handle: selectedRemotePeer.name,
+    });
+    if (res?.ok) {
+      renderPlayerInteractionCard();
+    } else {
+      btn.disabled = false;
+      showToast(res?.error || "No se pudo enviar la solicitud", 2600);
+    }
+    return;
+  }
+  if (action === "accept") {
+    btn.disabled = true;
+    await workspaceUI?.acceptFriendRequestFromUid?.(selectedRemotePeer.uid);
+    renderPlayerInteractionCard();
+  }
+});
+
+chatFormEl?.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  if (!chatInputEl) return;
+  const text = chatInputEl.value.replace(/\s+/g, " ").trim().slice(0, 140);
+  if (!text) {
+    chatInputEl.blur();
+    return;
+  }
+  const sent = mpClient?.sendChat?.(text);
+  if (sent !== false) {
+    const myName =
+      currentProfile?.appearance?.name ||
+      currentProfile?.displayName?.split(/\s+/)[0] ||
+      engine?.getLocalAppearance?.()?.name ||
+      "Tú";
+    engine?.showLocalChatBubble?.(text);
+    appendChatMessage(myName, text);
+    chatInputEl.value = "";
+  } else {
+    showToast("Conectando al chat del mapa…", 1800);
+  }
+  chatInputEl.blur();
+});
+
+window.addEventListener("keydown", (e) => {
+  if (isOgCapture) return;
+  if (e.key === "Escape" && selectedRemotePeer) {
+    e.preventDefault();
+    closePlayerInteractionCard();
+    return;
+  }
+  const activeTag = document.activeElement?.tagName?.toUpperCase() || "";
+  if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
+  if (document.body?.dataset?.loginGate === "1" || document.body?.dataset?.stationOpen === "1") return;
+  if (document.querySelector("dialog[open]")) return;
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "t" || e.key === "T")) {
+    if (chatWrapEl && !chatWrapEl.hidden && chatInputEl) {
+      e.preventDefault();
+      engine?.releaseWalkPointerLock?.();
+      chatInputEl.focus();
+    }
+  }
+});
+
 // ---------------- Firebase Google Login Gate ----------------
 function setLoginGateVisible(visible) {
   if (!loginGateEl) return;
@@ -870,6 +1081,9 @@ if (isOgCapture) {
         clearInterval(presenceHeartbeatTimer);
         presenceHeartbeatTimer = null;
       }
+      if (chatWrapEl) chatWrapEl.hidden = true;
+      closePlayerInteractionCard();
+      mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
       syncProfileButtonUI(null);
       setLoginGateVisible(true);
@@ -878,11 +1092,11 @@ if (isOgCapture) {
 
     setLoginGateVisible(false);
     if (loginErrorEl) loginErrorEl.hidden = true;
+    if (chatWrapEl) chatWrapEl.hidden = false;
 
     if (profile.appearance) {
       engine?.setLocalAppearance?.(profile.appearance);
       syncAvatarSwatchDot(profile.appearance);
-      mpClient?.sendProfile(profile.appearance);
     }
     if (profile.cameraViewPref) {
       engine?.setWalkPerspective?.(profile.cameraViewPref);
@@ -897,6 +1111,7 @@ if (isOgCapture) {
     characterBuilder?.setProfile?.(profile);
     syncProfileButtonUI(profile);
     workspaceUI?.setAuthenticatedUser?.(profile);
+    mpClient?.setAuthUser?.(user, profile);
 
     if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
     void updateLivePresence(profile, {
@@ -1375,6 +1590,10 @@ window.addEventListener("paste", (e) => {
 sculptBtn.addEventListener("click", async () => {
   if (uiState === "building") return;
   hideError();
+  if (isStaticHostingMode) {
+    showFormError("La creación con IA requiere servidor backend; en hosting estático puedes explorar, usar chat/voz y añadir amigos.");
+    return;
+  }
   const prompt = promptInput.value.trim();
   if (!prompt && !selectedImageDataUrl) {
     showFormError("Add a photo or short description first.");
@@ -1461,12 +1680,21 @@ promptInput.addEventListener("keydown", (e) => {
 });
 
 async function refreshLiveFeeds() {
+  if (isStaticHostingMode) return;
   try {
     const res = await fetch("/api/feeds", {
       headers: { accept: "application/json" },
     });
+    if (res.status === 404 || res.status === 405) {
+      isStaticHostingMode = true;
+      return;
+    }
     if (!res.ok) return;
     const data = await parseJsonResponse(res);
+    if (!data) {
+      isStaticHostingMode = true;
+      return;
+    }
     if (data?.ok && data.feeds) {
       engine.applyLiveFeeds(data.feeds);
     }
@@ -1476,11 +1704,15 @@ async function refreshLiveFeeds() {
 }
 
 async function refreshDailyEligibility() {
-  if (isOgCapture || uiState === "building" || uiState === "ready") return;
+  if (isStaticHostingMode || isOgCapture || uiState === "building" || uiState === "ready") return;
   try {
     const res = await fetch("/api/world", {
       headers: buildVisitorHeaders(),
     });
+    if (res.status === 404 || res.status === 405) {
+      isStaticHostingMode = true;
+      return;
+    }
     if (!res.ok) return;
     const latest = await parseJsonResponse(res);
     if (!latest || !Array.isArray(latest.creations)) return;
@@ -1587,6 +1819,11 @@ if (!isOgCapture) {
     onPeerEmote(emoteMsg) {
       engine?.triggerRemotePlayerEmote?.(emoteMsg);
     },
+    onPeerChat(chatMsg) {
+      if (!chatMsg?.id || !chatMsg?.text) return;
+      engine?.showRemotePlayerChatBubble?.(chatMsg.id, chatMsg.text);
+      appendChatMessage(chatMsg.name || "Explorer", chatMsg.text);
+    },
     onPeerLeave(id, msg) {
       engine?.removeRemotePlayer?.(id);
       voiceManager?.handlePeerLeave?.(id);
@@ -1620,6 +1857,22 @@ window.addEventListener("beforeunload", () => {
 
 window.__geminIslandMp = mpClient;
 
+async function fetchStaticWorldSnapshot() {
+  try {
+    const res = await fetch("/world-snapshot.json", { cache: "no-cache" });
+    if (res.ok) {
+      const parsed = await parseJsonResponse(res);
+      if (parsed && Array.isArray(parsed.creations)) {
+        isStaticHostingMode = true;
+        return parsed;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 async function fetchInitialWorldWithRetry() {
   const retryDelaysMs = [650, 1300, 2200, 3200, 4500];
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
@@ -1628,10 +1881,17 @@ async function fetchInitialWorldWithRetry() {
         headers: buildVisitorHeaders(),
         cache: "no-store",
       });
+      if (res.status === 404 || res.status === 405) {
+        return await fetchStaticWorldSnapshot();
+      }
       if (res.ok) {
         const parsed = await parseJsonResponse(res);
         if (parsed && Array.isArray(parsed.creations)) {
           return parsed;
+        }
+        // Static SPA hosting often serves index.html (200 text/html) for /api/world
+        if (parsed === null) {
+          return await fetchStaticWorldSnapshot();
         }
       }
     } catch {
@@ -1641,7 +1901,7 @@ async function fetchInitialWorldWithRetry() {
       await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
     }
   }
-  return null;
+  return await fetchStaticWorldSnapshot();
 }
 
 async function initWorld() {

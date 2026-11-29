@@ -1047,6 +1047,44 @@ export function createWorkspaceUI({
     };
   }
 
+  function getDirectoryProfile(uid) {
+    if (!uid) return null;
+    return directoryProfiles.find((p) => p.uid === uid) || null;
+  }
+
+  function getRelationshipWithUid(targetUid) {
+    if (!targetUid) return "none";
+    if (targetUid === myUid) return "self";
+    if (friendsState.friendships.some((f) => f.friendUid === targetUid)) return "friend";
+    if (friendsState.incoming.some((r) => r.fromUid === targetUid)) return "incoming";
+    if (friendsState.outgoing.some((r) => r.toUid === targetUid)) return "outgoing";
+    return "none";
+  }
+
+  async function sendFriendRequestToTarget({ uid, handle }) {
+    const myProfile = getMyProfile?.();
+    if (!myProfile || !uid || uid === myUid) {
+      return { ok: false, error: "Este jugador aún no ha vinculado su cuenta." };
+    }
+    const dirMatch = directoryProfiles.find((p) => p.uid === uid);
+    const target = dirMatch || { uid, handle: handle || "Miembro VAXUR" };
+    const res = await sendFriendRequest(myProfile, target);
+    if (res?.ok) {
+      onToast?.(`Solicitud enviada a ${target.handle}`);
+    }
+    return res;
+  }
+
+  async function acceptFriendRequestFromUid(fromUid) {
+    const req = friendsState.incoming.find((r) => r.fromUid === fromUid);
+    if (!req) return { ok: false };
+    const res = await respondFriendRequest(req, true);
+    if (res?.ok) {
+      onToast?.(`Ahora eres amigo de ${req.fromHandle || "este miembro"}`);
+    }
+    return res;
+  }
+
   function dispose() {
     stopTimerLoops();
     unsubDirectory?.();
@@ -1061,6 +1099,10 @@ export function createWorkspaceUI({
     handleVoiceSnapshot,
     finalizeActiveSession,
     getCurrentWorkSummary,
+    getDirectoryProfile,
+    getRelationshipWithUid,
+    sendFriendRequestToTarget,
+    acceptFriendRequestFromUid,
     openFriendsDrawer: () => {
       friendsDrawerOpen = true;
       renderFriendsDrawer();

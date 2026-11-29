@@ -218,6 +218,66 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidLivePresence(data) {
+      return data.keys().hasAll([
+          'uid', 'name', 'division', 'level', 'appearance',
+          'mode', 'x', 'y', 'z', 'yaw', 'pitch', 'vx', 'vz',
+          'anim', 'ride', 'seat', 'room',
+          'voiceMuted', 'voiceDeafened', 'voiceSpeaking',
+          'chatText', 'chatAtMs', 'emoteKind', 'emoteAtMs', 'updatedAtMs'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'name', 'division', 'level', 'appearance',
+          'mode', 'x', 'y', 'z', 'yaw', 'pitch', 'vx', 'vz',
+          'anim', 'ride', 'seat', 'room',
+          'voiceMuted', 'voiceDeafened', 'voiceSpeaking',
+          'chatText', 'chatAtMs', 'emoteKind', 'emoteAtMs', 'updatedAtMs'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidOptionalString(data.name, 24)
+        && data.division is string && data.division in ['Studio', 'AI', 'Innova', 'Numbers', 'Explorer']
+        && data.level is int && data.level >= 1 && data.level <= 999
+        && isValidAppearance(data.appearance)
+        && data.mode is string && data.mode in ['walk', 'aerial']
+        && data.x is number && data.x >= -260 && data.x <= 260
+        && data.y is number && data.y >= -20 && data.y <= 600
+        && data.z is number && data.z >= -260 && data.z <= 260
+        && data.yaw is number && data.yaw >= -7 && data.yaw <= 7
+        && data.pitch is number && data.pitch >= -2 && data.pitch <= 2
+        && data.vx is number && data.vx >= -30 && data.vx <= 30
+        && data.vz is number && data.vz >= -30 && data.vz <= 30
+        && data.anim is string && data.anim in ['idle', 'walk', 'run', 'crouch', 'jump', 'ride', 'sit', 'wave']
+        && isValidOptionalString(data.ride, 48)
+        && data.seat is int && data.seat >= 0 && data.seat <= 3
+        && isValidOptionalString(data.room, 48)
+        && data.voiceMuted is bool
+        && data.voiceDeafened is bool
+        && data.voiceSpeaking is bool
+        && isValidOptionalString(data.chatText, 140)
+        && data.chatAtMs is int && data.chatAtMs >= 0
+        && data.emoteKind is string && data.emoteKind in ['', 'wave', 'jump', 'cheer']
+        && data.emoteAtMs is int && data.emoteAtMs >= 0
+        && data.updatedAtMs is int && data.updatedAtMs >= 0;
+    }
+
+    function isValidVoiceSignal(data) {
+      return data.keys().hasAll([
+          'fromUid', 'fromName', 'toUid', 'room', 'kind', 'payloadJson', 'createdAtMs'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'fromName', 'toUid', 'room', 'kind', 'payloadJson', 'createdAtMs'
+        ])
+        && isValidId(data.fromUid)
+        && data.fromUid == request.auth.uid
+        && isValidOptionalString(data.fromName, 24)
+        && isValidOptionalString(data.toUid, 128)
+        && isValidOfficeId(data.room)
+        && data.kind is string && data.kind in ['offer', 'answer', 'ice', 'voice_join', 'voice_leave']
+        && isValidOptionalString(data.payloadJson, 12000)
+        && data.createdAtMs is int && data.createdAtMs >= 0;
+    }
+
     // ---------------- Private Owner-Only User Profiles (PII Isolated) ----------------
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
@@ -411,6 +471,45 @@ service cloud.firestore {
         ]);
 
       allow delete: if false;
+    }
+
+    // ---------------- Real-Time Map & Interior Multiplayer Presence ----------------
+    match /livePresence/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && request.query.limit <= 60;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLivePresence(incoming())
+        && incoming().uid == userId;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLivePresence(incoming())
+        && incoming().uid == existing().uid;
+
+      allow delete: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId);
+    }
+
+    // ---------------- Office Room WebRTC Voice Chat Signaling ----------------
+    match /voiceSignals/{signalId} {
+      allow get: if isSignedIn() && isValidId(signalId);
+      allow list: if isSignedIn() && request.query.limit <= 60;
+
+      allow create: if isVerified()
+        && isValidId(signalId)
+        && isValidVoiceSignal(incoming())
+        && incoming().fromUid == request.auth.uid;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(signalId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
   }
 }

@@ -31,6 +31,8 @@ const MP_POSE_WINDOW_MS = 1_000;
 const MP_MAX_POSES_PER_WINDOW = 60;
 const MP_MIN_PROFILE_INTERVAL_MS = 200;
 const MP_MIN_EMOTE_INTERVAL_MS = 250;
+const MP_MIN_CHAT_INTERVAL_MS = 500;
+const MP_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
 
 const MP_VALID_ANIMS = new Set<MultiplayerAnim>([
   "idle",
@@ -98,6 +100,28 @@ function stripMpControlChars(raw: string): string {
 function sanitizeMpName(raw: unknown, fallback = ""): string {
   if (typeof raw !== "string") return fallback;
   return stripMpControlChars(raw).replace(/\s+/g, " ").trim().slice(0, 16);
+}
+
+function sanitizeMpChatText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  return stripMpControlChars(raw).replace(/\s+/g, " ").trim().slice(0, 140);
+}
+
+function sanitizeMpUid(raw: unknown, fallback = ""): string {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = stripMpControlChars(raw).trim().slice(0, 128);
+  return MP_UID_RE.test(cleaned) ? cleaned : fallback;
+}
+
+function sanitizeMpDivision(raw: unknown, fallback = "Explorer"): string {
+  if (typeof raw !== "string") return fallback;
+  const cleaned = stripMpControlChars(raw).trim().slice(0, 24);
+  return ["Explorer", "Studio", "AI", "Innova", "Numbers"].includes(cleaned) ? cleaned : fallback;
+}
+
+function sanitizeMpLevel(raw: unknown, fallback = 1): number {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return fallback;
+  return Math.max(1, Math.min(999, Math.trunc(raw)));
 }
 
 function sanitizeMpToken(raw: unknown, re: RegExp, fallback: string): string {
@@ -200,7 +224,10 @@ function sanitizeMpPose(
 function toPublicPlayerState(state: MultiplayerSocketAttachment): MultiplayerPlayerState {
   return {
     id: state.id,
+    ...(state.uid ? { uid: state.uid } : {}),
     name: state.name,
+    ...(state.division ? { division: state.division } : {}),
+    ...(state.level ? { level: state.level } : {}),
     appearance: state.appearance,
     mode: state.mode,
     x: state.x,
@@ -227,6 +254,7 @@ interface ClientSession {
   windowCount: number;
   lastProfileMs: number;
   lastEmoteMs: number;
+  lastChatMs: number;
   lastPollMs: number;
 }
 
@@ -396,6 +424,9 @@ export class MultiplayerHub {
       outbox: [],
       state: {
         id: playerId,
+        uid: "",
+        division: "Explorer",
+        level: 1,
         joined: false,
         connectedAt: now,
         lastSeenAt: now,
@@ -407,6 +438,7 @@ export class MultiplayerHub {
       windowCount: 0,
       lastProfileMs: 0,
       lastEmoteMs: 0,
+      lastChatMs: 0,
       lastPollMs: now,
     };
     this.sessions.set(sessionId, session);
@@ -499,6 +531,9 @@ export class MultiplayerHub {
       ...session.state,
       joined: true,
       lastSeenAt: now,
+      uid: sanitizeMpUid(parsed.uid, session.state.uid || ""),
+      division: sanitizeMpDivision(parsed.division, session.state.division || "Explorer"),
+      level: sanitizeMpLevel(parsed.level, session.state.level || 1),
       name: sanitizeMpName(nameSource, session.state.name),
       appearance: sanitizeMpAppearance(rawAppObj, session.state.appearance),
       ...nextPose,
@@ -626,9 +661,15 @@ export class MultiplayerHub {
         rawAppObj !== undefined
           ? sanitizeMpAppearance(rawAppObj, session.state.appearance)
           : session.state.appearance;
+      const nextUid = sanitizeMpUid(rawEvent.uid, session.state.uid || "");
+      const nextDivision = sanitizeMpDivision(rawEvent.division, session.state.division || "Explorer");
+      const nextLevel = sanitizeMpLevel(rawEvent.level, session.state.level || 1);
 
       session.state = {
         ...session.state,
+        uid: nextUid,
+        division: nextDivision,
+        level: nextLevel,
         name: nextName,
         appearance: nextAppearance,
         lastSeenAt: now,
@@ -637,8 +678,31 @@ export class MultiplayerHub {
         this.broadcastLocalExcept(session.sessionId, {
           type: "mp_profile",
           id: session.state.id,
+          ...(nextUid ? { uid: nextUid } : {}),
           name: nextName,
+          division: nextDivision,
+          level: nextLevel,
           appearance: nextAppearance,
+        });
+      }
+      return;
+    }
+
+    if (t === "chat") {
+      if (now - session.lastChatMs < MP_MIN_CHAT_INTERVAL_MS) return;
+      const text = sanitizeMpChatText(rawEvent.text);
+      if (!text) return;
+      session.lastChatMs = now;
+      session.state.lastSeenAt = now;
+      if (session.state.joined) {
+        this.broadcastLocalExcept(session.sessionId, {
+          type: "mp_chat",
+          id: session.state.id,
+          ...(session.state.uid ? { uid: session.state.uid } : {}),
+          name: session.state.name || "Explorer",
+          text,
+          room: session.state.room,
+          ts: now,
         });
       }
       return;

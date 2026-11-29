@@ -135,6 +135,34 @@ export function isAllowedAppletOrigin(origin: string): boolean {
   return false;
 }
 
+export function isSameRequestOrigin(request: Request, origin: string): boolean {
+  if (!origin || origin === "null") return false;
+  try {
+    const parsedOrigin = new URL(origin);
+    const reqUrl = new URL(request.url);
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const rawHost = forwardedHost || request.headers.get("host") || reqUrl.host;
+    if (!rawHost) return false;
+    if (parsedOrigin.host.toLowerCase() !== rawHost.toLowerCase()) {
+      return false;
+    }
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const isLocalHost =
+      parsedOrigin.hostname === "localhost" ||
+      parsedOrigin.hostname === "127.0.0.1" ||
+      parsedOrigin.hostname === "[::1]";
+    if (parsedOrigin.protocol === "https:") {
+      return true;
+    }
+    if (parsedOrigin.protocol === "http:") {
+      return isLocalHost || forwardedProto === "http" || reqUrl.protocol === "http:";
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Enforces CSRF custom header (`X-Meadow-Client: 1` + JSON Content-Type) and strict
  * Origin / Sec-Fetch-Site verification on state-mutating POST requests.
@@ -142,7 +170,7 @@ export function isAllowedAppletOrigin(origin: string): boolean {
 export function verifyMutationSecurity(request: Request): string | null {
   const origin = request.headers.get("Origin");
   if (origin !== null) {
-    if (!isAllowedAppletOrigin(origin)) {
+    if (!isAllowedAppletOrigin(origin) && !isSameRequestOrigin(request, origin)) {
       return "Invalid request origin.";
     }
   } else {
@@ -170,7 +198,7 @@ export function verifyMutationSecurity(request: Request): string | null {
 export function verifyWebSocketOrigin(request: Request): string | null {
   const origin = request.headers.get("Origin");
   if (origin !== null) {
-    if (!isAllowedAppletOrigin(origin)) {
+    if (!isAllowedAppletOrigin(origin) && !isSameRequestOrigin(request, origin)) {
       return "Disallowed WebSocket Origin.";
     }
     return null;

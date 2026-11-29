@@ -258,6 +258,7 @@ export function createOfficeVoiceManager({
         muted: false,
         deafened: false,
         speaking: false,
+        pendingIce: [],
       };
       peers.set(peerId, entry);
       emitState();
@@ -279,6 +280,7 @@ export function createOfficeVoiceManager({
       muted: false,
       deafened: false,
       speaking: false,
+      pendingIce: [],
     };
     peers.set(peerId, entry);
 
@@ -314,6 +316,18 @@ export function createOfficeVoiceManager({
 
     emitState();
     return entry;
+  }
+
+  async function flushPendingIce(entry) {
+    if (!entry?.pc || !entry.pc.remoteDescription || !entry.pendingIce?.length) return;
+    const queued = entry.pendingIce.splice(0, entry.pendingIce.length);
+    for (const cand of queued) {
+      try {
+        await entry.pc.addIceCandidate(new RTCIceCandidate(cand));
+      } catch {
+        // ignore stale candidate
+      }
+    }
   }
 
   async function initiateOfferTo(peerId, peerName = "") {
@@ -455,6 +469,7 @@ export function createOfficeVoiceManager({
       if (!entry.pc) return;
       try {
         await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+        await flushPendingIce(entry);
         const answer = await entry.pc.createAnswer();
         await entry.pc.setLocalDescription(answer);
         sendVoiceSignal?.({
@@ -474,6 +489,7 @@ export function createOfficeVoiceManager({
       if (!entry?.pc) return;
       try {
         await entry.pc.setRemoteDescription(new RTCSessionDescription(msg.payload));
+        await flushPendingIce(entry);
       } catch {
         // ignore
       }
@@ -481,8 +497,12 @@ export function createOfficeVoiceManager({
     }
 
     if (msg.kind === "ice" && msg.payload) {
-      const entry = peers.get(fromId);
+      const entry = getOrCreatePeer(fromId, fromName);
       if (!entry?.pc) return;
+      if (!entry.pc.remoteDescription) {
+        entry.pendingIce.push(msg.payload);
+        return;
+      }
       try {
         await entry.pc.addIceCandidate(new RTCIceCandidate(msg.payload));
       } catch {
