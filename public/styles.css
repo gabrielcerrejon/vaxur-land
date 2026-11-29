@@ -3237,12 +3237,24 @@ body[data-og-capture="1"] .vx-player-card {
   position: fixed;
   left: max(14px, env(safe-area-inset-left, 14px));
   bottom: max(18px, env(safe-area-inset-bottom, 18px));
-  z-index: 16;
-  width: min(320px, calc(100vw - 28px));
+  z-index: 22;
+  width: min(336px, calc(100vw - 28px));
   display: flex;
   flex-direction: column;
   gap: 6px;
-  pointer-events: none;
+  padding: 8px;
+  border-radius: 14px;
+  background: rgba(8, 14, 12, 0.84);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid rgba(0, 229, 153, 0.24);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+  pointer-events: auto;
+}
+
+.vx-chat-wrap.is-collapsed .vx-chat-log,
+.vx-chat-wrap.is-collapsed .vx-chat-form {
+  display: none;
 }
 
 body[data-in-interior="1"] .vx-chat-wrap,
@@ -3251,29 +3263,66 @@ body[data-walk-mobile="1"] .vx-chat-wrap {
   top: calc(max(14px, env(safe-area-inset-top, 14px)) + 44px);
 }
 
+.vx-chat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+}
+
+.vx-chat-channel {
+  font-size: 11.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: #00e599;
+}
+
+.vx-chat-toggle {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 7px;
+  width: 22px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.vx-chat-toggle:hover {
+  border-color: rgba(0, 229, 153, 0.55);
+  color: #00e599;
+}
+
 .vx-chat-log {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  max-height: 124px;
-  overflow: hidden;
-  pointer-events: none;
+  max-height: 148px;
+  min-height: 28px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.vx-chat-empty {
+  font-size: 11.5px;
+  color: var(--ink-subtle);
+  padding: 4px 2px;
 }
 
 .vx-chat-msg {
   align-self: flex-start;
   max-width: 100%;
-  padding: 5px 10px;
+  padding: 5px 9px;
   border-radius: 10px;
-  background: rgba(9, 15, 13, 0.78);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(0, 229, 153, 0.22);
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(0, 229, 153, 0.16);
   font-size: 12px;
   line-height: 1.35;
   color: #f1f7f4;
   word-break: break-word;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
 
 .vx-chat-msg strong {
@@ -3283,17 +3332,13 @@ body[data-walk-mobile="1"] .vx-chat-wrap {
 }
 
 .vx-chat-form {
-  pointer-events: auto;
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 5px 4px 10px;
-  border-radius: 12px;
-  background: rgba(9, 15, 13, 0.84);
-  backdrop-filter: blur(18px) saturate(140%);
-  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border-radius: 10px;
+  background: rgba(4, 9, 7, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: var(--shadow-pill);
   transition: border-color 0.16s ease;
 }
 
@@ -3334,6 +3379,71 @@ body[data-walk-mobile="1"] .vx-chat-wrap {
 .vx-chat-send-btn:hover {
   background: #00e599;
   color: #05110c;
+}
+
+/* 1-to-1 Direct Chat inside Friends & Team Drawer */
+.vx-dm-head-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.vx-dm-thread {
+  flex: 1;
+  min-height: 220px;
+  max-height: calc(100vh - 210px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+
+.vx-dm-bubble {
+  align-self: flex-start;
+  max-width: 86%;
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #eef5f2;
+  font-size: 12.5px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.vx-dm-bubble.is-mine {
+  align-self: flex-end;
+  background: rgba(0, 229, 153, 0.16);
+  border-color: rgba(0, 229, 153, 0.36);
+}
+
+.vx-dm-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 10.5px;
+  color: var(--ink-subtle);
+  margin-bottom: 3px;
+}
+
+.vx-dm-meta strong {
+  color: #00e599;
+  font-weight: 650;
+}
+
+.vx-dm-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.vx-dm-form input {
+  flex: 1;
+  min-width: 0;
 }
 
 .vx-player-card {

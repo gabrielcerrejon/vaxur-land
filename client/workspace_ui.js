@@ -6,11 +6,14 @@
 import {
   OFFICE_LABELS,
   addTaskTrackedSeconds,
+  buildPairId,
   cancelFriendRequest,
   removeFriendship,
   respondFriendRequest,
+  sendDirectChatMessage,
   sendFriendRequest,
   startWorkSession,
+  subscribeDirectChatMessages,
   subscribeFriendsAndRequests,
   subscribeOfficeTasks,
   subscribeOnlineDirectory,
@@ -58,16 +61,20 @@ export function createWorkspaceUI({
   onJoinOffice,
   onStandUp,
   onActiveTaskChange,
+  onFriendsStateChange,
   onToast,
 } = {}) {
   // ── Shared Live State ──────────────────────────────────────────────────────
   let myUid = null;
   let unsubDirectory = null;
   let unsubFriends = null;
+  let unsubDirectMessages = null;
   let unsubOfficeTasks = null;
 
   let directoryProfiles = [];
   let friendsState = { friendships: [], incoming: [], outgoing: [] };
+  let directMessages = [];
+  let activeChatPeer = null; // { uid, handle }
   let friendsDrawerOpen = false;
   let friendsTab = "friends"; // "friends" | "directory"
   let friendsSearchQuery = "";
@@ -266,6 +273,55 @@ export function createWorkspaceUI({
     const incomingUids = new Set(friendsState.incoming.map((r) => r.fromUid));
     const qLower = friendsSearchQuery.trim().toLowerCase();
 
+    // Direct 1-to-1 Internal Chat View
+    if (activeChatPeer?.uid) {
+      const peerProfile = profileMap.get(activeChatPeer.uid);
+      const peerHandle = peerProfile?.handle || activeChatPeer.handle || "Miembro VAXUR";
+      const peerOnline = Boolean(peerProfile?.online);
+      const pairId = myUid ? buildPairId(myUid, activeChatPeer.uid) : "";
+      const threadMsgs = directMessages.filter((m) => m.pairId === pairId);
+
+      const msgsHtml =
+        threadMsgs.length > 0
+          ? threadMsgs
+              .map((m) => {
+                const isMine = m.fromUid === myUid;
+                const timeStr = m.createdAtMs
+                  ? new Date(m.createdAtMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+                  : "";
+                return `<div class="vx-dm-bubble ${isMine ? "is-mine" : ""}">
+                  <div class="vx-dm-meta">
+                    <strong>${escapeHtml(isMine ? "Tú" : m.fromHandle || peerHandle)}</strong>
+                    <span>${escapeHtml(timeStr)}</span>
+                  </div>
+                  <div class="vx-dm-text">${escapeHtml(m.text)}</div>
+                </div>`;
+              })
+              .join("")
+          : `<div class="vx-friends-empty">Aún no hay mensajes con <strong>${escapeHtml(peerHandle)}</strong>. Escribe el primero abajo.</div>`;
+
+      friendsDrawerEl.innerHTML = `
+        <div class="vx-drawer-head">
+          <div class="vx-dm-head-left">
+            <button type="button" class="vx-mini-btn is-ghost" data-friend-action="chat-back">← Volver</button>
+            <div>
+              <h3 class="vx-drawer-title">${escapeHtml(peerHandle)}</h3>
+              <p class="vx-drawer-sub">${peerOnline ? "En línea ahora" : "Desconectado"}</p>
+            </div>
+          </div>
+          <button type="button" class="vx-icon-close" data-drawer-close aria-label="Cerrar">×</button>
+        </div>
+        <div class="vx-dm-thread" id="vx-dm-thread">${msgsHtml}</div>
+        <form id="vx-dm-form" class="vx-dm-form" autocomplete="off">
+          <input type="text" id="vx-dm-input" class="vx-sf-input" maxlength="260" placeholder="Mensaje privado para ${escapeHtml(peerHandle)}…" />
+          <button type="submit" class="vx-mini-btn is-primary">Enviar</button>
+        </form>
+      `;
+      const threadEl = friendsDrawerEl.querySelector("#vx-dm-thread");
+      if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
+      return;
+    }
+
     let bodyHtml = "";
 
     if (friendsTab === "friends") {
@@ -332,6 +388,7 @@ export function createWorkspaceUI({
                     </div>
                   </div>
                   <div class="vx-friend-actions">
+                    <button type="button" class="vx-mini-btn" data-friend-action="chat" data-target-uid="${escapeHtml(p.uid)}" data-target-handle="${escapeHtml(p.handle)}">Chat</button>
                     ${
                       meta.roomId
                         ? `<button type="button" class="vx-mini-btn is-primary" data-friend-action="join-office" data-office-id="${escapeHtml(meta.roomId)}">Ir</button>`
@@ -398,9 +455,7 @@ export function createWorkspaceUI({
                   if (isMe) {
                     actionBtn = `<span class="vx-self-tag">Tú</span>`;
                   } else if (isFriend) {
-                    actionBtn = meta.roomId
-                      ? `<button type="button" class="vx-mini-btn is-primary" data-friend-action="join-office" data-office-id="${escapeHtml(meta.roomId)}">Ir</button>`
-                      : `<span class="vx-self-tag">Amigo</span>`;
+                    actionBtn = `<button type="button" class="vx-mini-btn" data-friend-action="chat" data-target-uid="${escapeHtml(p.uid)}" data-target-handle="${escapeHtml(p.handle)}">Chat</button>`;
                   } else if (isPendingOut) {
                     actionBtn = `<span class="vx-self-tag">Enviada</span>`;
                   } else if (isPendingIn) {
@@ -429,7 +484,7 @@ export function createWorkspaceUI({
                     </div>
                     <div class="vx-friend-actions">
                       ${
-                        !isMe && !isFriend && meta.roomId
+                        !isMe && meta.roomId
                           ? `<button type="button" class="vx-mini-btn is-ghost" data-friend-action="join-office" data-office-id="${escapeHtml(meta.roomId)}">Ir</button>`
                           : ""
                       }
@@ -446,7 +501,7 @@ export function createWorkspaceUI({
       <div class="vx-drawer-head">
         <div>
           <h3 class="vx-drawer-title">Amigos y Equipo</h3>
-          <p class="vx-drawer-sub">Presencia en directo y tareas activas</p>
+          <p class="vx-drawer-sub">Presencia en directo, solicitudes y chat interno</p>
         </div>
         <button type="button" class="vx-icon-close" data-drawer-close aria-label="Cerrar">×</button>
       </div>
@@ -467,6 +522,7 @@ export function createWorkspaceUI({
 
   friendsBtnEl?.addEventListener("click", () => {
     friendsDrawerOpen = !friendsDrawerOpen;
+    if (!friendsDrawerOpen) activeChatPeer = null;
     renderFriendsDrawer();
   });
 
@@ -482,15 +538,32 @@ export function createWorkspaceUI({
     }
   });
 
+  friendsDrawerEl?.addEventListener("submit", async (ev) => {
+    if (ev.target?.id !== "vx-dm-form") return;
+    ev.preventDefault();
+    if (!activeChatPeer?.uid) return;
+    const input = friendsDrawerEl.querySelector("#vx-dm-input");
+    const text = (input?.value || "").trim();
+    if (!text) return;
+    const myProfile = getMyProfile?.();
+    if (input) input.value = "";
+    const res = await sendDirectChatMessage(myProfile, activeChatPeer.uid, text);
+    if (!res?.ok) {
+      onToast?.(res?.error || "No se pudo enviar el mensaje privado.");
+    }
+  });
+
   friendsDrawerEl?.addEventListener("click", async (ev) => {
     if (ev.target.closest("[data-drawer-close]")) {
       friendsDrawerOpen = false;
+      activeChatPeer = null;
       renderFriendsDrawer();
       return;
     }
     const tabBtn = ev.target.closest("[data-friends-tab]");
     if (tabBtn) {
       friendsTab = tabBtn.dataset.friendsTab;
+      activeChatPeer = null;
       renderFriendsDrawer();
       return;
     }
@@ -499,39 +572,116 @@ export function createWorkspaceUI({
     const action = actBtn.dataset.friendAction;
     const myProfile = getMyProfile?.();
 
+    if (action === "chat") {
+      const targetUid = actBtn.dataset.targetUid;
+      const targetHandle = actBtn.dataset.targetHandle || "Miembro VAXUR";
+      if (targetUid && targetUid !== myUid) {
+        activeChatPeer = { uid: targetUid, handle: targetHandle };
+        renderFriendsDrawer();
+        friendsDrawerEl.querySelector("#vx-dm-input")?.focus?.();
+      }
+      return;
+    }
+
+    if (action === "chat-back") {
+      activeChatPeer = null;
+      renderFriendsDrawer();
+      return;
+    }
+
     if (action === "add") {
       const targetUid = actBtn.dataset.targetUid;
       const target = directoryProfiles.find((p) => p.uid === targetUid);
       if (target && myProfile) {
         actBtn.disabled = true;
+        actBtn.textContent = "Enviando…";
+        const optimisticReq = {
+          id: `${myUid}_${target.uid}`,
+          fromUid: myUid,
+          toUid: target.uid,
+          toHandle: target.handle,
+          status: "pending",
+        };
         const res = await sendFriendRequest(myProfile, target);
-        if (res?.ok) onToast?.(`Solicitud enviada a ${target.handle}`);
+        if (res?.ok) {
+          if (res.autoAccepted || res.alreadyFriends) {
+            onToast?.(`Ahora eres amigo de ${target.handle}`);
+          } else {
+            if (!friendsState.outgoing.some((r) => r.toUid === target.uid)) {
+              friendsState = {
+                ...friendsState,
+                outgoing: [...friendsState.outgoing, optimisticReq],
+              };
+            }
+            onToast?.(`Solicitud enviada a ${target.handle}`);
+          }
+          renderFriendsDrawer();
+          onFriendsStateChange?.();
+        } else {
+          actBtn.disabled = false;
+          actBtn.textContent = "+ Añadir";
+          onToast?.(res?.error || "No se pudo enviar la solicitud.");
+        }
       }
     } else if (action === "accept" || action === "decline") {
       const reqId = actBtn.dataset.reqId;
       const req = friendsState.incoming.find((r) => r.id === reqId);
       if (req) {
         actBtn.disabled = true;
-        await respondFriendRequest(req, action === "accept");
-        onToast?.(
-          action === "accept"
-            ? `Ahora eres amigo de ${req.fromHandle}`
-            : "Solicitud rechazada",
-        );
+        const res = await respondFriendRequest(req, action === "accept");
+        if (res?.ok) {
+          friendsState = {
+            ...friendsState,
+            incoming: friendsState.incoming.filter((r) => r.id !== req.id),
+            friendships:
+              action === "accept" && !friendsState.friendships.some((f) => f.friendUid === req.fromUid)
+                ? [
+                    ...friendsState.friendships,
+                    {
+                      pairId: buildPairId(myUid, req.fromUid),
+                      friendUid: req.fromUid,
+                      friendHandle: req.fromHandle || "Miembro VAXUR",
+                    },
+                  ]
+                : friendsState.friendships,
+          };
+          renderFriendsDrawer();
+          onFriendsStateChange?.();
+          onToast?.(
+            action === "accept"
+              ? `Ahora eres amigo de ${req.fromHandle}`
+              : "Solicitud rechazada",
+          );
+        } else {
+          actBtn.disabled = false;
+          onToast?.(res?.error || "No se pudo procesar la solicitud.");
+        }
       }
     } else if (action === "cancel") {
       const reqId = actBtn.dataset.reqId;
-      if (reqId) await cancelFriendRequest(reqId);
+      if (reqId) {
+        actBtn.disabled = true;
+        await cancelFriendRequest(reqId);
+        friendsState = {
+          ...friendsState,
+          outgoing: friendsState.outgoing.filter((r) => r.id !== reqId),
+        };
+        renderFriendsDrawer();
+        onFriendsStateChange?.();
+        onToast?.("Solicitud cancelada.");
+      }
     } else if (action === "remove") {
       const pairId = actBtn.dataset.pairId;
       if (pairId) {
         await removeFriendship(pairId);
         onToast?.("Amigo eliminado de tu lista.");
+        onFriendsStateChange?.();
       }
     } else if (action === "join-office") {
       const officeId = actBtn.dataset.officeId;
       if (officeId) {
         friendsDrawerOpen = false;
+        activeChatPeer = null;
         renderFriendsDrawer();
         onJoinOffice?.(officeId);
       }
@@ -958,22 +1108,35 @@ export function createWorkspaceUI({
     myUid = nextUid;
     unsubDirectory?.();
     unsubFriends?.();
+    unsubDirectMessages?.();
     unsubDirectory = null;
     unsubFriends = null;
+    unsubDirectMessages = null;
     directoryProfiles = [];
     friendsState = { friendships: [], incoming: [], outgoing: [] };
+    directMessages = [];
+    activeChatPeer = null;
 
     if (!myUid) {
       renderFriendsDrawer();
+      onFriendsStateChange?.();
       return;
     }
     unsubDirectory = subscribeOnlineDirectory((rows) => {
       directoryProfiles = rows;
       renderFriendsDrawer();
+      onFriendsStateChange?.();
     });
     unsubFriends = subscribeFriendsAndRequests(myUid, (state) => {
       friendsState = state;
       renderFriendsDrawer();
+      onFriendsStateChange?.();
+    });
+    unsubDirectMessages = subscribeDirectChatMessages(myUid, (msgs) => {
+      directMessages = msgs;
+      if (activeChatPeer) {
+        renderFriendsDrawer();
+      }
     });
   }
 
@@ -1070,25 +1233,75 @@ export function createWorkspaceUI({
     const target = dirMatch || { uid, handle: handle || "Miembro VAXUR" };
     const res = await sendFriendRequest(myProfile, target);
     if (res?.ok) {
-      onToast?.(`Solicitud enviada a ${target.handle}`);
+      if (res.autoAccepted || res.alreadyFriends) {
+        onToast?.(`Ahora eres amigo de ${target.handle}`);
+      } else {
+        if (!friendsState.outgoing.some((r) => r.toUid === target.uid)) {
+          friendsState = {
+            ...friendsState,
+            outgoing: [
+              ...friendsState.outgoing,
+              {
+                id: `${myUid}_${target.uid}`,
+                fromUid: myUid,
+                toUid: target.uid,
+                toHandle: target.handle,
+                status: "pending",
+              },
+            ],
+          };
+        }
+        onToast?.(`Solicitud enviada a ${target.handle}`);
+      }
+      renderFriendsDrawer();
+      onFriendsStateChange?.();
+    } else {
+      onToast?.(res?.error || "No se pudo enviar la solicitud.");
     }
     return res;
   }
 
   async function acceptFriendRequestFromUid(fromUid) {
     const req = friendsState.incoming.find((r) => r.fromUid === fromUid);
-    if (!req) return { ok: false };
+    if (!req) return { ok: false, error: "No se encontró la solicitud." };
     const res = await respondFriendRequest(req, true);
     if (res?.ok) {
+      friendsState = {
+        ...friendsState,
+        incoming: friendsState.incoming.filter((r) => r.id !== req.id),
+        friendships: friendsState.friendships.some((f) => f.friendUid === req.fromUid)
+          ? friendsState.friendships
+          : [
+              ...friendsState.friendships,
+              {
+                pairId: buildPairId(myUid, req.fromUid),
+                friendUid: req.fromUid,
+                friendHandle: req.fromHandle || "Miembro VAXUR",
+              },
+            ],
+      };
+      renderFriendsDrawer();
+      onFriendsStateChange?.();
       onToast?.(`Ahora eres amigo de ${req.fromHandle || "este miembro"}`);
+    } else {
+      onToast?.(res?.error || "No se pudo aceptar la solicitud.");
     }
     return res;
+  }
+
+  function openDirectChatWith(uid, handle = "Miembro VAXUR") {
+    if (!uid || uid === myUid) return;
+    friendsDrawerOpen = true;
+    activeChatPeer = { uid, handle };
+    renderFriendsDrawer();
+    friendsDrawerEl?.querySelector?.("#vx-dm-input")?.focus?.();
   }
 
   function dispose() {
     stopTimerLoops();
     unsubDirectory?.();
     unsubFriends?.();
+    unsubDirectMessages?.();
     unsubOfficeTasks?.();
   }
 
@@ -1103,8 +1316,10 @@ export function createWorkspaceUI({
     getRelationshipWithUid,
     sendFriendRequestToTarget,
     acceptFriendRequestFromUid,
+    openDirectChatWith,
     openFriendsDrawer: () => {
       friendsDrawerOpen = true;
+      activeChatPeer = null;
       renderFriendsDrawer();
     },
     dispose,

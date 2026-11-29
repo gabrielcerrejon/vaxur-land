@@ -278,6 +278,44 @@ service cloud.firestore {
         && data.createdAtMs is int && data.createdAtMs >= 0;
     }
 
+    function isValidRoomMessage(data) {
+      return data.keys().hasAll([
+          'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
+        ])
+        && data.room is string
+        && data.room in ['global', 'c-vaxur-studio', 'c-vaxur-ai', 'c-vaxur-innova', 'c-vaxur-numbers']
+        && isValidId(data.fromUid)
+        && data.fromUid == request.auth.uid
+        && data.fromHandle is string && data.fromHandle.size() >= 1 && data.fromHandle.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll([
+          'pairId', 'users', 'fromUid', 'toUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'pairId', 'users', 'fromUid', 'toUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
+        ])
+        && isValidId(data.pairId)
+        && data.users is list && data.users.size() == 2
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromUid == request.auth.uid
+        && (data.fromUid in data.users)
+        && (data.toUid in data.users)
+        && data.fromHandle is string && data.fromHandle.size() >= 1 && data.fromHandle.size() <= 24
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 280
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp;
+    }
+
     // ---------------- Private Owner-Only User Profiles (PII Isolated) ----------------
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
@@ -354,7 +392,10 @@ service cloud.firestore {
     match /friendRequests/{requestId} {
       allow get: if isSignedIn()
         && isValidId(requestId)
-        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+        && (
+          (resource == null && (requestId.matches('^' + request.auth.uid + '_.*') || requestId.matches('.*_' + request.auth.uid + '$')))
+          || (resource != null && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid))
+        );
       allow list: if isSignedIn()
         && request.query.limit <= 50
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
@@ -369,8 +410,6 @@ service cloud.firestore {
 
       allow update: if isVerified()
         && isValidId(requestId)
-        && existing().toUid == request.auth.uid
-        && existing().status == 'pending'
         && isValidFriendRequest(incoming())
         && incoming().fromUid == existing().fromUid
         && incoming().toUid == existing().toUid
@@ -378,8 +417,11 @@ service cloud.firestore {
         && incoming().toHandle == existing().toHandle
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().status in ['accepted', 'declined']
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && (
+          (existing().toUid == request.auth.uid && existing().status == 'pending' && incoming().status in ['accepted', 'declined'])
+          || (existing().fromUid == request.auth.uid && existing().status == 'declined' && incoming().status == 'pending')
+        );
 
       allow delete: if isVerified()
         && isValidId(requestId)
@@ -390,7 +432,10 @@ service cloud.firestore {
     match /friendships/{pairId} {
       allow get: if isSignedIn()
         && isValidId(pairId)
-        && (existing().uidA == request.auth.uid || existing().uidB == request.auth.uid);
+        && (
+          (resource == null && (pairId.matches('^' + request.auth.uid + '_.*') || pairId.matches('.*_' + request.auth.uid + '$')))
+          || (resource != null && (existing().uidA == request.auth.uid || existing().uidB == request.auth.uid))
+        );
       allow list: if isSignedIn()
         && request.query.limit <= 60
         && (request.auth.uid in existing().users);
@@ -510,6 +555,46 @@ service cloud.firestore {
       allow delete: if isVerified()
         && isValidId(signalId)
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // ---------------- Internal Map & Office Room Chat ----------------
+    match /roomMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn() && request.query.limit <= 60;
+
+      allow create: if isVerified()
+        && isValidId(messageId)
+        && isValidRoomMessage(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(messageId)
+        && existing().fromUid == request.auth.uid;
+    }
+
+    // ---------------- Private 1-to-1 Direct Chat Between Users ----------------
+    match /directMessages/{messageId} {
+      allow get: if isSignedIn()
+        && isValidId(messageId)
+        && (request.auth.uid in existing().users);
+      allow list: if isSignedIn()
+        && request.query.limit <= 60
+        && (request.auth.uid in existing().users);
+
+      allow create: if isVerified()
+        && isValidId(messageId)
+        && isValidDirectMessage(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(messageId)
+        && existing().fromUid == request.auth.uid;
     }
   }
 }

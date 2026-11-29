@@ -445,6 +445,18 @@ export class Vox {
     return this;
   }
 
+  cylinder(axis, a, b, c, d, radius, color, emit = 0) {
+    if (axis === "x") return this.cylinderAxis("x", c, d, a, b, radius, color, emit);
+    if (axis === "z") return this.cylinderAxis("z", a, b, c, d, radius, color, emit);
+    return this.cylinderAxis("y", a, d, b, c, radius, color, emit);
+  }
+
+  ring(axis, a, b, c, d, outerR, innerR, color, emit = 0) {
+    if (axis === "x") return this.ringAxis("x", c, d, a, b, outerR, innerR, color, emit);
+    if (axis === "z") return this.ringAxis("z", a, b, c, d, outerR, innerR, color, emit);
+    return this.ringAxis("y", a, d, b, c, outerR, innerR, color, emit);
+  }
+
   cone(cx, y0, y1, cz, rBottom, rTop, color, emit = 0) {
     const ay0 = Math.round(Math.min(y0, y1)), ay1 = Math.max(ay0 + 1, Math.round(Math.max(y0, y1)));
     const span = Math.max(1, ay1 - ay0);

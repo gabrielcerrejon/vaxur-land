@@ -305,15 +305,19 @@
     <!-- Seated Desk Workspace Panel (GitHub + Linear + Firestore Task & Time Tracking) -->
     <aside id="vaxur-desk-panel" class="vx-desk-panel" aria-label="Escritorio de tareas" hidden></aside>
 
-    <!-- In-World Chat Input & Ephemeral Speech Log -->
-    <section id="vaxur-chat-wrap" class="vx-chat-wrap" aria-label="Chat del mapa" hidden>
+    <!-- In-World / Office Live Chat Panel -->
+    <section id="vaxur-chat-wrap" class="vx-chat-wrap" aria-label="Chat interno" hidden>
+      <div class="vx-chat-head">
+        <span id="vx-chat-channel-label" class="vx-chat-channel">Chat · Isla VAXUR</span>
+        <button type="button" id="vx-chat-toggle-btn" class="vx-chat-toggle" title="Minimizar / expandir chat" aria-label="Minimizar chat">–</button>
+      </div>
       <div id="vx-chat-log" class="vx-chat-log" aria-live="polite"></div>
       <form id="vx-chat-form" class="vx-chat-form" autocomplete="off">
         <input
           id="vx-chat-input"
           type="text"
-          maxlength="140"
-          placeholder="Escribe aquí (T)… bocadillo en tu avatar"
+          maxlength="220"
+          placeholder="Escribe en el chat (T)…"
           aria-label="Enviar mensaje de chat"
         />
         <button type="submit" id="vx-chat-send-btn" class="vx-chat-send-btn" title="Enviar mensaje">

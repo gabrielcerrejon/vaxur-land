@@ -3593,6 +3593,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const probeDbg = probeGl?.getExtension?.("WEBGL_debug_renderer_info") || null;
   const probeGpuName =
     probeGl && probeDbg ? String(probeGl.getParameter(probeDbg.UNMASKED_RENDERER_WEBGL) || "") : "";
+  try {
+    probeGl?.getExtension?.("WEBGL_lose_context")?.loseContext?.();
+  } catch {
+    // ignore
+  }
   const isSoftwareProbe = /swiftshader|llvmpipe|software|basic render/i.test(probeGpuName);
 
   const renderer = new THREE.WebGLRenderer({
@@ -3601,6 +3606,26 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     powerPreference: "high-performance",
     preserveDrawingBuffer: ogMode,
   });
+  let webglContextLost = false;
+  canvas.addEventListener(
+    "webglcontextlost",
+    (e) => {
+      e.preventDefault();
+      webglContextLost = true;
+      usePostProcessing = false;
+    },
+    false,
+  );
+  canvas.addEventListener(
+    "webglcontextrestored",
+    () => {
+      webglContextLost = false;
+      usePostProcessing = false;
+      activeMaxDpr = Math.min(activeMaxDpr, 1.25);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
+    },
+    false,
+  );
   const gl = renderer.getContext();
   const dbg = gl.getExtension("WEBGL_debug_renderer_info");
   const gpuName = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "") : probeGpuName;
@@ -3614,10 +3639,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     !ogMode &&
     (isSoftwareGpu ||
       isTouchDevice ||
-      /Mali-G[357]|Adreno \(TM\) [2-6]|PowerVR|Intel\(R\) (HD|UHD) Graphics [456]/i.test(gpuName));
+      /Mali-G[357]|Adreno \(TM\) [2-6]|PowerVR|Intel\(R\) (HD|UHD|Iris)|Apple GPU/i.test(gpuName));
   const maxAniso = renderer.capabilities.getMaxAnisotropy?.() || 4;
 
-  let activeMaxDpr = isSoftwareGpu ? 1 : isLowTierGpu ? 1.5 : w0 > 2560 && !ogMode ? 1.65 : 2;
+  let activeMaxDpr = isSoftwareGpu ? 1 : isLowTierGpu ? 1.25 : w0 > 2048 && !ogMode ? 1.35 : 1.5;
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, activeMaxDpr));
   renderer.setSize(w0, h0, false);
   renderer.shadowMap.enabled = true;
@@ -3648,24 +3673,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   if (composer) {
     renderPass = new RenderPass(scene, camera);
     composer.addPass(renderPass);
-    gtaoPass = new GTAOPass(scene, camera, w0, h0);
-    gtaoPass.output = GTAOPass.OUTPUT.Default;
-    gtaoPass.blendIntensity = 0.44;
-    gtaoPass.updateGtaoMaterial({
-      radius: 0.22,
-      distanceExponent: 1.4,
-      thickness: 0.65,
-      scale: 1.0,
-      samples: 9,
-      distanceFallOff: 1.0,
-      screenSpaceRadius: true,
-    });
-    composer.addPass(gtaoPass);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w0, h0), 0.36, 0.42, 0.72);
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(160, Math.round(w0 * 0.5)), Math.max(120, Math.round(h0 * 0.5))),
+      0.32,
+      0.4,
+      0.74,
+    );
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
-    smaaPass = new SMAAPass(w0, h0);
-    composer.addPass(smaaPass);
   }
 
   function syncComposerCamera(activeCam) {
@@ -5943,12 +5958,18 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
     }
 
-    const res = interiorSystem.enterBuilding(id, {
-      x: fp.x,
-      z: fp.z,
-      yaw: fp.yaw,
-      pitch: fp.pitch,
-    });
+    let res = null;
+    try {
+      res = interiorSystem.enterBuilding(id, {
+        x: fp.x,
+        z: fp.z,
+        yaw: fp.yaw,
+        pitch: fp.pitch,
+      });
+    } catch (err) {
+      console.error("Failed to enter building:", id, err);
+      return false;
+    }
     if (!res?.ok || !res.spawnLocal) return false;
 
     clearInteractiveHover();
@@ -7421,7 +7442,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function animate(now) {
     requestAnimationFrame(animate);
-    if (!ogMode && document.visibilityState === "hidden") {
+    if (webglContextLost || (!ogMode && document.visibilityState === "hidden")) {
       lastNow = now;
       return;
     }
@@ -8315,8 +8336,26 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
     }
 
-    if (usePostProcessing && composer) composer.render();
-    else renderer.render(scene, fp.active || introSweep.usingFpCam ? fpCamera : camera);
+    const activeCam = fp.active || introSweep.usingFpCam ? fpCamera : camera;
+    if (usePostProcessing && composer) {
+      try {
+        composer.render();
+      } catch (err) {
+        console.warn("Post-processing render failed, falling back to direct render:", err);
+        usePostProcessing = false;
+        try {
+          renderer.render(scene, activeCam);
+        } catch {
+          // ignore while context recovers
+        }
+      }
+    } else {
+      try {
+        renderer.render(scene, activeCam);
+      } catch {
+        // ignore while context recovers
+      }
+    }
 
     if (ogMode && currentWorld) {
       ogSettledFrames++;

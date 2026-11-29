@@ -77,8 +77,8 @@ export function handleFirestoreError(error, operationType, path) {
     operationType,
     path,
   };
-  console.error("Firestore Error: ", JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  console.warn("Firestore Error:", JSON.stringify(errInfo));
+  return errInfo;
 }
 
 async function testConnection() {
@@ -408,47 +408,66 @@ export async function updateLivePresence(profile, presencePatch = {}) {
   }
 }
 
+const ONLINE_DIRECTORY_STALE_MS = 55_000;
+
 export function subscribeOnlineDirectory(callback) {
   const q = query(collection(db, "publicProfiles"), limit(60));
-  return onSnapshot(
+  let rawDocs = [];
+
+  const emit = () => {
+    const now = Date.now();
+    const rows = rawDocs.map(({ id, data: d }) => {
+      const lastSeenMs = Number(d.lastSeenMs) || 0;
+      const isFreshOnline = Boolean(d.online) && lastSeenMs > 0 && now - lastSeenMs < ONLINE_DIRECTORY_STALE_MS;
+      return {
+        uid: String(d.uid || id),
+        handle: String(d.handle || "VAXUR"),
+        division: String(d.division || "Explorer"),
+        level: Number(d.level) || 1,
+        topColor: String(d.topColor || "#00e599"),
+        online: isFreshOnline,
+        lastSeenMs,
+        currentRoomId: isFreshOnline ? String(d.currentRoomId || "") : "",
+        currentDeskId: isFreshOnline ? String(d.currentDeskId || "") : "",
+        activeTaskId: isFreshOnline ? String(d.activeTaskId || "") : "",
+        activeTaskKey: isFreshOnline ? String(d.activeTaskKey || "") : "",
+        activeTaskTitle: isFreshOnline ? String(d.activeTaskTitle || "") : "",
+        activeTaskSource: isFreshOnline ? String(d.activeTaskSource || "") : "",
+        workingSinceMs: isFreshOnline ? Number(d.workingSinceMs) || 0 : 0,
+      };
+    });
+    rows.sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      if (Boolean(a.activeTaskTitle) !== Boolean(b.activeTaskTitle)) {
+        return a.activeTaskTitle ? -1 : 1;
+      }
+      return b.lastSeenMs - a.lastSeenMs;
+    });
+    callback(rows);
+  };
+
+  const unsub = onSnapshot(
     q,
     (snap) => {
-      const now = Date.now();
-      const rows = [];
+      rawDocs = [];
       snap.forEach((docSnap) => {
-        const d = docSnap.data() || {};
-        const lastSeenMs = Number(d.lastSeenMs) || 0;
-        const isFreshOnline = Boolean(d.online) && (lastSeenMs === 0 || now - lastSeenMs < 180_000);
-        rows.push({
-          uid: String(d.uid || docSnap.id),
-          handle: String(d.handle || "VAXUR"),
-          division: String(d.division || "Explorer"),
-          level: Number(d.level) || 1,
-          topColor: String(d.topColor || "#00e599"),
-          online: isFreshOnline,
-          lastSeenMs,
-          currentRoomId: String(d.currentRoomId || ""),
-          currentDeskId: String(d.currentDeskId || ""),
-          activeTaskId: String(d.activeTaskId || ""),
-          activeTaskKey: String(d.activeTaskKey || ""),
-          activeTaskTitle: String(d.activeTaskTitle || ""),
-          activeTaskSource: String(d.activeTaskSource || ""),
-          workingSinceMs: Number(d.workingSinceMs) || 0,
-        });
+        rawDocs.push({ id: docSnap.id, data: docSnap.data() || {} });
       });
-      rows.sort((a, b) => {
-        if (a.online !== b.online) return a.online ? -1 : 1;
-        if (Boolean(a.activeTaskTitle) !== Boolean(b.activeTaskTitle)) {
-          return a.activeTaskTitle ? -1 : 1;
-        }
-        return b.lastSeenMs - a.lastSeenMs;
-      });
-      callback(rows);
+      emit();
     },
     (error) => {
       console.warn("Online directory subscription error:", error?.message || error);
     },
   );
+
+  const sweepTimer = setInterval(() => {
+    if (rawDocs.length > 0) emit();
+  }, 12_000);
+
+  return () => {
+    clearInterval(sweepTimer);
+    unsub();
+  };
 }
 
 // ─── Friends & Friend Requests ───────────────────────────────────────────────
@@ -529,17 +548,71 @@ export async function sendFriendRequest(myProfile, targetProfile) {
   if (!user?.uid || !myProfile || !targetProfile?.uid || targetProfile.uid === user.uid) {
     return { ok: false, error: "Usuario no válido." };
   }
-  const reqId = `${user.uid}_${targetProfile.uid}`;
+  const targetUid = String(targetProfile.uid);
+  const reqId = `${user.uid}_${targetUid}`;
+  const reverseId = `${targetUid}_${user.uid}`;
+  const pairId = buildPairId(user.uid, targetUid);
   const path = `friendRequests/${reqId}`;
   const ref = doc(db, "friendRequests", reqId);
   const fromHandle = clampStr(myProfile.appearance?.name || myProfile.displayName || "VAXUR", 24, "VAXUR") || "VAXUR";
   const toHandle = clampStr(targetProfile.handle || "Miembro", 24, "Miembro") || "Miembro";
 
   try {
+    // 1. Already friends?
+    try {
+      const existingFriend = await getDoc(doc(db, "friendships", pairId));
+      if (existingFriend.exists()) {
+        return { ok: true, alreadyFriends: true };
+      }
+    } catch {
+      // ignore existence probe errors if rules are older
+    }
+
+    // 2. If target already sent us a pending request, accept it automatically!
+    try {
+      const revSnap = await getDoc(doc(db, "friendRequests", reverseId));
+      if (revSnap.exists() && revSnap.data()?.status === "pending") {
+        const acceptRes = await respondFriendRequest({ id: revSnap.id, ...(revSnap.data() || {}) }, true);
+        if (acceptRes?.ok) {
+          return { ok: true, autoAccepted: true };
+        }
+      }
+    } catch {
+      // ignore reverse probe errors
+    }
+
+    // 3. Check if our outgoing request doc already exists (e.g. previously declined or unfriended)
+    let existingOut = null;
+    try {
+      const outSnap = await getDoc(ref);
+      if (outSnap.exists()) existingOut = outSnap.data() || {};
+    } catch {
+      // ignore probe error
+    }
+
+    if (existingOut) {
+      if (existingOut.status === "pending") {
+        return { ok: true, alreadyPending: true };
+      }
+      // Remove stale declined/accepted request so create rule applies cleanly
+      try {
+        await deleteDoc(ref);
+      } catch {
+        // fallback: try updating declined -> pending
+        if (existingOut.status === "declined") {
+          await updateDoc(ref, {
+            status: "pending",
+            updatedAt: serverTimestamp(),
+          });
+          return { ok: true };
+        }
+      }
+    }
+
     await setDoc(ref, {
       fromUid: user.uid,
       fromHandle,
-      toUid: targetProfile.uid,
+      toUid: targetUid,
       toHandle,
       status: "pending",
       createdAt: serverTimestamp(),
@@ -548,37 +621,72 @@ export async function sendFriendRequest(myProfile, targetProfile) {
     return { ok: true };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
-    return { ok: false, error: "No se pudo enviar la solicitud." };
+    const msg =
+      error?.code === "permission-denied"
+        ? "Permiso denegado en Firestore. Publica las reglas actualizadas."
+        : "No se pudo enviar la solicitud.";
+    return { ok: false, error: msg };
   }
 }
 
 export async function respondFriendRequest(req, accept) {
   const user = auth.currentUser;
-  if (!user?.uid || !req?.id) return { ok: false };
+  if (!user?.uid || !req?.id) return { ok: false, error: "Solicitud no válida." };
   const reqRef = doc(db, "friendRequests", req.id);
   const nextStatus = accept ? "accepted" : "declined";
   try {
-    await updateDoc(reqRef, {
-      status: nextStatus,
-      updatedAt: serverTimestamp(),
-    });
     if (accept) {
-      const sorted = [
-        { uid: req.fromUid, handle: clampStr(req.fromHandle || "Miembro", 24, "Miembro") },
-        { uid: req.toUid, handle: clampStr(req.toHandle || "Miembro", 24, "Miembro") },
-      ].sort((a, b) => a.uid.localeCompare(b.uid));
-      const pairId = `${sorted[0].uid}_${sorted[1].uid}`;
-      await setDoc(doc(db, "friendships", pairId), {
-        uidA: sorted[0].uid,
-        uidB: sorted[1].uid,
-        users: [sorted[0].uid, sorted[1].uid],
-        createdAt: serverTimestamp(),
-      });
+      const sortedUids = [String(req.fromUid), String(req.toUid)].sort();
+      const pairId = `${sortedUids[0]}_${sortedUids[1]}`;
+      const friendRef = doc(db, "friendships", pairId);
+      let alreadyFriend = false;
+      try {
+        const fSnap = await getDoc(friendRef);
+        alreadyFriend = fSnap.exists();
+      } catch {
+        // proceed to create
+      }
+      if (!alreadyFriend) {
+        await setDoc(friendRef, {
+          uidA: sortedUids[0],
+          uidB: sortedUids[1],
+          users: [sortedUids[0], sortedUids[1]],
+          createdAt: serverTimestamp(),
+        });
+      }
     }
+
+    try {
+      await updateDoc(reqRef, {
+        status: nextStatus,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (updErr) {
+      // If friendship was created or request was already handled, clean up the request doc
+      if (accept) {
+        try {
+          await deleteDoc(reqRef);
+        } catch {
+          throw updErr;
+        }
+      } else {
+        throw updErr;
+      }
+    }
+
+    if (accept && req.fromUid) {
+      const reverseRef = doc(db, "friendRequests", `${user.uid}_${req.fromUid}`);
+      void deleteDoc(reverseRef).catch(() => {});
+    }
+
     return { ok: true };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `friendRequests/${req.id}`);
-    return { ok: false };
+    const msg =
+      error?.code === "permission-denied"
+        ? "Permiso denegado en Firestore. Publica firestore.rules en Firebase."
+        : "No se pudo procesar la solicitud.";
+    return { ok: false, error: msg };
   }
 }
 
@@ -963,6 +1071,134 @@ export function subscribeFirestoreVoiceSignals(room, myUid, sinceMs, onSignal, o
     (err) => {
       console.warn("voiceSignals subscription error:", err?.message || err);
       onError?.(err);
+    },
+  );
+}
+
+// ─── Internal Map/Office Chat & Direct Friend Messaging ──────────────────────
+
+const VALID_CHAT_ROOMS = new Set([
+  "global",
+  "c-vaxur-studio",
+  "c-vaxur-ai",
+  "c-vaxur-innova",
+  "c-vaxur-numbers",
+]);
+
+function normalizeChatRoom(roomId) {
+  const key = String(roomId || "global");
+  return VALID_CHAT_ROOMS.has(key) ? key : "global";
+}
+
+export async function sendRoomChatMessage(profile, roomId, text) {
+  const user = auth.currentUser;
+  const cleanText = clampStr(text, 240, "");
+  if (!user?.uid || !cleanText) return { ok: false, error: "Mensaje vacío." };
+  const room = normalizeChatRoom(roomId);
+  const fromHandle =
+    clampStr(profile?.appearance?.name || profile?.displayName || user.displayName || "VAXUR", 24, "VAXUR") ||
+    "VAXUR";
+  const now = Date.now();
+  const msgId = `rm_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    await setDoc(doc(db, "roomMessages", msgId), {
+      room,
+      fromUid: user.uid,
+      fromHandle,
+      text: cleanText,
+      createdAtMs: now,
+      createdAt: serverTimestamp(),
+    });
+    return { ok: true, id: msgId, createdAtMs: now };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `roomMessages/${msgId}`);
+    return { ok: false, error: "No se pudo enviar el mensaje." };
+  }
+}
+
+export function subscribeRoomChatMessages(roomId, callback) {
+  const room = normalizeChatRoom(roomId);
+  const q = query(collection(db, "roomMessages"), where("room", "==", room), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        msgs.push({
+          id: docSnap.id,
+          room: String(d.room || room),
+          fromUid: String(d.fromUid || ""),
+          fromHandle: String(d.fromHandle || "VAXUR"),
+          text: String(d.text || ""),
+          createdAtMs: Number(d.createdAtMs) || 0,
+        });
+      });
+      msgs.sort((a, b) => a.createdAtMs - b.createdAtMs);
+      callback(msgs.slice(-45));
+    },
+    (err) => {
+      console.warn("roomMessages subscription error:", err?.message || err);
+    },
+  );
+}
+
+export async function sendDirectChatMessage(profile, targetUid, text) {
+  const user = auth.currentUser;
+  const cleanText = clampStr(text, 280, "");
+  const cleanTarget = String(targetUid || "");
+  if (!user?.uid || !cleanTarget || cleanTarget === user.uid || !cleanText) {
+    return { ok: false, error: "Mensaje no válido." };
+  }
+  const pairId = buildPairId(user.uid, cleanTarget);
+  const users = [user.uid, cleanTarget].sort();
+  const fromHandle =
+    clampStr(profile?.appearance?.name || profile?.displayName || user.displayName || "VAXUR", 24, "VAXUR") ||
+    "VAXUR";
+  const now = Date.now();
+  const msgId = `dm_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  try {
+    await setDoc(doc(db, "directMessages", msgId), {
+      pairId,
+      users,
+      fromUid: user.uid,
+      toUid: cleanTarget,
+      fromHandle,
+      text: cleanText,
+      createdAtMs: now,
+      createdAt: serverTimestamp(),
+    });
+    return { ok: true, id: msgId, createdAtMs: now };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `directMessages/${msgId}`);
+    return { ok: false, error: "No se pudo enviar el mensaje privado." };
+  }
+}
+
+export function subscribeDirectChatMessages(myUid, callback) {
+  if (!myUid) return () => {};
+  const q = query(collection(db, "directMessages"), where("users", "array-contains", myUid), limit(60));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const msgs = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        msgs.push({
+          id: docSnap.id,
+          pairId: String(d.pairId || ""),
+          fromUid: String(d.fromUid || ""),
+          toUid: String(d.toUid || ""),
+          fromHandle: String(d.fromHandle || "VAXUR"),
+          text: String(d.text || ""),
+          createdAtMs: Number(d.createdAtMs) || 0,
+        });
+      });
+      msgs.sort((a, b) => a.createdAtMs - b.createdAtMs);
+      callback(msgs);
+    },
+    (err) => {
+      console.warn("directMessages subscription error:", err?.message || err);
     },
   );
 }
