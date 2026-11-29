@@ -13,6 +13,10 @@ import {
   getCreationFootprintRadius,
   getVoxelMaterialForLayer,
 } from "./vox.js";
+import {
+  isVaxurPillarId,
+  buildVaxurPillarRoom,
+} from "./vaxur_interiors.js";
 
 /**
  * Shared pocket-sanctuary world origin high above GeminIsland (`y = 520`).
@@ -29,31 +33,6 @@ const PLAYER_INTERIOR_RADIUS = 0.42;
 const FP_DEFAULT_EYE_HEIGHT = 1.65;
 const SEAT_EYE_OFFSET = 1.24;
 const MAX_CACHED_ROOMS = 6;
-
-const ARCHITECTURAL_BUILDING_RE =
-  /\b(bakery|patisserie|cafe|coffee|tea\s*room|pub|tavern|inn|cantina|saloon|bar|brewery|restaurant|diner|bistro|burger|pizzeria|gelateria|shop|bookshop|bookstore|store|market|emporium|boutique|florist|pharmacy|apothecary|cottage|house|home|cabin|chalet|bungalow|manor|mansion|villa|resort|hotel|motel|station|terminal|depot|parliament|city\s*hall|town\s*hall|hall|courthouse|bank|post\s*office|firehouse|fire\s*station|police|hospital|clinic|school|academy|tower|clocktower|lighthouse|castle|palace|citadel|fortress|temple|shrine|church|cathedral|chapel|pagoda|library|museum|gallery|conservatory|greenhouse|aquarium|planetarium|observatory|datacentre|datacenter|server|lab|laboratory|factory|foundry|mill|power\s*plant|reactor|sphere|pc|computer|cinema|theatre|theater|arena|stadium|pavilion|arcade|casino|barn|farmhouse|windmill|hangar|warehouse|workshop|studio)\b/i;
-
-const NON_ENTERABLE_PRIMARY_RE =
-  /\b(waterfall|cataract|cascade|volcano|stratovolcano|caldera|mountain|glacier|canyon|mesa|pond|lake|lagoon|ocean|river|stream|fountain|statue|monument|memorial|obelisk|totem|sign|signboard|billboard|bench|chair|table|lamp|streetlight|lantern|postbox|mailbox|hydrant|trash|bin|fence|wall|hedge|gate|bridge|overpass|viaduct|pier|dock|jetty|fog\s*cloud|rain\s*cloud|rainbow|balloon|tree|oak|pine|cherry\s*blossom|grove|forest|bush|shrub|flower|garden|bonsai|mushroom|rock|boulder|cliff|archway|halfpipe|skate|skatepark|quarry|open-pit|amphitheat\w*|launchpad|turbine|drilling\s*rig|surfboard|gazebo|half-court|streetball|basketball|tennis|pickleball|padel|rink|court|pitch|field|pool|aqueduct|ski\s*hill|ski\s*slope|parachute|drop\s*tower|eiffel\s*tower|coaster|ferris|carousel|alpr|camera|reef|drum\s*circle|campfire|bonfire|well|cart|barrow|stall|yatai|apiary|beehive|virtual\s*island|sky-shrine\s*island)\b/i;
-
-const OPEN_AIR_DESC_EXCLUSION_RE =
-  /\b(open-pit|amphitheat\w*|skateboard\s+halfpipe|outdoor\s+tasting\s+pavilion|outdoor\s+festival\s+arena|street-corner\s+ramen\s+stall|floating\s+sanctuary)\b/i;
-
-const PURE_TABLETOP_GAME_KINDS = new Set([
-  "tic_tac_toe",
-  "connect_four",
-  "whack_a_mole",
-  "floor_piano",
-  "simon_synth",
-  "lights_out",
-  "step_sequencer",
-  "basketball_hoop",
-  "slot_machine",
-  "fireworks_mortar",
-  "tesla_coil",
-  "gravity_inverter",
-  "marble_run",
-]);
 
 const LEADING_FLAVOR_PREFIX_RE =
   /^(?:the|a|an|sunnyvale|hearthstone|borealis|emerald|geminisland|meadow|clover|sunny|downtown|village|neighborhood|old|grand|royal|golden|little|cozy|misty)\s+/i;
@@ -215,69 +194,8 @@ function resolveVehicleDisplayName(ent, isSecondary = false) {
  */
 export function canEnterCreation(creation) {
   if (!creation || typeof creation !== "object") return false;
-  if (creation.id === "__city_sign__") return false;
-
-  const bType = creation.behavior?.type || "";
-  if (
-    bType === "vehicle_route" ||
-    bType === "wander" ||
-    bType === "fly_circle" ||
-    bType === "water_float"
-  ) {
-    return false;
-  }
-
-  const cat = String(creation.category || creation.blueprint?.category || "").toLowerCase();
-  if (
-    cat === "prop" ||
-    cat === "vehicle" ||
-    cat === "creature" ||
-    cat === "aircraft" ||
-    cat === "watercraft" ||
-    cat === "flora"
-  ) {
-    return false;
-  }
-
-  const scaleClass = String(creation.scaleClass || creation.blueprint?.scaleClass || "medium");
-  if (scaleClass === "tiny") return false;
-
-  const stats = creation.blueprint?.stats || {};
-  const footprintX = Number(stats.footprintX ?? 14);
-  const footprintZ = Number(stats.footprintZ ?? 14);
-  const heightVoxels = Number(stats.heightVoxels ?? stats.maxY ?? 14);
-
-  const name = String(creation.name || creation.blueprint?.name || "");
-  const desc = String(creation.description || creation.blueprint?.description || "");
-  const activity = String(creation.behavior?.activity || "");
-  const fullText = `${name} ${desc} ${activity} ${cat}`;
-
-  const isBakery = /\bbakery\b/i.test(name);
-  if (!isBakery && (NON_ENTERABLE_PRIMARY_RE.test(name) || OPEN_AIR_DESC_EXCLUSION_RE.test(desc))) {
-    return false;
-  }
-
-  const interactionKind = creation.blueprint?.interaction?.kind || "";
-  if (interactionKind && PURE_TABLETOP_GAME_KINDS.has(interactionKind)) {
-    return false;
-  }
-
-  const hasArchKeywordInName = ARCHITECTURAL_BUILDING_RE.test(name);
-  const hasArchKeywordAnywhere = hasArchKeywordInName || ARCHITECTURAL_BUILDING_RE.test(fullText);
-
-  if (cat === "building") {
-    if (scaleClass === "small" && (footprintX < 9 || footprintZ < 9 || heightVoxels < 9)) {
-      return false;
-    }
-    return footprintX >= 8 && footprintZ >= 8 && heightVoxels >= 8;
-  }
-
-  if (bType === "landmark") {
-    if (footprintX < 10 || footprintZ < 10 || heightVoxels < 10) return false;
-    return hasArchKeywordAnywhere;
-  }
-
-  return false;
+  // Strictly allow entry ONLY into the 4 main VAXUR pillar offices (Studio, AI, Innova, Numbers)
+  return isVaxurPillarId(creation.id);
 }
 
 // ─── Export 3: Building Doorway World Trigger ────────────────────────────────
@@ -550,6 +468,9 @@ function addPottedPlant(vox, gx, gz, potCol = "terracotta") {
 }
 
 function buildProceduralRoom(creation) {
+  if (isVaxurPillarId(creation?.id)) {
+    return buildVaxurPillarRoom(creation, { playChime });
+  }
   const seed = hashString(creation?.id || creation?.name || "room");
   const theme = classifyInteriorTheme(creation);
   const pal = extractRoomPalette(creation, theme);
@@ -1566,10 +1487,11 @@ export function createInteriorAndTransitSystem({
 
     playChime([440, 554.37, 659.25], 0.055, 0.14, "triangle", 0.05);
 
+    const spawnZ = Number.isFinite(room.spawnZ) ? room.spawnZ : 3.85;
     const spawnLocal = {
       x: 0,
       y: 0,
-      z: 3.85,
+      z: spawnZ,
       yaw: 0,
       pitch: -0.03,
     };
@@ -1634,9 +1556,31 @@ export function createInteriorAndTransitSystem({
     return 0;
   }
 
+  function getCurrentRoomBounds() {
+    if (!activeRoom) {
+      return {
+        walkHalfX: ROOM_HALF_WALK,
+        walkHalfZ: ROOM_HALF_WALK,
+        exitDoorZ: 5.05,
+        spawnZ: 3.85,
+        ceilingY: 4.5,
+      };
+    }
+    return {
+      walkHalfX: Number.isFinite(activeRoom.walkHalfX) ? activeRoom.walkHalfX : ROOM_HALF_WALK,
+      walkHalfZ: Number.isFinite(activeRoom.walkHalfZ) ? activeRoom.walkHalfZ : ROOM_HALF_WALK,
+      exitDoorZ: Number.isFinite(activeRoom.exitDoorZ) ? activeRoom.exitDoorZ : 5.05,
+      spawnZ: Number.isFinite(activeRoom.spawnZ) ? activeRoom.spawnZ : 3.85,
+      ceilingY: Number.isFinite(activeRoom.ceilingY) ? activeRoom.ceilingY : 4.5,
+    };
+  }
+
   function resolveInteriorWalkPosition(localX, localZ) {
-    let x = Math.max(-ROOM_HALF_WALK, Math.min(ROOM_HALF_WALK, Number(localX) || 0));
-    let z = Math.max(-ROOM_HALF_WALK, Math.min(ROOM_HALF_WALK, Number(localZ) || 0));
+    const bounds = getCurrentRoomBounds();
+    const halfX = bounds.walkHalfX;
+    const halfZ = bounds.walkHalfZ;
+    let x = Math.max(-halfX, Math.min(halfX, Number(localX) || 0));
+    let z = Math.max(-halfZ, Math.min(halfZ, Number(localZ) || 0));
     if (!activeRoom) return [x, z];
 
     const pr = PLAYER_INTERIOR_RADIUS;
@@ -1667,7 +1611,6 @@ export function createInteriorAndTransitSystem({
             x = cx + (dx / d) * pr;
             z = cz + (dz / d) * pr;
           } else {
-            // Inside AABB: push smoothly out the nearest face
             const leftPen = x - (b.minX - pr);
             const rightPen = b.maxX + pr - x;
             const backPen = z - (b.minZ - pr);
@@ -1681,8 +1624,8 @@ export function createInteriorAndTransitSystem({
         }
       }
 
-      x = Math.max(-ROOM_HALF_WALK, Math.min(ROOM_HALF_WALK, x));
-      z = Math.max(-ROOM_HALF_WALK, Math.min(ROOM_HALF_WALK, z));
+      x = Math.max(-halfX, Math.min(halfX, x));
+      z = Math.max(-halfZ, Math.min(halfZ, z));
     }
 
     return [x, z];
@@ -1902,6 +1845,10 @@ export function createInteriorAndTransitSystem({
 
     seatState = {
       id: seatTarget.id || "seat",
+      deskId: seatTarget.deskId || null,
+      officeId: seatTarget.officeId || (isInterior && activeRoom ? activeRoom.roomId : null),
+      deskLabel: seatTarget.deskLabel || "",
+      sectorLabel: seatTarget.sectorLabel || "",
       x: sx,
       y: sy,
       z: sz,
@@ -1946,8 +1893,25 @@ export function createInteriorAndTransitSystem({
 
   function getSeatPose() {
     if (!seatState) return null;
-    const { x, y, z, eyeY, yaw, isInterior } = seatState;
+    const {
+      id,
+      deskId,
+      officeId,
+      deskLabel,
+      sectorLabel,
+      x,
+      y,
+      z,
+      eyeY,
+      yaw,
+      isInterior,
+    } = seatState;
     return {
+      id,
+      deskId,
+      officeId,
+      deskLabel,
+      sectorLabel,
       x,
       y,
       z,
@@ -2096,37 +2060,38 @@ export function createInteriorAndTransitSystem({
       let best = null;
       let bestScore = Infinity;
 
-      // Check Front Exit Door at (0, 1.35, 5.05), welcome mat centered around z = 4.65
+      // Check Front Exit Door dynamically using active room bounds
       {
+        const exitDoorZ = getCurrentRoomBounds().exitDoorZ;
         const dx = 0 - lx;
-        const dz = 5.05 - lz;
+        const dz = exitDoorZ - lz;
         const d2 = Math.hypot(dx, dz);
         const dot2 = d2 > 1e-4 ? (dx * fwdX + dz * fwdZ) / d2 : 1;
-        if ((d2 < 1.55 && dot2 > -0.25) || (d2 < 3.0 && dot2 > 0.45) || d2 < 0.95) {
+        if ((d2 < 1.85 && dot2 > -0.25) || (d2 < 3.4 && dot2 > 0.42) || d2 < 1.15) {
           const score = d2 * (1.25 - 0.5 * Math.max(0, dot2));
           bestScore = score;
           best = {
             kind: "exit_building",
             id: activeRoom.roomId,
-            label: "Exit",
+            label: "Salir de la oficina",
             keyHint: "E",
             execute: () => exitBuilding(),
           };
         }
       }
 
-      // Check interactive room hotspots (seats + animated theme props + lamp toggle)
+      // Check interactive room hotspots (work desks + station consoles)
       for (const hs of activeRoom.hotspots) {
         const dx = hs.x - lx;
         const dy = (hs.y ?? 1.0) - eyeLocalY;
         const dz = hs.z - lz;
         const d2 = Math.hypot(dx, dz);
-        if (d2 > 2.75) continue;
+        if (d2 > 3.15) continue;
         const dot2 = d2 > 1e-4 ? (dx * fwdX + dz * fwdZ) / d2 : 1;
         const d3 = Math.hypot(dx, dy, dz) || 1;
         const dot3 = (dx * look3X + dy * look3Y + dz * look3Z) / d3;
 
-        if (dot2 < 0.28 && !(d2 < 1.15 && dot2 > -0.1)) continue;
+        if (dot2 < 0.24 && !(d2 < 1.35 && dot2 > -0.15)) continue;
         const score = d2 * (1.35 - 0.58 * Math.max(0, dot3));
         if (score < bestScore) {
           bestScore = score;
@@ -2140,6 +2105,16 @@ export function createInteriorAndTransitSystem({
                 return sitAt(hs.seatTarget);
               }
               hs.onTrigger?.();
+              if (hs.kind === "station_panel") {
+                return {
+                  ok: true,
+                  kind: "station_panel",
+                  buildingId: hs.buildingId || activeRoom.roomId,
+                  stationId: hs.stationId || hs.id,
+                  id: hs.id,
+                  label: hs.label,
+                };
+              }
               return { ok: true, id: hs.id, label: hs.label };
             },
           };
@@ -2196,7 +2171,7 @@ export function createInteriorAndTransitSystem({
     }
     if (bestVehicle) return bestVehicle;
 
-    // 4b. Nearby enterable building (doorway proximity `< 3.6m` OR facade look-cone `< footprintRadius + 3.4m`)
+    // 4b. Nearby enterable building (generous perimeter & doorway entry, especially for VAXUR pillars)
     let bestBuilding = null;
     let bestBldScore = Infinity;
     for (const ent of iterEntities()) {
@@ -2204,39 +2179,83 @@ export function createInteriorAndTransitSystem({
       const trig = getBuildingDoorwayTrigger(ent);
       if (!trig) continue;
 
+      const isVaxurPillar = isVaxurPillarId(ent.id);
       const doorDx = trig.doorX - wx;
       const doorDz = trig.doorZ - wz;
       const doorDist = Math.hypot(doorDx, doorDz);
       const centerDx = ent.x - wx;
       const centerDz = ent.z - wz;
       const centerDist = Math.hypot(centerDx, centerDz);
-      const maxConeDist = (trig.footprintRadius || 3.4) + 3.4;
+      const effTrigRadius = isVaxurPillar ? Math.max(trig.triggerRadius, 7.2) : trig.triggerRadius;
+      const maxConeDist = (trig.footprintRadius || 3.4) + (isVaxurPillar ? 7.2 : 3.4);
 
-      if (doorDist >= trig.triggerRadius && centerDist >= maxConeDist) continue;
+      if (doorDist >= effTrigRadius && centerDist >= maxConeDist) continue;
 
       const dotDoor = doorDist > 1e-4 ? (doorDx * fwdX + doorDz * fwdZ) / doorDist : 1;
       const dotCenter = centerDist > 1e-4 ? (centerDx * fwdX + centerDz * fwdZ) / centerDist : 1;
 
-      const nearDoor =
-        doorDist < trig.triggerRadius && (dotDoor > -0.15 || dotCenter > 0.05 || doorDist < 2.15);
-      const inFacadeCone = centerDist < maxConeDist && dotCenter > 0.36;
+      const nearDoor = isVaxurPillar
+        ? doorDist < effTrigRadius
+        : doorDist < effTrigRadius && (dotDoor > -0.15 || dotCenter > 0.05 || doorDist < 2.15);
+      const inFacadeCone = isVaxurPillar
+        ? centerDist < maxConeDist && (dotCenter > -0.12 || centerDist < (trig.footprintRadius || 9.0) + 4.4)
+        : centerDist < maxConeDist && dotCenter > 0.36;
       if (!nearDoor && !inFacadeCone) continue;
 
-      const effDist = nearDoor ? doorDist * 0.85 : centerDist - trig.footprintRadius * 0.65;
-      const score = Math.max(0.2, effDist) * (1.28 - 0.45 * Math.max(dotDoor, dotCenter, 0));
+      const effDist = nearDoor ? doorDist * 0.78 : centerDist - trig.footprintRadius * 0.65;
+      const score = Math.max(0.18, effDist) * (1.28 - 0.45 * Math.max(dotDoor, dotCenter, 0));
       if (score < bestBldScore) {
         bestBldScore = score;
-        const shortBld = shortenActionNoun(ent.data.name, "Building", 2);
+        const label = isVaxurPillar
+          ? `Entrar a ${ent.data.name}`
+          : `Enter ${shortenActionNoun(ent.data.name, "Building", 2)}`;
         bestBuilding = {
           kind: "enter_building",
           id: ent.id,
-          label: `Enter ${shortBld}`,
+          label,
           keyHint: "E",
           execute: () => enterBuilding(ent.id, { x: wx, z: wz, yaw, pitch }),
         };
       }
     }
     if (bestBuilding) return bestBuilding;
+
+    // 4b-bis. Central Emerald Fountain -> Portal vaxur.es & 8 Illuminated VAXUR Project Plots
+    let bestVaxurLandmark = null;
+    let bestVaxurScore = Infinity;
+    for (const ent of iterEntities()) {
+      const eid = String(ent?.id || "");
+      const isFountain = eid === "c-vaxur-central-fountain";
+      const isPlot = eid.startsWith("c-vaxur-project-plot-");
+      if (!isFountain && !isPlot) continue;
+      const dx = ent.x - wx;
+      const dz = ent.z - wz;
+      const rawDist = Math.hypot(dx, dz);
+      const maxDist = isFountain ? 13.8 : 8.8;
+      if (rawDist >= maxDist) continue;
+      const dot = rawDist > 1e-4 ? (dx * fwdX + dz * fwdZ) / rawDist : 1;
+      if (dot < 0.15 && rawDist > (isFountain ? 10.2 : 5.2)) continue;
+      const score = rawDist * (1.22 - 0.42 * Math.max(0, dot));
+      if (score < bestVaxurScore) {
+        bestVaxurScore = score;
+        bestVaxurLandmark = isFountain
+          ? {
+              kind: "vaxur_fountain",
+              id: eid,
+              label: "Abrir portal vaxur.es",
+              keyHint: "E",
+              execute: () => ({ ok: true, kind: "vaxur_fountain" }),
+            }
+          : {
+              kind: "vaxur_project_plot",
+              id: eid,
+              label: `Inaugurar en ${ent.data?.name || "Parcela VAXUR"}`,
+              keyHint: "E",
+              execute: () => ({ ok: true, kind: "vaxur_project_plot", creation: ent.data }),
+            };
+      }
+    }
+    if (bestVaxurLandmark) return bestVaxurLandmark;
 
     // 4c. Nearby interactive creation (`ent.interactive` within `< 5.0m` in view)
     let bestInteractive = null;
@@ -2352,6 +2371,12 @@ export function createInteriorAndTransitSystem({
     doorMatGeo.dispose();
   }
 
+  function triggerActiveRoomPulse(strength = 1.2) {
+    if (activeRoom && typeof activeRoom.triggerKineticPulse === "function") {
+      activeRoom.triggerKineticPulse(strength);
+    }
+  }
+
   return {
     // A. Building Interiors
     enterBuilding,
@@ -2359,8 +2384,10 @@ export function createInteriorAndTransitSystem({
     isInside,
     getCurrentRoomId,
     getCurrentCreation,
+    getCurrentRoomBounds,
     resolveInteriorWalkPosition,
     getInteriorFloorHeight,
+    triggerActiveRoomPulse,
 
     // B. Rideable Transit & Vehicles
     boardVehicle,

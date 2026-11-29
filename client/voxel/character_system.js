@@ -1141,13 +1141,17 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     }
 
     const isSeated = anim === "sit" || anim === "ride";
+    const isCrouching = !isSeated && anim === "crouch";
     const isJumping = !isSeated && (anim === "jump" || jumpY > 0.03);
     const isWaving = waveTimer > 0 || anim === "wave";
     const effSpeed = isSeated
       ? 0
-      : Math.max(0, Number(speed) || (anim === "run" ? 8.2 : anim === "walk" ? 4.6 : 0));
-    const moveFactor = Math.min(1.35, effSpeed / 5.4);
-    const isSprinting = !isSeated && (anim === "run" || effSpeed > 6.4);
+      : Math.max(
+          0,
+          Number(speed) || (anim === "run" ? 8.6 : anim === "crouch" ? 3.2 : anim === "walk" ? 5.6 : 0),
+        );
+    const moveFactor = Math.min(1.45, effSpeed / 5.4);
+    const isSprinting = !isSeated && !isCrouching && (anim === "run" || effSpeed > 6.8);
 
     if (moveFactor > 0.04 && !isJumping) {
       gaitPhase += safeDt * (6.8 + effSpeed * 0.85);
@@ -1178,7 +1182,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalLLegRx = -0.58;
       goalRLegRx = 0.34;
       if (fpMode) {
-        // Subtle peripheral hand lift in first person
         goalLArmRx = -1.08;
         goalRArmRx = -1.08;
         goalLArmRz = 0.14;
@@ -1189,6 +1192,17 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
         goalLArmRz = 0.22;
         goalRArmRz = -0.22;
       }
+    } else if (isCrouching) {
+      // Compact stealth crouch pose (lowered body, leaned torso, bent knees/stride)
+      const sWave = moveFactor > 0.04 ? Math.sin(gaitPhase * 0.9) * 0.36 * Math.min(1, moveFactor) : 0;
+      goalBodyLift = fpMode ? -0.18 : -2.25 * s;
+      goalTorsoRx = 0.32;
+      goalLLegRx = -0.52 + sWave;
+      goalRLegRx = -0.52 - sWave;
+      goalLArmRx = -0.24 - sWave * 0.65;
+      goalRArmRx = -0.24 + sWave * 0.65;
+      goalLArmRz = 0.1;
+      goalRArmRz = -0.1;
     } else if (moveFactor > 0.04) {
       const strideAmp = (isSprinting ? 0.86 : 0.64) * Math.min(1.15, moveFactor);
       const sWave = Math.sin(gaitPhase);
@@ -1204,7 +1218,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalTorsoRx = isSprinting ? 0.09 : 0.03 * moveFactor;
       goalBodyLift = fpMode ? 0 : Math.abs(Math.cos(gaitPhase)) * 0.055 * Math.min(1, moveFactor);
     } else {
-      // Gentle idle breathing
       const breathe = Math.sin(t * 2.1);
       goalBodyLift = fpMode ? 0 : breathe * 0.008;
       goalLArmRz = 0.05 + breathe * 0.02;
@@ -1327,10 +1340,14 @@ function createNameplateSprite(rawName) {
   sprite.center.set(0.5, 0.0);
   sprite.raycast = () => {};
 
-  function renderLabel(nameStr) {
+  let currentVoice = { speaking: false, muted: false };
+
+  function renderLabel(nameStr, voiceState = currentVoice) {
     const clean = sanitizeName(nameStr);
     const label = clean || "Explorer";
     const isCustom = Boolean(clean);
+    const isSpeaking = Boolean(voiceState?.speaking);
+    const isMuted = Boolean(voiceState?.muted);
 
     ctx.font = labelFont;
     const textWidth = Math.ceil(ctx.measureText(label).width);
@@ -1350,18 +1367,22 @@ function createNameplateSprite(rawName) {
     const pillY = 3;
 
     drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
-    ctx.fillStyle = isCustom ? "rgba(18, 24, 20, 0.82)" : "rgba(18, 24, 20, 0.68)";
+    ctx.fillStyle = isSpeaking
+      ? "rgba(8, 30, 22, 0.92)"
+      : isCustom
+        ? "rgba(18, 24, 20, 0.82)"
+        : "rgba(18, 24, 20, 0.68)";
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+    ctx.lineWidth = isSpeaking ? 3 : 2;
+    ctx.strokeStyle = isSpeaking ? "#00e599" : "rgba(255, 255, 255, 0.24)";
     ctx.stroke();
 
-    // Live human-player indicator dot
+    // Live human-player / voice status dot
     const dotX = pillX + padX + 5;
     const dotY = pillY + pillH * 0.5;
     ctx.beginPath();
-    ctx.arc(dotX, dotY, 5.5, 0, Math.PI * 2);
-    ctx.fillStyle = "#3fb963";
+    ctx.arc(dotX, dotY, isSpeaking ? 7.0 : 5.5, 0, Math.PI * 2);
+    ctx.fillStyle = isSpeaking ? "#00e599" : isMuted ? "#ef4444" : "#3fb963";
     ctx.fill();
 
     ctx.font = labelFont;
@@ -1392,7 +1413,14 @@ function createNameplateSprite(rawName) {
     const key = sanitizeName(nextName);
     if (key === currentRendered) return;
     currentRendered = key;
-    renderLabel(key);
+    renderLabel(key, currentVoice);
+  };
+  sprite.userData.setVoiceState = (nextVoice) => {
+    const speaking = Boolean(nextVoice?.speaking);
+    const muted = Boolean(nextVoice?.muted);
+    if (currentVoice.speaking === speaking && currentVoice.muted === muted) return;
+    currentVoice = { speaking, muted };
+    renderLabel(currentRendered ?? rawName, currentVoice);
   };
   sprite.userData.dispose = () => {
     if (tex) {
@@ -1587,6 +1615,12 @@ export class RemotePlayerManager {
     }
   }
 
+  setPeerVoiceState(id, voiceState = {}) {
+    const peer = this.peers.get(String(id || ""));
+    if (!peer || !peer.nameplate) return;
+    peer.nameplate.userData?.setVoiceState?.(voiceState);
+  }
+
   triggerPeerEmote(idOrObj, kindArg) {
     const isObj = idOrObj && typeof idOrObj === "object";
     const id = String(isObj ? idOrObj.id : idOrObj || "");
@@ -1741,8 +1775,13 @@ export class RemotePlayerManager {
       let effAnim = peer.mode === "aerial" ? "idle" : peer.anim;
       if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
         effAnim = "jump";
-      } else if (effAnim !== "sit" && effAnim !== "ride" && effAnim !== "jump") {
-        if (effSpeed > 6.5) effAnim = "run";
+      } else if (
+        effAnim !== "sit" &&
+        effAnim !== "ride" &&
+        effAnim !== "jump" &&
+        effAnim !== "crouch"
+      ) {
+        if (effSpeed > 7.2) effAnim = "run";
         else if (effSpeed > 0.35) effAnim = "walk";
         else if (effAnim === "walk" || effAnim === "run") effAnim = "idle";
       }

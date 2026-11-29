@@ -46,11 +46,11 @@ import {
   stepWorldVehiclePhysicsPass,
 } from "./vehicle_physics.js";
 
-const CITY_SIGN_POS = [3.8, -10.8];
+const CITY_SIGN_POS = [8.6, 15.2];
 const CITY_SIGN_YAW = 0.62;
 const MAX_SHADER_ZONES = 28;
 
-export const ISLAND_HALF_EXTENT = 163.5;
+export const ISLAND_HALF_EXTENT = 238.0;
 export const ISLAND_SUPERELLIPSE_EXP = 3.1;
 
 export function getIslandCoastWarp(theta) {
@@ -176,29 +176,271 @@ export function estimatePreviewPlotRadius(promptText = "") {
   return 3.3;
 }
 
-function makeMeadowSkyTexture() {
-  const c = document.createElement("canvas");
-  c.width = 4;
-  c.height = 256;
-  const g = c.getContext("2d");
-  const grad = g.createLinearGradient(0, 0, 0, 256);
-  grad.addColorStop(0.0, "#88bef0");
-  grad.addColorStop(0.52, "#bfe1f7");
-  grad.addColorStop(0.84, "#d8eefb");
-  grad.addColorStop(1.0, "#bce0f5");
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 4, 256);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+const MADRID_PHASE_PRESETS = {
+  night: {
+    key: "night",
+    label: "Noche",
+    daylight: 0.2,
+    sunset: 0.0,
+    nightAmt: 1.0,
+    skyZenith: [10, 24, 20],
+    skyMid: [16, 46, 36],
+    skyLow: [24, 72, 56],
+    skyHorizon: [30, 90, 70],
+    bgColor: [18, 48, 38],
+    fogColor: [16, 42, 33],
+    fogDensity: 0.00102,
+    sunColor: [216, 255, 240],
+    sunIntensity: 1.72,
+    sunOffset: [64, 118, 76],
+    hemiSky: [86, 178, 144],
+    hemiGround: [34, 56, 48],
+    hemiIntensity: 1.12,
+    rimColor: [0, 229, 153],
+    rimIntensity: 0.78,
+    exposure: 1.18,
+    bloomStrength: 0.34,
+    fountainLight: 20,
+  },
+  dawn: {
+    key: "dawn",
+    label: "Amanecer",
+    daylight: 0.8,
+    sunset: 0.88,
+    nightAmt: 0.14,
+    skyZenith: [46, 102, 126],
+    skyMid: [112, 174, 174],
+    skyLow: [244, 182, 134],
+    skyHorizon: [255, 228, 194],
+    bgColor: [198, 218, 204],
+    fogColor: [204, 222, 212],
+    fogDensity: 0.00068,
+    sunColor: [255, 218, 172],
+    sunIntensity: 2.22,
+    sunOffset: [102, 62, 48],
+    hemiSky: [194, 238, 226],
+    hemiGround: [66, 86, 78],
+    hemiIntensity: 1.18,
+    rimColor: [78, 232, 180],
+    rimIntensity: 0.44,
+    exposure: 1.16,
+    bloomStrength: 0.22,
+    fountainLight: 12,
+  },
+  day: {
+    key: "day",
+    label: "Día",
+    daylight: 1.0,
+    sunset: 0.0,
+    nightAmt: 0.0,
+    skyZenith: [34, 118, 146],
+    skyMid: [108, 200, 214],
+    skyLow: [192, 238, 230],
+    skyHorizon: [238, 250, 246],
+    bgColor: [208, 238, 232],
+    fogColor: [206, 236, 228],
+    fogDensity: 0.00046,
+    sunColor: [255, 251, 242],
+    sunIntensity: 2.58,
+    sunOffset: [68, 132, 72],
+    hemiSky: [228, 250, 244],
+    hemiGround: [84, 112, 100],
+    hemiIntensity: 1.38,
+    rimColor: [148, 245, 214],
+    rimIntensity: 0.36,
+    exposure: 1.18,
+    bloomStrength: 0.14,
+    fountainLight: 8,
+  },
+  sunset: {
+    key: "sunset",
+    label: "Atardecer",
+    daylight: 0.58,
+    sunset: 1.0,
+    nightAmt: 0.28,
+    skyZenith: [32, 44, 78],
+    skyMid: [148, 66, 126],
+    skyLow: [238, 124, 110],
+    skyHorizon: [255, 190, 136],
+    bgColor: [142, 92, 116],
+    fogColor: [122, 82, 102],
+    fogDensity: 0.0008,
+    sunColor: [255, 182, 128],
+    sunIntensity: 2.12,
+    sunOffset: [-102, 54, 56],
+    hemiSky: [228, 158, 196],
+    hemiGround: [56, 68, 64],
+    hemiIntensity: 1.08,
+    rimColor: [16, 185, 129],
+    rimIntensity: 0.56,
+    exposure: 1.16,
+    bloomStrength: 0.26,
+    fountainLight: 15,
+  },
+};
+
+function lerpScalar(a, b, t) {
+  return a + (b - a) * t;
 }
 
-function buildFirstPersonSkyDome(uTimeUniform) {
+function lerpRgb(a, b, t) {
+  return [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+    a[2] + (b[2] - a[2]) * t,
+  ];
+}
+
+function smooth01(x) {
+  const c = Math.max(0, Math.min(1, x));
+  return c * c * (3 - 2 * c);
+}
+
+function blendAtmospherePresets(a, b, t, meta) {
+  const s = smooth01(t);
+  return {
+    ...meta,
+    daylight: lerpScalar(a.daylight, b.daylight, s),
+    sunset: lerpScalar(a.sunset, b.sunset, s),
+    nightAmt: lerpScalar(a.nightAmt, b.nightAmt, s),
+    skyZenith: lerpRgb(a.skyZenith, b.skyZenith, s),
+    skyMid: lerpRgb(a.skyMid, b.skyMid, s),
+    skyLow: lerpRgb(a.skyLow, b.skyLow, s),
+    skyHorizon: lerpRgb(a.skyHorizon, b.skyHorizon, s),
+    bgColor: lerpRgb(a.bgColor, b.bgColor, s),
+    fogColor: lerpRgb(a.fogColor, b.fogColor, s),
+    fogDensity: lerpScalar(a.fogDensity, b.fogDensity, s),
+    sunColor: lerpRgb(a.sunColor, b.sunColor, s),
+    sunIntensity: lerpScalar(a.sunIntensity, b.sunIntensity, s),
+    sunOffset: lerpRgb(a.sunOffset, b.sunOffset, s),
+    hemiSky: lerpRgb(a.hemiSky, b.hemiSky, s),
+    hemiGround: lerpRgb(a.hemiGround, b.hemiGround, s),
+    hemiIntensity: lerpScalar(a.hemiIntensity, b.hemiIntensity, s),
+    rimColor: lerpRgb(a.rimColor, b.rimColor, s),
+    rimIntensity: lerpScalar(a.rimIntensity, b.rimIntensity, s),
+    exposure: lerpScalar(a.exposure, b.exposure, s),
+    bloomStrength: lerpScalar(a.bloomStrength, b.bloomStrength, s),
+    fountainLight: lerpScalar(a.fountainLight, b.fountainLight, s),
+  };
+}
+
+function getMadridClock() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Madrid",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).formatToParts(new Date());
+    const hh = Number(parts.find((p) => p.type === "hour")?.value ?? 12) % 24;
+    const mm = Number(parts.find((p) => p.type === "minute")?.value ?? 0) % 60;
+    return {
+      hour: hh,
+      minute: mm,
+      decimalHour: hh + mm / 60,
+      timeText: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+    };
+  } catch {
+    const d = new Date();
+    const hh = d.getHours();
+    const mm = d.getMinutes();
+    return {
+      hour: hh,
+      minute: mm,
+      decimalHour: hh + mm / 60,
+      timeText: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
+    };
+  }
+}
+
+function computeMadridAtmosphere(overridePhase = "auto") {
+  const clock = getMadridClock();
+  const mode =
+    overridePhase === "dawn" ||
+    overridePhase === "day" ||
+    overridePhase === "sunset" ||
+    overridePhase === "night"
+      ? overridePhase
+      : "auto";
+
+  if (mode !== "auto") {
+    const p = MADRID_PHASE_PRESETS[mode];
+    return {
+      ...p,
+      override: mode,
+      timeText: clock.timeText,
+      phaseKey: p.key,
+      phaseLabel: p.label,
+    };
+  }
+
+  const h = clock.decimalHour;
+  const P = MADRID_PHASE_PRESETS;
+  // Spanish solar schedule (Europe/Madrid):
+  // Night: 21:30–06:15 | Dawn: 06:15–09:00 | Day: 09:00–18:30 | Sunset: 18:30–21:30
+  if (h >= 6.25 && h < 7.5) {
+    return blendAtmospherePresets(P.night, P.dawn, (h - 6.25) / 1.25, {
+      override: "auto",
+      timeText: clock.timeText,
+      phaseKey: "dawn",
+      phaseLabel: "Amanecer",
+    });
+  }
+  if (h >= 7.5 && h < 9.25) {
+    return blendAtmospherePresets(P.dawn, P.day, (h - 7.5) / 1.75, {
+      override: "auto",
+      timeText: clock.timeText,
+      phaseKey: h < 8.4 ? "dawn" : "day",
+      phaseLabel: h < 8.4 ? "Amanecer" : "Día",
+    });
+  }
+  if (h >= 9.25 && h < 18.25) {
+    return {
+      ...P.day,
+      override: "auto",
+      timeText: clock.timeText,
+      phaseKey: "day",
+      phaseLabel: "Día",
+    };
+  }
+  if (h >= 18.25 && h < 19.75) {
+    return blendAtmospherePresets(P.day, P.sunset, (h - 18.25) / 1.5, {
+      override: "auto",
+      timeText: clock.timeText,
+      phaseKey: "sunset",
+      phaseLabel: "Atardecer",
+    });
+  }
+  if (h >= 19.75 && h < 21.5) {
+    return blendAtmospherePresets(P.sunset, P.night, (h - 19.75) / 1.75, {
+      override: "auto",
+      timeText: clock.timeText,
+      phaseKey: h < 20.65 ? "sunset" : "night",
+      phaseLabel: h < 20.65 ? "Atardecer" : "Noche",
+    });
+  }
+  return {
+    ...P.night,
+    override: "auto",
+    timeText: clock.timeText,
+    phaseKey: "night",
+    phaseLabel: "Noche",
+  };
+}
+
+function buildFirstPersonSkyDome(uTimeUniform, skyUniforms) {
   const geo = new THREE.SphereGeometry(460, 32, 20);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: uTimeUniform,
-      uSunDir: { value: new THREE.Vector3(64, 118, 76).normalize() },
+      uSunDir: skyUniforms.uSunDir,
+      uSkyZenith: skyUniforms.uSkyZenith,
+      uSkyMid: skyUniforms.uSkyMid,
+      uSkyLow: skyUniforms.uSkyLow,
+      uSkyHorizon: skyUniforms.uSkyHorizon,
+      uDaylight: skyUniforms.uDaylight,
+      uSunset: skyUniforms.uSunset,
+      uNightAmt: skyUniforms.uNightAmt,
     },
     side: THREE.BackSide,
     depthWrite: false,
@@ -214,6 +456,13 @@ function buildFirstPersonSkyDome(uTimeUniform) {
     fragmentShader: `
       uniform float uTime;
       uniform vec3 uSunDir;
+      uniform vec3 uSkyZenith;
+      uniform vec3 uSkyMid;
+      uniform vec3 uSkyLow;
+      uniform vec3 uSkyHorizon;
+      uniform float uDaylight;
+      uniform float uSunset;
+      uniform float uNightAmt;
       varying vec3 vLocalDir;
 
       vec3 srgb2lin(float r, float g, float b) {
@@ -239,27 +488,52 @@ function buildFirstPersonSkyDome(uTimeUniform) {
         vec3 dir = normalize(vLocalDir);
         float h = clamp(dir.y, 0.0, 1.0);
 
-        vec3 cHorizonMist = srgb2lin(188.0, 224.0, 245.0);
-        vec3 cLowHaze     = srgb2lin(216.0, 238.0, 251.0);
-        vec3 cPaleSky     = srgb2lin(192.0, 225.0, 246.0);
-        vec3 cMidSky      = srgb2lin(134.0, 192.0, 240.0);
-        vec3 cZenith      = srgb2lin(96.0, 162.0, 228.0);
+        vec3 col = mix(uSkyHorizon, uSkyLow, smoothstep(0.0, 0.1, h));
+        col = mix(col, uSkyMid, smoothstep(0.08, 0.38, h));
+        col = mix(col, uSkyZenith, smoothstep(0.34, 0.92, h));
 
-        vec3 col = mix(cHorizonMist, cLowHaze, smoothstep(0.002, 0.065, h));
-        col = mix(col, cPaleSky, smoothstep(0.055, 0.21, h));
-        col = mix(col, cMidSky, smoothstep(0.19, 0.54, h));
-        col = mix(col, cZenith, smoothstep(0.50, 0.96, h));
+        // Sun / Moon disc & atmospheric scattering halo
+        float sunAmt = max(0.0, dot(dir, normalize(uSunDir)));
+        vec3 daySunCol = mix(srgb2lin(255.0, 246.0, 214.0), srgb2lin(255.0, 178.0, 118.0), uSunset);
+        vec3 moonCol   = srgb2lin(165.0, 250.0, 218.0);
+        vec3 orbCol = mix(daySunCol, moonCol, uNightAmt);
+        float orbGlow = pow(sunAmt, 10.0) * (0.24 * uDaylight + 0.10 * uNightAmt) + pow(sunAmt, 220.0) * (0.85 * uDaylight + 0.35 * uNightAmt);
+        col += orbCol * orbGlow * smoothstep(0.0, 0.12, h + 0.04);
 
-        float sunAmt = max(0.0, dot(dir, uSunDir));
-        col += srgb2lin(255.0, 242.0, 206.0) * (pow(sunAmt, 12.0) * 0.18 + pow(sunAmt, 220.0) * 0.72) * smoothstep(0.0, 0.08, h);
+        // Soft drifting architectural daylight/sunset clouds
+        if (h > 0.04 && uDaylight > 0.22) {
+          vec2 cuv = dir.xz / (h + 0.24);
+          float cl1 = sNoise(cuv * 1.35 + vec2(uTime * 0.012, -uTime * 0.008));
+          float cl2 = sNoise(cuv * 2.8 + vec2(-uTime * 0.009, uTime * 0.014));
+          float cloudMask = smoothstep(0.56, 0.84, cl1 * 0.65 + cl2 * 0.35);
+          float cloudBand = smoothstep(0.05, 0.22, h) * (1.0 - smoothstep(0.62, 0.95, h));
+          vec3 cloudCol = mix(srgb2lin(246.0, 252.0, 250.0), srgb2lin(255.0, 206.0, 176.0), uSunset * 0.85);
+          col = mix(col, cloudCol, cloudMask * cloudBand * (0.46 * smoothstep(0.22, 0.85, uDaylight)));
+        }
 
-        if (h > 0.055) {
-          vec2 cuv = dir.xz / (h + 0.22) * 1.45 + vec2(uTime * 0.0055, uTime * 0.0028);
-          float c1 = sNoise(cuv);
-          float c2 = sNoise(cuv * 2.15 + vec2(7.3, -4.1));
-          float cloud = smoothstep(0.54, 0.82, c1 * 0.68 + c2 * 0.32);
-          float cloudFade = smoothstep(0.06, 0.24, h) * (1.0 - smoothstep(0.75, 0.99, h) * 0.35);
-          col = mix(col, srgb2lin(250.0, 252.0, 252.0), cloud * cloudFade * 0.46);
+        // Swirling VAXUR emerald aurora & twinkling starfield (visible at night & twilight)
+        float nightVis = clamp(uNightAmt + uSunset * 0.22, 0.0, 1.0);
+        if (h > 0.04 && nightVis > 0.05) {
+          vec2 auv = dir.xz / (h + 0.28);
+          float waveA = sNoise(auv * 1.15 + vec2(uTime * 0.024, -uTime * 0.015));
+          float waveB = sNoise(auv * 2.35 + vec2(-uTime * 0.018, uTime * 0.021) + vec2(waveA * 1.6, -waveA * 1.1));
+          float curtain = smoothstep(0.44, 0.84, waveA * 0.55 + waveB * 0.45);
+          float band = smoothstep(0.05, 0.24, h) * (1.0 - smoothstep(0.56, 0.92, h));
+          vec3 auroraEmerald = srgb2lin(0.0, 232.0, 152.0);
+          vec3 auroraTeal    = srgb2lin(16.0, 185.0, 129.0);
+          vec3 auroraMagenta = srgb2lin(236.0, 72.0, 153.0);
+          vec3 auroraCol = mix(auroraTeal, auroraEmerald, smoothstep(0.35, 0.8, waveB));
+          auroraCol = mix(auroraCol, auroraMagenta, smoothstep(0.74, 0.95, waveA) * 0.30);
+          col += auroraCol * (curtain * band * 0.44 * nightVis);
+
+          if (uNightAmt > 0.2) {
+            vec2 starCell = floor(dir.xz / (h + 0.14) * 58.0);
+            float st = sHash(starCell);
+            if (st > 0.992) {
+              float tw = 0.65 + 0.35 * sin(uTime * 2.4 + st * 90.0);
+              col += srgb2lin(225.0, 252.0, 242.0) * (tw * smoothstep(0.14, 0.45, h) * 0.58 * uNightAmt);
+            }
+          }
         }
 
         gl_FragColor = vec4(col, 1.0);
@@ -294,31 +568,25 @@ function createContributorSignboard(maxAniso = 4) {
   const s = 0.21;
   const v = new Vox(905);
 
-  v.box(-14, 0, -4, 14, 1, 4, "concrete2");
-  v.box(-13, 1, -3, 13, 2, 3, "limestone");
+  v.box(-14, 0, -4, 14, 1, 4, "#0d1210");
+  v.box(-13, 1, -3, 13, 2, 3, "#17201c");
   for (const [cx, cz] of [[-13, -3], [12, -3], [-13, 2], [12, 2]]) {
-    v.put(cx, 2, cz, "brass");
+    v.put(cx, 2, cz, "#00e599", 1.15);
   }
 
-  v.box(-12, 2, -1, -10, 20, 1, "woodDark");
-  v.box(10, 2, -1, 12, 20, 1, "woodDark");
-  v.box(-12, 20, -1, -10, 21, 1, "brass");
-  v.box(10, 20, -1, 12, 21, 1, "brass");
+  v.box(-12, 2, -1, -10, 20, 1, "#141d19");
+  v.box(10, 2, -1, 12, 20, 1, "#141d19");
+  v.box(-12, 20, -1, -10, 21, 1, "#00e599", 1.2);
+  v.box(10, 20, -1, 12, 21, 1, "#00e599", 1.2);
 
-  v.box(-10, 5, -1, 10, 18, 1, "oak");
-  v.box(-11, 4, -1, 11, 5, 1, "woodDark");
-  v.box(-11, 18, -1, 11, 19, 1, "woodDark");
+  v.box(-10, 5, -1, 10, 18, 1, "#0b100e");
+  v.box(-11, 4, -1, 11, 5, 1, "#22302a");
+  v.box(-11, 18, -1, 11, 19, 1, "#22302a");
 
-  v.box(-14, 19, -3, 14, 20, 3, "terracotta");
-  v.box(-13, 20, -2, 13, 21, 2, "brickDark");
-  v.box(-1, 21, -1, 1, 23, 1, "iron");
-  v.box(-1, 22, 1, 1, 24, 3, "warmGlow", 1.45);
-
-  v.sphere(-14, 1.5, 2, 1.8, 1.2, 1.6, "leaf");
-  v.sphere(14, 1.5, 2, 1.8, 1.2, 1.6, "leafLight");
-  v.clear(-18, -3, -8, 18, 0, 8);
-  v.put(-14, 2, 2, "#f6d55c");
-  v.put(14, 2, 2, "#ec8db0");
+  v.box(-14, 19, -3, 14, 20, 3, "#141d19");
+  v.box(-13, 20, -2, 13, 21, 2, "#22302a");
+  v.box(-1, 21, -1, 1, 23, 1, "#394a43");
+  v.box(-1, 22, 1, 1, 24, 3, "#00e599", 1.45);
 
   group.add(buildVoxelMesh(v, { scale: s }));
 
@@ -333,8 +601,11 @@ function createContributorSignboard(maxAniso = 4) {
   const plaqueGeo = new THREE.PlaneGeometry(4.15, 2.52);
   const plaqueMat = new THREE.MeshStandardMaterial({
     map: tex,
-    roughness: 0.56,
-    metalness: 0.04,
+    emissive: new THREE.Color("#ffffff"),
+    emissiveMap: tex,
+    emissiveIntensity: 0.42,
+    roughness: 0.36,
+    metalness: 0.08,
     polygonOffset: true,
     polygonOffsetFactor: -1,
     polygonOffsetUnits: -1,
@@ -349,50 +620,71 @@ function createContributorSignboard(maxAniso = 4) {
   backPlaque.rotation.y = Math.PI;
   group.add(backPlaque);
 
+  let logoImg = null;
   let renderedCount = -1;
+
+  function drawPlaque(n) {
+    ctx.clearRect(0, 0, 512, 280);
+
+    roundRectPath(ctx, 4, 4, 504, 272, 20);
+    ctx.fillStyle = "#080d0b";
+    ctx.fill();
+
+    roundRectPath(ctx, 14, 14, 484, 252, 14);
+    ctx.fillStyle = "#0d1512";
+    ctx.fill();
+
+    roundRectPath(ctx, 22, 22, 468, 236, 10);
+    ctx.strokeStyle = "rgba(16, 185, 129, 0.55)";
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = "#00e599";
+    for (const [rx, ry] of [[36, 36], [476, 36], [36, 244], [476, 244]]) {
+      ctx.beginPath();
+      ctx.arc(rx, ry, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (logoImg) {
+      ctx.drawImage(logoImg, 134, 42, 44, 44);
+      ctx.fillStyle = "#f2f7f5";
+      ctx.font = "700 28px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("VAXUR LAND", 292, 66);
+    } else {
+      ctx.fillStyle = "#f2f7f5";
+      ctx.font = "700 30px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.fillText("VAXUR LAND", 256, 66);
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "800 96px 'JetBrains Mono', -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(String(n), 256, 152);
+
+    ctx.fillStyle = "#10b981";
+    ctx.font = "700 22px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText(n === 1 ? "PROYECTO ACTIVO" : "PROYECTOS ACTIVOS", 256, 222);
+
+    tex.needsUpdate = true;
+  }
+
   function updateCount(count) {
     const n = Math.max(0, Number(count) || 0);
     if (n === renderedCount) return;
     renderedCount = n;
-
-    ctx.clearRect(0, 0, 512, 280);
-
-    roundRectPath(ctx, 4, 4, 504, 272, 22);
-    ctx.fillStyle = "#5c3b20";
-    ctx.fill();
-
-    roundRectPath(ctx, 18, 18, 476, 244, 14);
-    ctx.fillStyle = "#fcf7ea";
-    ctx.fill();
-
-    roundRectPath(ctx, 28, 28, 456, 224, 10);
-    ctx.strokeStyle = "#d3a14a";
-    ctx.lineWidth = 3.5;
-    ctx.stroke();
-
-    ctx.fillStyle = "#c9953c";
-    for (const [rx, ry] of [[42, 42], [470, 42], [42, 238], [470, 238]]) {
-      ctx.beginPath();
-      ctx.arc(rx, ry, 6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = "#6b4f35";
-    ctx.font = "800 30px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText("GEMINISLAND", 256, 66);
-
-    ctx.fillStyle = "#18211b";
-    ctx.font = "800 104px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-    ctx.fillText(String(n), 256, 148);
-
-    ctx.fillStyle = "#267043";
-    ctx.font = "800 29px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-    ctx.fillText(n === 1 ? "CONTRIBUTION" : "CONTRIBUTIONS", 256, 220);
-
-    tex.needsUpdate = true;
+    drawPlaque(n);
   }
+
+  const img = new Image();
+  img.crossOrigin = "anonymous";
+  img.onload = () => {
+    logoImg = img;
+    drawPlaque(Math.max(0, renderedCount));
+  };
+  img.src = "/assets/aistudio/equissinfondo_c2819c8c.png";
 
   let targetCount = 0;
   let animFrom = 0;
@@ -553,155 +845,309 @@ const SKY_BANNER_GLYPHS = {
     "######.",
     "#####..",
   ],
+  V: [
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    ".##..##.",
+    ".##..##.",
+    "..####..",
+    "..####..",
+    "...##...",
+  ],
+  X: [
+    "##....##",
+    "##....##",
+    ".##..##.",
+    "..####..",
+    "...##...",
+    "...##...",
+    "..####..",
+    ".##..##.",
+    "##....##",
+    "##....##",
+    "##....##",
+  ],
+  U: [
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    "##....##",
+    ".######.",
+    "..####..",
+  ],
+  R: [
+    "######..",
+    "#######.",
+    "##....##",
+    "##....##",
+    "##....##",
+    "#######.",
+    "######..",
+    "##...##.",
+    "##....##",
+    "##....##",
+    "##....##",
+  ],
+  " ": [
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+    "...",
+  ],
 };
 
 function createFloatingSkyBanner() {
   const group = new THREE.Group();
-  const text = "GEMINISLAND";
-  const voxScale = 0.56;
-  const letterGapCols = 2.1;
-
-  // Curated Hollywood-sign-meets-sky-whimsy vertical & depth stagger per letter
-  const staggerOffsetsY = [0.72, -0.82, 1.08, -0.56, 0.88, -0.94, 0.66, -0.78, 1.12, -0.58, 0.82];
-  const staggerOffsetsZ = [0.35, -0.42, 0.48, -0.28, 0.38, -0.46, 0.32, -0.38, 0.44, -0.32, 0.36];
-  const baseRolls = [-0.038, 0.032, -0.026, 0.041, -0.03, 0.036, -0.034, 0.028, -0.036, 0.031, -0.028];
-  const baseYaws = [0.04, -0.025, 0.03, -0.032, 0.024, -0.028, 0.032, -0.024, 0.028, -0.03, 0.036];
-
-  const chars = text.split("");
-  let totalCols = 0;
-  for (let i = 0; i < chars.length; i++) {
-    const rows = SKY_BANNER_GLYPHS[chars[i]];
-    totalCols += rows[0].length + (i < chars.length - 1 ? letterGapCols : 0);
-  }
-
   const letters = [];
-  let cursorCol = -totalCols * 0.5;
+  const voxScale = 0.56;
 
-  for (let i = 0; i < chars.length; i++) {
-    const ch = chars[i];
-    const rows = SKY_BANNER_GLYPHS[ch];
+  // Sleek thin geometric glyphs matching the official VAXUR wordmark (`V A [X] U R`)
+  const THIN_VAXUR_GLYPHS = {
+    V: [
+      "#.......#",
+      "#.......#",
+      ".#.....#.",
+      ".#.....#.",
+      "..#...#..",
+      "..#...#..",
+      "...#.#...",
+      "...#.#...",
+      "....#....",
+      "....#....",
+    ],
+    A: [
+      "....#....",
+      "...#.#...",
+      "...#.#...",
+      "..#...#..",
+      "..#...#..",
+      ".#######.",
+      ".#.....#.",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+    ],
+    U: [
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      "#.......#",
+      ".#.....#.",
+      "..#####..",
+      "...###...",
+    ],
+    R: [
+      "######...",
+      "#.....#..",
+      "#......#.",
+      "#.....#..",
+      "######...",
+      "#...#....",
+      "#....#...",
+      "#.....#..",
+      "#......#.",
+      "#.......#",
+    ],
+  };
+
+  function buildThinGlyphMesh(rows, seed, faceCol, sideCol, emitVal, scale) {
+    const v = new Vox(seed);
     const hRows = rows.length;
     const wCols = rows[0].length;
-    const v = new Vox(1700 + i * 37);
-
     const xOff = -wCols * 0.5;
     const yOff = -hRows * 0.5;
-
     for (let r = 0; r < hRows; r++) {
-      const rowStr = rows[r];
       const vy = Math.round(yOff + (hRows - 1 - r));
-      const isTopCap = r === 0 || (r > 0 && rows[r - 1] !== undefined);
       for (let c = 0; c < wCols; c++) {
-        if (rowStr[c] !== "#") continue;
+        if (rows[r][c] !== "#") continue;
         const vx = Math.round(xOff + c);
-        const openAbove = r === 0 || rows[r - 1][c] !== "#";
-        const faceCol = openAbove ? "snow" : r >= hRows - 2 ? "cream" : "white";
-        v.put(vx, vy, 1, faceCol, openAbove ? 0.08 : 0.03);
-        v.put(vx, vy, 0, "gold", openAbove && isTopCap ? 0.14 : 0.04);
-        v.put(vx, vy, -1, "marble", 0.02);
+        v.put(vx, vy, 1, faceCol, emitVal);
+        v.put(vx, vy, 0, sideCol, emitVal * 0.45);
+        v.put(vx, vy, -1, "#101815", 0.05);
       }
     }
-
     const mesh = buildVoxelMesh(v, {
-      scale: voxScale,
-      jitter: 0.024,
+      scale,
+      jitter: 0.01,
       castShadow: false,
       receiveShadow: false,
     });
     mesh.raycast = () => {};
-
-    const holder = new THREE.Group();
-    holder.add(mesh);
-
-    const centerCol = cursorCol + wCols * 0.5;
-    cursorCol += wCols + letterGapCols;
-
-    const u = chars.length > 1 ? (i / (chars.length - 1)) * 2 - 1 : 0;
-    const archY = (1 - u * u) * 1.15;
-    const archZ = -u * u * 1.35;
-    const baseX = centerCol * voxScale;
-    const baseY = archY + staggerOffsetsY[i % staggerOffsetsY.length];
-    const baseZ = archZ + staggerOffsetsZ[i % staggerOffsetsZ.length];
-    const baseRoll = baseRolls[i % baseRolls.length];
-    const baseYaw = baseYaws[i % baseYaws.length] - u * 0.055;
-
-    holder.position.set(baseX, baseY, baseZ);
-    holder.rotation.set(0, baseYaw, baseRoll);
-    group.add(holder);
-
-    letters.push({
-      holder,
-      baseX,
-      baseY,
-      baseZ,
-      baseRoll,
-      baseYaw,
-      phase: i * 0.78 + (i % 3) * 0.42,
-    });
+    return mesh;
   }
 
-  // Subtle whimsical drifting voxel cloudlet puffs accompanying the sky banner
-  const cloudSeeds = [
-    { x: -27.5, y: -3.7, z: 1.6, scale: 0.46, phase: 0.4 },
-    { x: -13.2, y: -4.2, z: -1.8, scale: 0.4, phase: 2.1 },
-    { x: 1.4, y: -3.9, z: 1.7, scale: 0.48, phase: 3.7 },
-    { x: 15.8, y: -4.1, z: -1.5, scale: 0.42, phase: 5.0 },
-    { x: 28.0, y: -3.6, z: 1.4, scale: 0.45, phase: 1.3 },
-  ];
-  const clouds = [];
-  cloudSeeds.forEach((cs, idx) => {
-    const cv = new Vox(1920 + idx * 29);
-    cv.sphere(0, 0, 0, 4.2, 2.0, 2.4, "white", 0.04);
-    cv.sphere(-2.6, -0.3, 0.3, 2.8, 1.5, 1.9, "snow", 0.04);
-    cv.sphere(2.7, -0.2, -0.2, 3.0, 1.6, 2.0, "cream", 0.03);
-    cv.clear(-9, -5, -6, 9, -1, 6);
-    const cMesh = buildVoxelMesh(cv, {
-      scale: cs.scale,
-      jitter: 0.04,
+  // Official VAXUR "X" Emblem: 4 parallel silver-obsidian diagonal bars ascending bottom-left -> top-right,
+  // crossed by 1 bold luminous emerald crystal bar descending top-left -> bottom-right (equissinfondo.png)
+  function buildOfficialVaxurXEmblem() {
+    const v = new Vox(1888);
+    // 4 crisp parallel diagonal bars ascending from (-x, -y) to (+x, +y)
+    const barOffsets = [-4.2, -1.4, 1.4, 4.2];
+    for (let b = 0; b < barOffsets.length; b++) {
+      const xShift = barOffsets[b];
+      for (let step = -7; step <= 7; step += 0.5) {
+        const vx = Math.round(xShift + step * 0.62);
+        const vy = Math.round(step);
+        const barCol = b === 0 || b === 3 ? "#dbeae3" : "#9cb8ac";
+        v.put(vx, vy, -1, "#16211d", 0.08);
+        v.put(vx, vy, 0, barCol, 0.35);
+      }
+    }
+    // 1 bold translucent-look glowing emerald crystal diagonal bar descending from top-left (-x,+y) to bottom-right (+x,-y)
+    for (let step = -8; step <= 8; step += 0.45) {
+      const cx = -step * 0.68;
+      const cy = step;
+      for (let dx = -1; dx <= 1; dx++) {
+        const vx = Math.round(cx + dx);
+        const vy = Math.round(cy);
+        const isEdge = Math.abs(dx) === 1;
+        const col = isEdge ? "#6ee7b7" : "#00e599";
+        const em = isEdge ? 1.05 : 1.35;
+        v.put(vx, vy, 1, col, em);
+        v.put(vx, vy, 2, isEdge ? "#b8ffe5" : "#10b981", em * 0.9);
+      }
+    }
+    const mesh = buildVoxelMesh(v, {
+      scale: 0.52,
+      jitter: 0.008,
       castShadow: false,
       receiveShadow: false,
     });
-    cMesh.raycast = () => {};
-    cMesh.position.set(cs.x, cs.y, cs.z);
-    group.add(cMesh);
-    clouds.push({ mesh: cMesh, ...cs });
+    mesh.raycast = () => {};
+    return mesh;
+  }
+
+  // Row 1: V  A  [X]  U  R
+  const mainRow = [
+    { kind: "letter", ch: "V", x: -16.2, y: 1.8, z: 0 },
+    { kind: "letter", ch: "A", x: -8.6, y: 1.8, z: 0 },
+    { kind: "emblem", ch: "X", x: 0.0, y: 2.0, z: 0.6 },
+    { kind: "letter", ch: "U", x: 8.6, y: 1.8, z: 0 },
+    { kind: "letter", ch: "R", x: 16.2, y: 1.8, z: 0 },
+  ];
+
+  mainRow.forEach((item, idx) => {
+    const holder = new THREE.Group();
+    const mesh =
+      item.kind === "emblem"
+        ? buildOfficialVaxurXEmblem()
+        : buildThinGlyphMesh(
+            THIN_VAXUR_GLYPHS[item.ch],
+            1710 + idx * 41,
+            "#f5faf8",
+            "#789c8e",
+            0.55,
+            voxScale,
+          );
+    holder.add(mesh);
+    holder.position.set(item.x, item.y, item.z);
+    group.add(holder);
+    letters.push({
+      holder,
+      baseX: item.x,
+      baseY: item.y,
+      baseZ: item.z,
+      baseRoll: 0,
+      baseYaw: 0,
+      phase: idx * 0.62,
+      amp: item.kind === "emblem" ? 0.24 : 0.18,
+    });
   });
 
-  const anchorX = -48;
-  const anchorY = 31.5;
-  const anchorZ = -95;
-  const anchorYaw = 0.55;
+  // Row 2: Spaced emerald-silver "L   A   N   D" beneath the official VAXUR logo
+  const subWord = ["L", "A", "N", "D"];
+  const subSpacing = 5.4;
+  subWord.forEach((ch, idx) => {
+    const rows = SKY_BANNER_GLYPHS[ch];
+    const mesh = buildThinGlyphMesh(rows, 1810 + idx * 29, "#10b981", "#064e3b", 0.85, 0.27);
+    const holder = new THREE.Group();
+    holder.add(mesh);
+    const bx = (idx - 1.5) * subSpacing;
+    const by = -4.2;
+    holder.position.set(bx, by, 0);
+    group.add(holder);
+    letters.push({
+      holder,
+      baseX: bx,
+      baseY: by,
+      baseZ: 0,
+      baseRoll: 0,
+      baseYaw: 0,
+      phase: 2.2 + idx * 0.55,
+      amp: 0.14,
+    });
+  });
+
+  // Subtle floating emerald & magenta aurora crystal motes accompanying the VAXUR sky monument
+  const moteSeeds = [
+    { x: -24.5, y: 2.2, z: -1.4, scale: 0.36, col: "#00e599", phase: 0.4 },
+    { x: -12.8, y: -5.4, z: 1.5, scale: 0.3, col: "#10b981", phase: 1.9 },
+    { x: 0.0, y: 7.4, z: -1.2, scale: 0.34, col: "#6ee7b7", phase: 3.2 },
+    { x: 13.5, y: -5.2, z: -1.5, scale: 0.3, col: "#ec4899", phase: 4.5 },
+    { x: 24.8, y: 2.4, z: 1.2, scale: 0.36, col: "#00e599", phase: 1.1 },
+  ];
+  const motes = [];
+  moteSeeds.forEach((ms, idx) => {
+    const mv = new Vox(1940 + idx * 23);
+    mv.box(-1, -1, -1, 1, 1, 1, ms.col, 1.25);
+    const mMesh = buildVoxelMesh(mv, {
+      scale: ms.scale,
+      castShadow: false,
+      receiveShadow: false,
+    });
+    mMesh.raycast = () => {};
+    mMesh.position.set(ms.x, ms.y, ms.z);
+    group.add(mMesh);
+    motes.push({ mesh: mMesh, ...ms });
+  });
+
+  const anchorX = -46;
+  const anchorY = 30.5;
+  const anchorZ = -92;
+  const anchorYaw = 0.52;
 
   group.position.set(anchorX, anchorY, anchorZ);
   group.rotation.y = anchorYaw;
 
   function step(t) {
-    // Gentle slow island-sky drift on the whole banner + independent subtle letter float
-    group.position.x = anchorX + Math.sin(t * 0.13) * 0.95;
-    group.position.y = anchorY + Math.cos(t * 0.17) * 0.42;
-    group.position.z = anchorZ + Math.sin(t * 0.11 + 1.2) * 0.65;
+    group.position.x = anchorX + Math.sin(t * 0.12) * 0.7;
+    group.position.y = anchorY + Math.cos(t * 0.16) * 0.35;
+    group.position.z = anchorZ + Math.sin(t * 0.1 + 1.2) * 0.5;
 
     for (let i = 0; i < letters.length; i++) {
       const L = letters[i];
       const ph = L.phase;
-      const dy = Math.sin(t * 0.58 + ph) * 0.48 + Math.sin(t * 0.29 + ph * 1.6) * 0.22;
-      const dx = Math.cos(t * 0.36 + ph * 0.9) * 0.14;
-      const dz = Math.sin(t * 0.33 + ph * 1.15) * 0.2;
-      L.holder.position.set(L.baseX + dx, L.baseY + dy, L.baseZ + dz);
-      L.holder.rotation.set(
-        Math.cos(t * 0.41 + ph) * 0.026,
-        L.baseYaw + Math.sin(t * 0.31 + ph * 0.8) * 0.032,
-        L.baseRoll + Math.sin(t * 0.46 + ph * 1.1) * 0.03,
-      );
+      const dy = Math.sin(t * 0.55 + ph) * L.amp;
+      L.holder.position.set(L.baseX, L.baseY + dy, L.baseZ);
+      L.holder.rotation.set(0, L.baseYaw + Math.sin(t * 0.28 + ph) * 0.015, 0);
     }
 
-    for (let i = 0; i < clouds.length; i++) {
-      const C = clouds[i];
-      C.mesh.position.set(
-        C.x + Math.sin(t * 0.24 + C.phase) * 0.75,
-        C.y + Math.cos(t * 0.42 + C.phase) * 0.34,
-        C.z + Math.sin(t * 0.28 + C.phase * 1.3) * 0.3,
+    for (let i = 0; i < motes.length; i++) {
+      const M = motes[i];
+      M.mesh.position.set(
+        M.x + Math.sin(t * 0.32 + M.phase) * 0.8,
+        M.y + Math.cos(t * 0.48 + M.phase) * 0.42,
+        M.z + Math.sin(t * 0.26 + M.phase * 1.3) * 0.35,
       );
+      M.mesh.rotation.y = t * 0.75 + M.phase;
     }
   }
 
@@ -846,7 +1292,7 @@ const ISLAND_GLSL_HELPERS = `
     return clamp(0.48 + 0.58 * sin(3.0 * theta - 0.4) + 0.34 * cos(5.0 * theta + 1.1), 0.0, 1.0);
   }
   float islandInlandMargin(vec2 wp) {
-    const float H = 163.5;
+    const float H = 238.0;
     const float P = 3.1;
     float ax = max(1e-5, abs(wp.x) / H);
     float az = max(1e-5, abs(wp.y) / H);
@@ -872,6 +1318,8 @@ function buildEndlessGrassMaterial(uniforms) {
     shader.uniforms.uHorizonRange = uniforms.uHorizonRange;
     shader.uniforms.uZones = uniforms.uZones;
     shader.uniforms.uZoneCount = uniforms.uZoneCount;
+    shader.uniforms.uDaylight = uniforms.uDaylight;
+    shader.uniforms.uSunset = uniforms.uSunset;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
@@ -892,6 +1340,8 @@ function buildEndlessGrassMaterial(uniforms) {
         uniform vec2 uHorizonRange;
         uniform vec4 uZones[${MAX_SHADER_ZONES}];
         uniform int uZoneCount;
+        uniform float uDaylight;
+        uniform float uSunset;
         varying vec3 vWorldPos;
 
         vec3 srgb2lin(float r, float g, float b) {
@@ -927,129 +1377,141 @@ function buildEndlessGrassMaterial(uniforms) {
         float tilePx = max(fwidth(tileCoord.x), fwidth(tileCoord.y));
         float tileDetail = 1.0 - smoothstep(0.06, 0.20, tilePx);
 
-        vec3 turfDeep = srgb2lin(103.0, 174.0, 74.0);
-        vec3 turfBase = srgb2lin(116.0, 187.0, 84.0);
-        vec3 turfMid  = srgb2lin(128.0, 198.0, 94.0);
-        vec3 turfSun  = srgb2lin(142.0, 209.0, 105.0);
+        // Adaptive Madrid solar ground palette:
+        // Crisp sunlit architectural emerald-sage campus lawn in Day -> rich legible obsidian-slate at Night
+        float dayMix = clamp((uDaylight - 0.16) / 0.84, 0.0, 1.0);
+        vec3 turfDeep = mix(srgb2lin(18.0, 30.0, 26.0), srgb2lin(46.0, 92.0, 74.0), dayMix);
+        vec3 turfBase = mix(srgb2lin(24.0, 40.0, 34.0), srgb2lin(62.0, 118.0, 94.0), dayMix);
+        vec3 turfMid  = mix(srgb2lin(30.0, 50.0, 42.0), srgb2lin(78.0, 138.0, 110.0), dayMix);
+        vec3 turfSun  = mix(srgb2lin(38.0, 64.0, 54.0), srgb2lin(96.0, 158.0, 126.0), dayMix);
 
         float meadowZone = mNoise(wp * 0.028);
         float subZone = mNoise(wp * 0.085 + vec2(19.4, -11.2));
         float cellH = mHash(cell);
-        float cellH2 = mHash(cell + vec2(37.2, -91.7));
         vec2 terraceBlock = floor(cell * 0.25);
         float lawnCheck = mod(terraceBlock.x + terraceBlock.y, 2.0);
 
         vec3 grassCol = mix(turfDeep, turfBase, smoothstep(0.20, 0.68, meadowZone));
         grassCol = mix(grassCol, turfMid, smoothstep(0.42, 0.85, subZone) * 0.72);
         grassCol = mix(grassCol, turfSun, smoothstep(0.68, 0.96, meadowZone * 0.6 + subZone * 0.4) * 0.45);
+        if (uSunset > 0.02) {
+          grassCol = mix(grassCol, grassCol * vec3(1.12, 0.96, 0.92), uSunset * 0.35);
+        }
 
-        // Organic voxel-stepped ground biome zones
+        // VAXUR architectural concentric emerald rings (plaza, pillars, projects, orbital, horizon)
         float borderWarp = (mNoise(cellCenter * 0.15) - 0.5) * 4.2 + (mNoise(cellCenter * 0.37 + 11.3) - 0.5) * 1.8;
         float volcanicGlowMask = 0.0;
+        float emeraldGlowMask = 0.0;
+        float rad = length(wp);
+
+        float ring1 = 1.0 - smoothstep(0.0, 0.72, abs(rad - 18.0));
+        float ring2 = 1.0 - smoothstep(0.0, 0.62, abs(rad - 54.0));
+        float ring3 = 1.0 - smoothstep(0.0, 0.75, abs(rad - 74.0));
+        float ring4 = 1.0 - smoothstep(0.0, 0.82, abs(rad - 128.0));
+        float ring5 = 1.0 - smoothstep(0.0, 0.82, abs(rad - 166.0));
+        float ringPulse = 0.78 + 0.22 * sin(uTime * 1.6 - rad * 0.07);
+        float maxRing = max(max(ring1 * 0.65, ring2 * 0.38), max(ring3 * 0.52, max(ring4 * 0.34, ring5 * 0.30)));
+        emeraldGlowMask = max(emeraldGlowMask, maxRing * ringPulse);
+
+        // Subtle emerald architectural tile-grid seams inside the VAXUR campus
+        float campusGridMask = 1.0 - smoothstep(78.0, 112.0, rad);
+        vec2 majorGrid = abs(fract(wp / 12.0 + 0.5) - 0.5);
+        float gridLine = 1.0 - smoothstep(0.008, 0.022, min(majorGrid.x, majorGrid.y));
+        emeraldGlowMask = max(emeraldGlowMask, gridLine * campusGridMask * 0.22);
 
         for (int i = 0; i < ${MAX_SHADER_ZONES}; i++) {
           if (i >= uZoneCount) break;
           vec4 zn = uZones[i];
-          float d = length(cellCenter - zn.xy) + borderWarp;
-          float w = 1.0 - smoothstep(zn.z * 0.62, zn.z * 1.06, d);
+          float d = length(cellCenter - zn.xy) + borderWarp * 0.22;
+          float w = 1.0 - smoothstep(zn.z * 0.68, zn.z * 1.04, d);
           if (w > 0.01) {
             int bId = int(zn.w + 0.5);
             vec3 bCol = grassCol;
-            if (bId == 1) {
-              bCol = mix(srgb2lin(86.0, 168.0, 68.0), srgb2lin(118.0, 196.0, 82.0), subZone);
-              if (cellH2 > 0.91) {
-                bCol = cellH > 0.5 ? srgb2lin(249.0, 214.0, 92.0) : srgb2lin(242.0, 148.0, 184.0);
-              }
-            } else if (bId == 2) {
-              bCol = mix(srgb2lin(224.0, 194.0, 134.0), srgb2lin(242.0, 221.0, 168.0), subZone);
-              if (cellH2 > 0.93) bCol = srgb2lin(250.0, 243.0, 224.0);
-            } else if (bId == 3) {
-              bCol = mix(srgb2lin(68.0, 126.0, 69.0), srgb2lin(92.0, 152.0, 82.0), subZone);
-              if (cellH2 > 0.86) bCol = srgb2lin(116.0, 125.0, 122.0);
-            } else if (bId == 4) {
-              bCol = mix(srgb2lin(42.0, 44.0, 52.0), srgb2lin(66.0, 64.0, 72.0), subZone);
-              float crackField = abs(mNoise(cellCenter * 0.28 + vec2(4.2, -8.1)) - 0.5);
-              if (crackField < 0.055 && d < zn.z * 0.85) {
-                float pulse = 0.72 + 0.28 * sin(uTime * 2.6 + cellH * 6.28);
-                bCol = mix(srgb2lin(235.0, 78.0, 28.0), srgb2lin(255.0, 174.0, 48.0), pulse);
-                volcanicGlowMask = max(volcanicGlowMask, w * pulse);
-              }
-            } else if (bId == 5) {
-              bCol = mix(srgb2lin(222.0, 236.0, 248.0), srgb2lin(247.0, 251.0, 255.0), subZone);
-            } else if (bId == 6) {
+            if (bId == 6) {
               float checker = mod(cell.x + cell.y, 2.0);
-              bCol = mix(srgb2lin(202.0, 190.0, 168.0), srgb2lin(224.0, 214.0, 194.0), checker * 0.65 + subZone * 0.35);
-            } else if (bId == 7) {
-              bCol = mix(srgb2lin(182.0, 124.0, 56.0), srgb2lin(218.0, 158.0, 68.0), subZone);
-              if (cellH2 > 0.82) bCol = srgb2lin(174.0, 78.0, 52.0);
-              else if (cellH2 < 0.22) bCol = srgb2lin(116.0, 162.0, 72.0);
-            } else if (bId == 8) {
-              bCol = mix(srgb2lin(198.0, 114.0, 68.0), srgb2lin(224.0, 152.0, 96.0), subZone);
+              vec3 plazaA = mix(srgb2lin(28.0, 42.0, 36.0), srgb2lin(86.0, 108.0, 100.0), dayMix);
+              vec3 plazaB = mix(srgb2lin(40.0, 58.0, 50.0), srgb2lin(114.0, 138.0, 128.0), dayMix);
+              bCol = mix(plazaA, plazaB, checker * 0.65 + subZone * 0.35);
+            } else {
+              vec3 zA = mix(srgb2lin(20.0, 34.0, 29.0), srgb2lin(58.0, 108.0, 88.0), dayMix);
+              vec3 zB = mix(srgb2lin(30.0, 48.0, 40.0), srgb2lin(78.0, 132.0, 108.0), dayMix);
+              bCol = mix(zA, zB, subZone);
             }
             grassCol = mix(grassCol, bCol, w);
           }
         }
 
-        // Island Coastline Rim: voxel-stepped transition from meadow turf -> dune grass -> golden beach sand & rocky limestone bluffs
+        // Island Coastline Rim: architectural basalt cliff & smooth mineral beach adapting to daylight
         float coastTheta = length(cellCenter) > 1e-4 ? atan(cellCenter.y, cellCenter.x) : 0.0;
         float cliffAmt = islandCliffFactor(coastTheta);
         float coastM = islandInlandMargin(cellCenter) + borderWarp * 0.38;
 
-        // Warm coastal dune grass right at the buildable island edge (margin 1.2m..5.6m)
         float duneBlend = 1.0 - smoothstep(1.2, 5.6, coastM);
-        vec3 duneGrass = mix(srgb2lin(154.0, 196.0, 92.0), srgb2lin(192.0, 206.0, 116.0), subZone);
-        grassCol = mix(grassCol, duneGrass, duneBlend * 0.72);
+        vec3 duneCol = mix(
+          mix(srgb2lin(20.0, 38.0, 31.0), srgb2lin(30.0, 54.0, 44.0), subZone),
+          mix(srgb2lin(74.0, 120.0, 100.0), srgb2lin(98.0, 146.0, 122.0), subZone),
+          dayMix
+        );
+        grassCol = mix(grassCol, duneCol, duneBlend * 0.72);
 
-        // Beyond the buildable crest (margin <= 1.8m): golden sandy beaches & layered coastal limestone cliffs
         float shoreBlend = 1.0 - smoothstep(-1.2, 1.8, coastM);
         if (shoreBlend > 0.005) {
-          vec3 drySand = mix(srgb2lin(234.0, 206.0, 146.0), srgb2lin(249.0, 232.0, 184.0), subZone);
-          if (cellH2 > 0.92) drySand = srgb2lin(253.0, 247.0, 230.0);
+          vec3 dryShore = mix(
+            mix(srgb2lin(34.0, 44.0, 40.0), srgb2lin(46.0, 58.0, 53.0), subZone),
+            mix(srgb2lin(154.0, 168.0, 158.0), srgb2lin(182.0, 194.0, 184.0), subZone),
+            dayMix
+          );
           float wetBand = smoothstep(-0.26, -0.68, vWorldPos.y);
-          vec3 wetSand = mix(srgb2lin(182.0, 150.0, 98.0), srgb2lin(146.0, 122.0, 82.0), cellH * 0.5);
-          vec3 beachCol = mix(drySand, wetSand, wetBand);
+          vec3 wetShore = dryShore * 0.56;
+          vec3 beachCol = mix(dryShore, wetShore, wetBand);
 
           float strata = fract(vWorldPos.y * -1.8 + cellH * 0.25);
-          vec3 cliffRock = mix(srgb2lin(168.0, 160.0, 144.0), srgb2lin(132.0, 126.0, 116.0), smoothstep(0.25, 0.85, strata));
-          cliffRock = mix(cliffRock, srgb2lin(112.0, 108.0, 102.0), wetBand * 0.55);
-
+          vec3 cliffRock = mix(
+            mix(srgb2lin(36.0, 46.0, 42.0), srgb2lin(22.0, 30.0, 27.0), smoothstep(0.25, 0.85, strata)),
+            mix(srgb2lin(92.0, 108.0, 102.0), srgb2lin(62.0, 76.0, 70.0), smoothstep(0.25, 0.85, strata)),
+            dayMix
+          );
           float rockMask = smoothstep(0.46, 0.78, cliffAmt + (subZone - 0.5) * 0.22);
           vec3 coastCol = mix(beachCol, cliffRock, rockMask);
           grassCol = mix(grassCol, coastCol, shoreBlend);
         }
 
-        float blockTone = (floor(cellH * 4.0) / 3.0 - 0.5) * 0.075 + (lawnCheck - 0.5) * 0.028;
+        float blockTone = (floor(cellH * 4.0) / 3.0 - 0.5) * 0.08 + (lawnCheck - 0.5) * 0.03;
         grassCol *= 1.0 + blockTone * tileDetail;
 
         vec2 edgeDist = min(cellUv, 1.0 - cellUv);
         float minEdge = min(edgeDist.x, edgeDist.y);
         float seamW = max(0.042, tilePx * 1.35);
         float seam = smoothstep(0.0, seamW, minEdge);
-        grassCol *= mix(1.0 - 0.085 * tileDetail, 1.0, seam);
+        grassCol *= mix(1.0 - 0.12 * tileDetail, 1.0, seam);
 
         float topLip = (1.0 - smoothstep(0.0, 0.14, cellUv.y)) * seam;
-        grassCol += grassCol * topLip * 0.045 * tileDetail;
+        grassCol += srgb2lin(16.0, 185.0, 129.0) * (topLip * 0.015 * tileDetail);
 
-        vec2 cloudUv = wp * 0.011 + vec2(uTime * 0.008, uTime * 0.0045);
-        float cloud = mNoise(cloudUv) * 0.65 + mNoise(cloudUv * 2.0 + 3.7) * 0.35;
-        grassCol *= mix(0.92, 1.05, smoothstep(0.32, 0.70, cloud));
+        vec2 auroraUv = wp * 0.011 + vec2(uTime * 0.01, uTime * 0.005);
+        float auroraSweep = mNoise(auroraUv) * 0.65 + mNoise(auroraUv * 2.0 + 3.7) * 0.35;
+        grassCol += srgb2lin(0.0, 196.0, 126.0) * (smoothstep(0.46, 0.86, auroraSweep) * (0.022 * (1.0 - dayMix * 0.6)));
 
         diffuseColor.rgb = grassCol;`,
       )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
+        if (emeraldGlowMask > 0.01) {
+          float glowBoost = mix(0.62, 0.28, clamp((uDaylight - 0.16) / 0.84, 0.0, 1.0));
+          totalEmissiveRadiance += srgb2lin(0.0, 229.0, 153.0) * (emeraldGlowMask * glowBoost);
+        }
         if (volcanicGlowMask > 0.01) {
           totalEmissiveRadiance += srgb2lin(255.0, 102.0, 28.0) * (volcanicGlowMask * 0.85);
         }`,
       );
   };
-  mat.customProgramCacheKey = () => "geminisland-island-biomes-v9";
+  mat.customProgramCacheKey = () => "vaxurland-madrid-solar-v12";
   return mat;
 }
 
 function buildIslandTerrainGeometry() {
-  const size = 408;
+  const size = 584;
   const half = size * 0.5;
   const fineSegs = 256;
   const macroSegs = 32;
@@ -1196,7 +1658,10 @@ function buildIslandOceanMaterial(uniforms) {
     uniforms: {
       uTime: uniforms.uTime,
       uFocusXZ: uniforms.uFocusXZ,
-      uSunDir: { value: new THREE.Vector3(64, 118, 76).normalize() },
+      uSunDir: uniforms.uSunDir,
+      uDaylight: uniforms.uDaylight,
+      uSunset: uniforms.uSunset,
+      uHorizonColor: uniforms.uHorizonColor,
     },
     toneMapped: true,
     vertexShader: `
@@ -1211,6 +1676,9 @@ function buildIslandOceanMaterial(uniforms) {
       uniform float uTime;
       uniform vec2 uFocusXZ;
       uniform vec3 uSunDir;
+      uniform float uDaylight;
+      uniform float uSunset;
+      uniform vec3 uHorizonColor;
       varying vec3 vWorldPos;
 
       vec3 srgb2lin(float r, float g, float b) {
@@ -1236,54 +1704,54 @@ function buildIslandOceanMaterial(uniforms) {
       void main() {
         vec2 wp = vWorldPos.xz;
         float rawMargin = islandInlandMargin(wp);
-        // Cull ocean strictly under the dry interior plateau to save GPU fillrate
         if (rawMargin > 4.0) discard;
 
-        // Voxel-quantized ocean cell for charming blocky surf & caustic shimmer
         const float WTILE = 0.95;
         vec2 wCell = floor(wp / WTILE);
         vec2 wCenter = (wCell + 0.5) * WTILE;
         float cellRand = oHash(wCell);
 
         float coastM = islandInlandMargin(wCenter) + (oNoise(wCenter * 0.14) - 0.5) * 1.4;
-        // Waterline occurs around coastM = -5.6m (where terrain reaches y = -0.56)
         float offshore = max(0.0, -coastM - 5.2);
 
-        // Shallow turquoise lagoon -> sunlit aquamarine shelf -> deep cobalt sea
-        vec3 cShallow = srgb2lin(66.0, 208.0, 212.0);
-        vec3 cLagoon  = srgb2lin(38.0, 166.0, 204.0);
-        vec3 cShelf   = srgb2lin(26.0, 122.0, 184.0);
-        vec3 cDeep    = srgb2lin(19.0, 86.0, 152.0);
+        float dayMix = clamp((uDaylight - 0.16) / 0.84, 0.0, 1.0);
+        vec3 cShallow = mix(srgb2lin(16.0, 88.0, 68.0), srgb2lin(46.0, 196.0, 176.0), dayMix);
+        vec3 cLagoon  = mix(srgb2lin(12.0, 56.0, 44.0), srgb2lin(26.0, 154.0, 152.0), dayMix);
+        vec3 cShelf   = mix(srgb2lin(9.0, 36.0, 30.0),  srgb2lin(18.0, 114.0, 128.0), dayMix);
+        vec3 cDeep    = mix(srgb2lin(7.0, 22.0, 19.0),  srgb2lin(14.0, 84.0, 108.0), dayMix);
 
         vec3 waterCol = mix(cShallow, cLagoon, smoothstep(0.0, 9.5, offshore));
         waterCol = mix(waterCol, cShelf, smoothstep(8.0, 28.0, offshore));
         waterCol = mix(waterCol, cDeep, smoothstep(26.0, 82.0, offshore));
 
-        // Blocky voxel water swell & shallow reef caustics
+        if (uSunset > 0.02) {
+          vec3 sunsetTint = srgb2lin(238.0, 142.0, 118.0);
+          waterCol = mix(waterCol, mix(waterCol, sunsetTint, 0.32), uSunset);
+        }
+
         float swell1 = oNoise(wCenter * 0.075 + vec2(uTime * 0.22, -uTime * 0.16));
         float swell2 = oNoise(wCenter * 0.16 + vec2(-uTime * 0.18, uTime * 0.24));
         float caustic = smoothstep(0.56, 0.84, swell1 * 0.55 + swell2 * 0.45);
         float shallowMask = 1.0 - smoothstep(2.0, 22.0, offshore);
-        waterCol += srgb2lin(125.0, 240.0, 245.0) * (caustic * shallowMask * 0.18);
-        waterCol *= 0.94 + 0.12 * smoothstep(0.25, 0.78, swell1);
+        vec3 causticCol = mix(srgb2lin(0.0, 229.0, 153.0), srgb2lin(180.0, 255.0, 240.0), dayMix);
+        waterCol += causticCol * (caustic * shallowMask * 0.24);
+        waterCol *= 0.92 + 0.14 * smoothstep(0.25, 0.78, swell1);
 
-        // Animated lapping shoreline surf & voxel seafoam bands
         float wavePhase1 = offshore * 0.72 - uTime * 2.15 + swell1 * 2.2;
-        float waveBand1 = smoothstep(0.72, 0.96, sin(wavePhase1)) * (1.0 - smoothstep(1.5, 13.5, offshore));
+        float waveBand1 = smoothstep(0.74, 0.96, sin(wavePhase1)) * (1.0 - smoothstep(1.5, 13.5, offshore));
         float shoreLip = 1.0 - smoothstep(0.0, 1.85, offshore);
-        float foam = clamp(max(shoreLip * (0.78 + 0.22 * sin(uTime * 2.8 + cellRand * 6.2)), waveBand1 * 0.88), 0.0, 1.0);
-        waterCol = mix(waterCol, srgb2lin(246.0, 252.0, 255.0), foam);
+        float foam = clamp(max(shoreLip * (0.76 + 0.22 * sin(uTime * 2.8 + cellRand * 6.2)), waveBand1 * 0.85), 0.0, 1.0);
+        vec3 foamCol = mix(srgb2lin(62.0, 232.0, 174.0), srgb2lin(232.0, 252.0, 248.0), dayMix);
+        waterCol = mix(waterCol, foamCol, foam * 0.74);
 
-        // Sunlit golden-hour ocean sparkles
         float glintNoise = oNoise(wp * 0.42 + vec2(uTime * 0.65, -uTime * 0.48));
         float glint = smoothstep(0.86, 0.97, glintNoise * 0.7 + cellRand * 0.3) * (1.0 - shoreLip * 0.7);
-        waterCol += srgb2lin(255.0, 246.0, 214.0) * (glint * 0.34);
+        vec3 glintCol = mix(srgb2lin(120.0, 255.0, 210.0), srgb2lin(255.0, 252.0, 234.0), dayMix);
+        waterCol += glintCol * (glint * 0.34);
 
-        // Seamless atmospheric blend into coastal horizon sky mist
         float distFocus = length(wp - uFocusXZ);
-        float horizonMix = smoothstep(240.0, 680.0, distFocus);
-        vec3 seaHorizon = srgb2lin(188.0, 224.0, 245.0);
-        waterCol = mix(waterCol, seaHorizon, horizonMix);
+        float horizonMix = smoothstep(380.0, 1080.0, distFocus);
+        waterCol = mix(waterCol, uHorizonColor, horizonMix);
 
         gl_FragColor = vec4(waterCol, 1.0);
         #include <tonemapping_fragment>
@@ -1295,12 +1763,12 @@ function buildIslandOceanMaterial(uniforms) {
 
 function buildCoastalRockMesh(variant = 0) {
   const v = new Vox(940 + variant * 29);
-  const cMain = variant % 2 === 0 ? "stone" : "limestone";
-  const cDark = "concrete2";
+  const cMain = variant % 2 === 0 ? "#18201d" : "#222d29";
+  const cDark = "#101614";
   v.sphere(0, 1.4, 0, 3.4, 2.2, 2.9, cMain);
   v.sphere(2.4, 0.9, 1.3, 2.3, 1.6, 2.1, cDark);
   if (variant % 3 === 0) {
-    v.sphere(-2.1, 1.0, -1.1, 2.0, 1.5, 1.9, "moss");
+    v.sphere(-2.1, 1.0, -1.1, 2.0, 1.5, 1.9, "#065f46");
   }
   v.clear(-7, -4, -7, 7, -1, 7);
   return buildVoxelMesh(v, { scale: 0.32 });
@@ -1525,31 +1993,28 @@ function buildMergedRibbonMesh(slices, polyOffset = -1, receiveShadow = true) {
 
 function buildMeadowTreeMesh(variant = 0) {
   const v = new Vox(700 + variant * 19);
-  v.box(-1, 0, -1, 2, 1, 2, "woodDark");
-  v.box(0, 0, 0, 1, 8, 1, variant % 3 === 1 ? "cream" : "woodDark");
+  v.box(-1, 0, -1, 2, 1, 2, "#141a18");
+  v.box(0, 0, 0, 1, 8, 1, "#1e2723");
   if (variant % 3 === 0) {
-    v.sphere(0.5, 11, 0.5, 4.8, 4.2, 4.8, "leaf");
-    v.sphere(2.2, 10, 1.5, 3.0, 2.8, 3.0, "leafLight");
-    v.sphere(-1.8, 9.5, -1.2, 3.2, 2.6, 3.2, "leafDark");
+    v.cone(0.5, 5, 15, 0.5, 4.0, 0.8, "#083024");
+    v.cone(0.5, 9, 18, 0.5, 2.8, 0.5, "#0d4a36");
   } else if (variant % 3 === 1) {
-    v.sphere(0.5, 11.5, 0.5, 4.2, 4.6, 4.2, "#f29cb8");
-    v.sphere(1.8, 10.2, 1.4, 2.8, 2.6, 2.8, "#fbd0df");
+    v.cone(0.5, 5, 14, 0.5, 3.8, 0.9, "#0a3829");
+    v.sphere(0.5, 13.5, 0.5, 1.2, 1.2, 1.2, "#10b981", 0.55);
   } else {
-    v.cone(0.5, 5, 14, 0.5, 4.2, 0.9, "leafDark");
-    v.cone(0.5, 9, 17, 0.5, 3.1, 0.6, "leaf");
+    v.cone(0.5, 5, 14, 0.5, 4.2, 0.9, "#07291f");
+    v.cone(0.5, 9, 17, 0.5, 3.1, 0.6, "#0f523b");
   }
   return buildVoxelMesh(v, { scale: 0.28 });
 }
 
 function buildMeadowBushMesh(variant = 0) {
   const v = new Vox(820 + variant * 23);
-  v.sphere(0, 1.6, 0, 3.2, 2.1, 2.9, variant % 2 === 0 ? "leaf" : "leafDark");
-  v.sphere(2.2, 1.3, 1.2, 2.3, 1.7, 2.1, "leafLight");
+  v.sphere(0, 1.6, 0, 3.2, 2.1, 2.9, variant % 2 === 0 ? "#0a3326" : "#07261c");
+  v.sphere(2.2, 1.3, 1.2, 2.3, 1.7, 2.1, "#0e4735");
   v.clear(-6, -4, -6, 6, 0, 6);
-  const flowerCol = variant % 3 === 0 ? "#f6d55c" : variant % 3 === 1 ? "#ec8db0" : "#faf3e3";
-  v.put(-1, 3, 1, flowerCol);
-  v.put(2, 2, 2, flowerCol);
-  v.put(0, 3, -1, flowerCol);
+  v.put(-1, 3, 1, "#00e599", 0.95);
+  v.put(2, 2, 2, "#10b981", 0.75);
   return buildVoxelMesh(v, { scale: 0.24 });
 }
 
@@ -3116,7 +3581,7 @@ function deBunchVehicleRoutes(creationEntities) {
 export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const ogMode = Boolean(options.ogMode);
   const scene = new THREE.Scene();
-  scene.background = makeMeadowSkyTexture();
+  scene.background = new THREE.Color(0xcdebe3);
 
   const w0 = Math.max(320, window.innerWidth);
   const h0 = Math.max(240, window.innerHeight);
@@ -3158,7 +3623,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 1.06;
+  scene.fog = new THREE.FogExp2(0x050c09, 0.0019);
 
   const BASE_FRUSTUM = 34;
   const aspect0 = w0 / h0;
@@ -3167,8 +3633,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     BASE_FRUSTUM * aspect0,
     BASE_FRUSTUM,
     -BASE_FRUSTUM,
-    12,
-    980,
+    -1400,
+    2400,
   );
   const fpCamera = new THREE.PerspectiveCamera(aspect0 < 0.8 ? 72 : 62, aspect0, 0.14, 820);
   fpCamera.rotation.order = "YXZ";
@@ -3195,7 +3661,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       screenSpaceRadius: true,
     });
     composer.addPass(gtaoPass);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(w0, h0), 0.12, 0.25, 1.15);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(w0, h0), 0.36, 0.42, 0.72);
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
     smaaPass = new SMAAPass(w0, h0);
@@ -3224,11 +3690,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
   }
 
-  // Sunlit Golden-Hour Directional Key Light with Camera-Tracking Texel-Snapped Shadows
+  // Obsidian-Emerald Nocturnal Key Light with Camera-Tracking Texel-Snapped Shadows
   const SUN_OFFSET = new THREE.Vector3(64, 118, 76);
   const SHADOW_HALF = 86;
   const SHADOW_RES = isSoftwareGpu ? 1024 : isLowTierGpu ? 2048 : 4096;
-  const sun = new THREE.DirectionalLight(0xfff3db, 2.25);
+  const sun = new THREE.DirectionalLight(0xd2f5e8, 1.24);
   sun.position.copy(SUN_OFFSET);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_RES, SHADOW_RES);
@@ -3244,21 +3710,50 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   scene.add(sun);
   scene.add(sun.target);
 
-  const hemi = new THREE.HemisphereLight(0xeef7ff, 0x6ea44c, 1.12);
+  const hemi = new THREE.HemisphereLight(0x226850, 0x0a110e, 0.78);
   scene.add(hemi);
 
-  const rim = new THREE.DirectionalLight(0xffe7c2, 0.35);
+  const rim = new THREE.DirectionalLight(0x10b981, 0.58);
   rim.position.set(-85, 70, -90);
   scene.add(rim);
 
-  // Sculpted 3D GeminIsland Plateau + Beaches/Cliffs + Sunlit Surrounding Ocean
+  // Soft emerald liquid light cast from the Central Fountain across the obsidian plaza
+  const fountainEmeraldLight = new THREE.PointLight(0x00e599, 18, 46, 1.35);
+  fountainEmeraldLight.position.set(0, 5.2, 0);
+  scene.add(fountainEmeraldLight);
+
+  // Live Spanish Solar Atmosphere (Europe/Madrid: Amanecer, Día, Atardecer, Noche)
   const grassUniforms = {
     uTime: { value: 0 },
     uFocusXZ: { value: new THREE.Vector2(0, 0) },
     uHorizonRange: { value: new THREE.Vector2(145, 295) },
     uZones: { value: Array.from({ length: MAX_SHADER_ZONES }, () => new THREE.Vector4(0, 0, 0, 0)) },
     uZoneCount: { value: 0 },
+    uDaylight: { value: 1.0 },
+    uSunset: { value: 0.0 },
+    uSunDir: { value: SUN_OFFSET.clone().normalize() },
+    uHorizonColor: { value: new THREE.Color(0xcdebe3) },
   };
+  const skyUniforms = {
+    uSunDir: grassUniforms.uSunDir,
+    uSkyZenith: { value: new THREE.Color(0x227692) },
+    uSkyMid: { value: new THREE.Color(0x6cc8d6) },
+    uSkyLow: { value: new THREE.Color(0xc0eee6) },
+    uSkyHorizon: { value: new THREE.Color(0xeefaf6) },
+    uDaylight: grassUniforms.uDaylight,
+    uSunset: grassUniforms.uSunset,
+    uNightAmt: { value: 0.0 },
+  };
+
+  let timePhaseOverride = "auto";
+  let currentAtmo = computeMadridAtmosphere("auto");
+  let lastAtmoCheckMs = -10000;
+  let lastNotifiedTimeKey = "";
+
+  const rgbToThreeColor = (target, rgb) => {
+    target.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
+  };
+
   const groundGeo = buildIslandTerrainGeometry();
   const groundMesh = new THREE.Mesh(groundGeo, buildEndlessGrassMaterial(grassUniforms));
   groundMesh.receiveShadow = true;
@@ -3266,14 +3761,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   groundMesh.updateMatrix();
   scene.add(groundMesh);
 
-  const oceanGeo = new THREE.PlaneGeometry(4600, 4600, 1, 1);
+  const oceanGeo = new THREE.PlaneGeometry(7600, 7600, 1, 1);
   oceanGeo.rotateX(-Math.PI / 2);
   const oceanMesh = new THREE.Mesh(oceanGeo, buildIslandOceanMaterial(grassUniforms));
   oceanMesh.position.set(0, -0.56, 0);
   oceanMesh.raycast = () => {};
   scene.add(oceanMesh);
 
-  const skyDome = buildFirstPersonSkyDome(grassUniforms.uTime);
+  const skyDome = buildFirstPersonSkyDome(grassUniforms.uTime, skyUniforms);
   scene.add(skyDome);
 
   const citySignboard = createContributorSignboard(maxAniso);
@@ -3292,7 +3787,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const rockProtos = [buildCoastalRockMesh(0), buildCoastalRockMesh(1), buildCoastalRockMesh(2)];
   const perimeterScenery = [];
   for (let i = 0; i < 46; i++) {
-    const r = 44 + ((i * 19) % 92);
+    const r = 112 + ((i * 19) % 108);
     const ang = i * 2.399963 + 0.4;
     const tx = Math.cos(ang) * r;
     const tz = Math.sin(ang) * r;
@@ -3332,7 +3827,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   for (let k = 0; k < 28; k++) {
     const ang = (k / 28) * Math.PI * 2 + ((k % 3) - 1) * 0.042;
     const shoreMargin = -3.3 + (k % 4) * 0.85;
-    const [rx, rz] = clampPointToIsland(Math.cos(ang) * 260, Math.sin(ang) * 260, shoreMargin);
+    const [rx, rz] = clampPointToIsland(Math.cos(ang) * 360, Math.sin(ang) * 360, shoreMargin);
     const ry = getIslandGroundHeight(rx, rz) - 0.12;
     perimeterScenery.push({
       mesh: rockProtos[k % 3],
@@ -3353,11 +3848,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   });
   if (initialPerimeterMesh) perimeterTreesGroup.add(initialPerimeterMesh);
 
-  // Shared voxel prototypes for the 6 path styles
+  // Shared obsidian-slate voxel prototypes for the VAXUR architectural paths
   const flagstoneProtos = [0, 1, 2].map((variant) => {
     const fv = new Vox(410 + variant * 17);
-    const cMain = variant === 0 ? "limestone" : variant === 1 ? "path" : "cream";
-    const cEdge = variant === 1 ? "path2" : "concrete";
+    const cMain = variant === 0 ? "#17201c" : variant === 1 ? "#1d2924" : "#22302a";
+    const cEdge = variant === 1 ? "#10b981" : "#2b3b34";
     fv.box(-2, 0, -2, 2, 1, 2, cMain);
     fv.put(-2, 0, -2, cEdge);
     fv.put(1, 0, 1, cEdge);
@@ -3366,15 +3861,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   const dirtPebbleProtos = [0, 1, 2].map((variant) => {
     const pv = new Vox(450 + variant * 13);
-    pv.box(-1, 0, -1, 1, 1, 1, variant === 0 ? "stone" : variant === 1 ? "path2" : "moss");
-    if (variant === 0) pv.put(1, 0, 0, "concrete2");
+    pv.box(-1, 0, -1, 1, 1, 1, variant === 0 ? "#1a2420" : variant === 1 ? "#24322c" : "#0b4632");
+    if (variant === 0) pv.put(1, 0, 0, "#10b981");
     return buildVoxelMesh(pv, { scale: 0.16, castShadow: false, depthLayer: 1 });
   });
 
   const cobbleProtos = [0, 1, 2].map((variant) => {
     const cv = new Vox(490 + variant * 19);
-    const cA = variant === 0 ? "limestone" : variant === 1 ? "path" : "cream";
-    const cB = variant === 0 ? "concrete" : variant === 1 ? "path2" : "stone";
+    const cA = variant === 0 ? "#161f1b" : variant === 1 ? "#1c2823" : "#21302a";
+    const cB = variant === 0 ? "#24332d" : variant === 1 ? "#111a16" : "#2a3b34";
     cv.box(-2, 0, -2, 0, 1, 0, cA);
     cv.box(1, 0, -1, 3, 1, 1, cB);
     cv.box(-1, 0, 1, 1, 1, 2, cB);
@@ -3507,13 +4002,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const initialHomeZoom = getHomeZoom();
 
   const sessionSpawnAng = Math.random() * Math.PI * 2;
-  const sessionSpawnRad = 1.4 + Math.random() * 2.4;
+  const sessionSpawnRad = 0.8 + Math.random() * 1.4;
   const [initialSpawnX, initialSpawnZ] = clampPointToIsland(
-    10.6 + Math.cos(sessionSpawnAng) * sessionSpawnRad,
-    -0.6 + Math.sin(sessionSpawnAng) * sessionSpawnRad,
+    13.2 + Math.cos(sessionSpawnAng) * sessionSpawnRad,
+    13.8 + Math.sin(sessionSpawnAng) * sessionSpawnRad,
     4.0,
   );
-  const initialSpawnYaw = Math.atan2(-(2.4 - initialSpawnX), -(-18.5 - initialSpawnZ));
+  const initialSpawnYaw = Math.atan2(-(0 - initialSpawnX), -(-4 - initialSpawnZ));
 
   const introSweep = {
     active: runIntroOnBoot,
@@ -3590,12 +4085,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.active = true;
         hasWalkedOnce = true;
         dragMode = "walk";
-        localAvatarRig.setFirstPersonMode(true);
+        localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
         skyDome.visible = true;
         skyDome.position.set(fp.x, 0, fp.z);
-        fpCamera.position.set(fp.x, fp.y, fp.z);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-        fpCamera.updateMatrixWorld();
+        positionWalkCamera(fp.x, fp.y, fp.z);
         syncComposerCamera(fpCamera);
         canvas.style.cursor = idleCursor();
         callbacks.onDragModeChange?.("walk");
@@ -3612,10 +4105,21 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     cam.goalEl = cam.el;
   }
 
-  const CLAMP_BOUND = 185;
+  const MIN_ORTHO_ZOOM = 0.26;
+  const CLAMP_BOUND = 218;
+  function getMaxPanRadius(zoom = cam.goalZoom) {
+    const z = Math.max(MIN_ORTHO_ZOOM, Number(zoom) || MIN_ORTHO_ZOOM);
+    const t = Math.max(0, Math.min(1, (z - MIN_ORTHO_ZOOM) / (1.35 - MIN_ORTHO_ZOOM)));
+    return 14 + (CLAMP_BOUND - 14) * Math.pow(t, 0.85);
+  }
   function clampTarget() {
-    cam.goalTx = Math.max(-CLAMP_BOUND, Math.min(CLAMP_BOUND, cam.goalTx));
-    cam.goalTz = Math.max(-CLAMP_BOUND, Math.min(CLAMP_BOUND, cam.goalTz));
+    const maxR = getMaxPanRadius(cam.goalZoom);
+    const dist = Math.hypot(cam.goalTx, cam.goalTz);
+    if (dist > maxR && dist > 1e-6) {
+      const s = maxR / dist;
+      cam.goalTx *= s;
+      cam.goalTz *= s;
+    }
   }
 
   function isClientSpotClear(x, z, candidateRadius = previewPlotRadius) {
@@ -3789,26 +4293,90 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const initialSpawnFeetY = getIslandGroundHeight(initialSpawnX, initialSpawnZ);
   const fp = {
     active: false,
+    thirdPerson: true,
     x: initialSpawnX,
     y: initialSpawnFeetY + FP_EYE_HEIGHT,
     z: initialSpawnZ,
     localX: 0,
     localY: 0,
-    localZ: 3.85,
+    localZ: 7.45,
     feetY: initialSpawnFeetY,
     horizSpeed: 0,
     sprinting: false,
+    crouching: false,
+    crouchBlend: 0,
     yaw: initialSpawnYaw,
     goalYaw: initialSpawnYaw,
-    pitch: -0.02,
-    goalPitch: -0.02,
+    pitch: -0.08,
+    goalPitch: -0.08,
     vx: 0,
     vz: 0,
     jumpY: 0,
     jumpVy: 0,
+    jumpsUsed: 0,
     bobPhase: 0,
     settleT: 1,
   };
+
+  function positionWalkCamera(eyeX, eyeY, eyeZ, { inside = false, swayX = 0, rightX = 1, rightZ = 0 } = {}) {
+    if (!fp.thirdPerson) {
+      localAvatarRig.setFirstPersonMode(true);
+      fpCamera.position.set(eyeX + rightX * swayX, eyeY, eyeZ + rightZ * swayX);
+      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
+      fpCamera.updateMatrixWorld();
+      return;
+    }
+
+    localAvatarRig.setFirstPersonMode(false);
+    const backDist = inside ? 3.25 : 4.55;
+    const liftY = inside ? 0.58 : 0.92;
+    const pitchClamped = Math.max(-0.92, Math.min(0.62, fp.pitch));
+    const dirX = Math.sin(fp.yaw) * Math.cos(pitchClamped);
+    const dirZ = Math.cos(fp.yaw) * Math.cos(pitchClamped);
+    const dirY = -Math.sin(pitchClamped);
+
+    let camX = eyeX + dirX * backDist;
+    let camZ = eyeZ + dirZ * backDist;
+    let camY = eyeY + liftY + dirY * backDist;
+
+    if (inside) {
+      const b = interiorSystem.getCurrentRoomBounds?.() || {
+        walkHalfX: 8.45,
+        walkHalfZ: 8.45,
+        ceilingY: 6.1,
+      };
+      const maxX = Math.max(4.6, (b.walkHalfX || 8.45) + 0.45);
+      const maxZ = Math.max(4.6, (b.walkHalfZ || 8.45) + 0.45);
+      const maxCeil = Math.max(4.2, (b.ceilingY || 6.1) - 0.35);
+      const relX = Math.max(-maxX, Math.min(maxX, camX - INTERIOR_ORIGIN.x));
+      const relZ = Math.max(-maxZ, Math.min(maxZ, camZ - INTERIOR_ORIGIN.z));
+      camX = INTERIOR_ORIGIN.x + relX;
+      camZ = INTERIOR_ORIGIN.z + relZ;
+      camY = Math.max(INTERIOR_ORIGIN.y + 0.65, Math.min(INTERIOR_ORIGIN.y + maxCeil, camY));
+    } else {
+      const camGroundY = getIslandGroundHeight(camX, camZ);
+      camY = Math.max(camGroundY + 0.58, camY);
+    }
+
+    fpCamera.position.set(camX, camY, camZ);
+    fpCamera.lookAt(eyeX, eyeY + 0.14, eyeZ);
+    fpCamera.updateMatrixWorld();
+  }
+
+  function setWalkPerspective(pref = "third") {
+    const nextThird = pref !== "first";
+    if (fp.thirdPerson === nextThird) return fp.thirdPerson ? "third" : "first";
+    fp.thirdPerson = nextThird;
+    if (fp.active) {
+      localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+    }
+    callbacks.onWalkPerspectiveChange?.(fp.thirdPerson ? "third" : "first");
+    return fp.thirdPerson ? "third" : "first";
+  }
+
+  function toggleWalkPerspective() {
+    return setWalkPerspective(fp.thirdPerson ? "first" : "third");
+  }
 
   function screenToGround(clientX, clientY) {
     if (fp.active && interiorSystem?.isInside?.()) return null;
@@ -3837,7 +4405,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       z: CITY_SIGN_POS[1],
       data: {
         id: "__city_sign__",
-        name: "GeminIsland Sign",
+        name: "Vaxur Land Sign",
         description: `Timber town signboard displaying ${n} ${n === 1 ? "contribution" : "contributions"} (${total} total builds on the island).`,
         behavior: {
           statusLine: `${n} ${n === 1 ? "contribution" : "contributions"} · ${total} creations`,
@@ -4036,7 +4604,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   const sharedDashGeo = new THREE.BoxGeometry(0.2, 0.026, 1.3);
   const sharedDashMat = new THREE.MeshBasicMaterial({
-    color: "#f6eed8",
+    color: "#10b981",
     polygonOffset: true,
     polygonOffsetFactor: -3,
     polygonOffsetUnits: -4,
@@ -4161,8 +4729,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         const isPrimaryRoad = p.id === "path-main-loop" || Boolean(p.closed);
         const asphaltY = isPrimaryRoad ? 0.091 : Math.max(0.084, 0.089 - Math.min(5, pIdx) * 0.001);
         const asphaltPoly = isPrimaryRoad ? -2.3 : -2.0;
-        pushRibbon(-1, buildRibbonSliceData(curve, samples, 2.52, 0.052, "#dfd7c5", true));
-        pushRibbon(asphaltPoly, buildRibbonSliceData(curve, samples, 2.1, asphaltY, "#4b505c", true));
+        pushRibbon(-1, buildRibbonSliceData(curve, samples, 2.52, 0.052, "#0d3b2c", true));
+        pushRibbon(asphaltPoly, buildRibbonSliceData(curve, samples, 2.1, asphaltY, "#141c19", true));
 
         const dashCount = Math.floor(len / 3.4);
         for (let i = 0; i < dashCount; i++) {
@@ -4178,11 +4746,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           dashTransforms.push(pt.x, 0.106, pt.z, Math.atan2(tan.x, tan.z));
         }
       } else if (p.kind === "cottage_road") {
-        // Warm country honey-gravel cottage lane with twin wheel tracks, sandy-clover center crown & fieldstone border stones
         const zBias = Math.min(28, pIdx) * 0.00022;
-        pushRibbon(-1, buildRibbonSliceData(curve, samples, 1.24, 0.032 - zBias, "#c5b089", true));
-        pushRibbon(-2, buildRibbonSliceData(curve, samples, 0.90, 0.048 - zBias, "#e6d8b9", true));
-        pushRibbon(-2.5, buildRibbonSliceData(curve, samples, 0.24, 0.056 - zBias, "#bda67b", true));
+        pushRibbon(-1, buildRibbonSliceData(curve, samples, 1.24, 0.032 - zBias, "#15211c", true));
+        pushRibbon(-2, buildRibbonSliceData(curve, samples, 0.90, 0.048 - zBias, "#1e2e27", true));
+        pushRibbon(-2.5, buildRibbonSliceData(curve, samples, 0.24, 0.056 - zBias, "#0f513b", true));
 
         const borderCount = Math.max(2, Math.floor(len / 2.2));
         for (let i = 1; i < borderCount; i++) {
@@ -4201,10 +4768,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           });
         }
       } else if (p.kind === "dirt_trail") {
-        // Gentle country dirt path with rounded ends, soft sandy-loam edge & subtle border stones
         const zBias = Math.min(28, pIdx) * 0.00022;
-        pushRibbon(-1, buildRibbonSliceData(curve, samples, 0.98, 0.03 - zBias, "#bfa074", true));
-        pushRibbon(-2, buildRibbonSliceData(curve, samples, 0.68, 0.045 - zBias, "#9b7248", true));
+        pushRibbon(-1, buildRibbonSliceData(curve, samples, 0.98, 0.03 - zBias, "#141d19", true));
+        pushRibbon(-2, buildRibbonSliceData(curve, samples, 0.68, 0.045 - zBias, "#1e2c26", true));
 
         const pebbleCount = Math.max(2, Math.floor(len / 2.8));
         for (let i = 1; i < pebbleCount; i++) {
@@ -4223,9 +4789,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           });
         }
       } else if (p.kind === "cobblestone") {
-        // Refined warm stone cobble walkway with rounded limestone bed & staggered low-profile pavers
+        // Architectural obsidian-slate avenue edged with subtle emerald border
         const zBias = Math.min(28, pIdx) * 0.00022;
-        pushRibbon(-1, buildRibbonSliceData(curve, samples, 0.88, 0.036 - zBias, "#c4baa6", true));
+        pushRibbon(-1, buildRibbonSliceData(curve, samples, 1.02, 0.028 - zBias, "#0b5c41", true));
+        pushRibbon(-2, buildRibbonSliceData(curve, samples, 0.88, 0.038 - zBias, "#1a2621", true));
         const cobbleCount = Math.max(3, Math.floor(len / 0.95));
         for (let i = 0; i <= cobbleCount; i++) {
           const u = i / cobbleCount;
@@ -5040,13 +5607,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         ? "sit"
         : fp.jumpY > 0.03
           ? "jump"
-          : fp.horizSpeed > 5.8
-            ? "run"
-            : fp.horizSpeed > 0.35
-              ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
+          : fp.crouching
+            ? "crouch"
+            : fp.horizSpeed > 6.2
+              ? "run"
+              : fp.horizSpeed > 0.35
+                ? "walk"
+                : waveTimer > 0
+                  ? "wave"
+                  : "idle";
       return {
         mode: "walk",
         x: lx,
@@ -5102,13 +5671,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       const anim =
         fp.jumpY > 0.03
           ? "jump"
-          : fp.horizSpeed > 6.4
-            ? "run"
-            : fp.horizSpeed > 0.35
-              ? "walk"
-              : waveTimer > 0
-                ? "wave"
-                : "idle";
+          : fp.crouching
+            ? "crouch"
+            : fp.horizSpeed > 7.2
+              ? "run"
+              : fp.horizSpeed > 0.35
+                ? "walk"
+                : waveTimer > 0
+                  ? "wave"
+                  : "idle";
       return {
         mode: "walk",
         x: fp.x,
@@ -5177,6 +5748,61 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return remotePlayers.getPeerCount();
   }
 
+  const VAXUR_PILLAR_IDS = new Set([
+    "c-vaxur-studio",
+    "c-vaxur-ai",
+    "c-vaxur-innova",
+    "c-vaxur-numbers",
+  ]);
+  let lastHoveredCreationId = null;
+
+  function findExteriorFallbackVaxurTarget() {
+    if (fp.active || interiorSystem.isInside()) return null;
+    if (lastHoveredCreationId === "c-vaxur-central-fountain") {
+      return {
+        kind: "vaxur_fountain",
+        id: "c-vaxur-central-fountain",
+        label: "Abrir portal vaxur.es",
+        keyHint: "E",
+        execute: () => ({ ok: true, kind: "vaxur_fountain" }),
+      };
+    }
+    if (lastHoveredCreationId && VAXUR_PILLAR_IDS.has(lastHoveredCreationId)) {
+      const ent = creationEntities.get(lastHoveredCreationId);
+      if (ent?.data) {
+        return {
+          kind: "enter_building",
+          id: ent.id,
+          label: `Entrar a ${ent.data.name}`,
+          keyHint: "E",
+          execute: () => enterBuildingById(ent.id),
+        };
+      }
+    }
+    // If camera is focused near one of the 4 VAXUR pillars in Pan/Orbit mode, allow E entry anytime
+    let bestEnt = null;
+    let bestDist = 20.0;
+    for (const pid of VAXUR_PILLAR_IDS) {
+      const ent = creationEntities.get(pid);
+      if (!ent?.data) continue;
+      const d = Math.hypot(ent.x - cam.tx, ent.z - cam.tz);
+      if (d < bestDist) {
+        bestDist = d;
+        bestEnt = ent;
+      }
+    }
+    if (bestEnt) {
+      return {
+        kind: "enter_building",
+        id: bestEnt.id,
+        label: `Entrar a ${bestEnt.data.name}`,
+        keyHint: "E",
+        execute: () => enterBuildingById(bestEnt.id),
+      };
+    }
+    return null;
+  }
+
   function refreshInteractionTarget() {
     if (ogMode) {
       activeInteractionTarget = null;
@@ -5188,7 +5814,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
 
     const inside = interiorSystem.isInside();
-    const target = interiorSystem.findBestInteractionTarget({
+    let target = interiorSystem.findBestInteractionTarget({
       fpActive: fp.active,
       localX: fp.localX,
       localY: fp.active && inside ? fp.y - INTERIOR_ORIGIN.y : FP_EYE_HEIGHT,
@@ -5199,6 +5825,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       yaw: fp.yaw,
       pitch: fp.pitch,
     });
+    if (!target && !fp.active && !inside) {
+      target = findExteriorFallbackVaxurTarget();
+    }
     activeInteractionTarget = target || null;
 
     const promptInfo = target
@@ -5276,18 +5905,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.sprinting = false;
     fp.y = INTERIOR_ORIGIN.y + fp.localY + FP_EYE_HEIGHT;
 
-    localAvatarRig.setFirstPersonMode(true);
+    localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
     skyDome.visible = true;
     skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
-    sun.intensity = 0.28;
-    hemi.intensity = 0.68;
-    fpCamera.position.set(
+    syncActiveLighting();
+    positionWalkCamera(
       INTERIOR_ORIGIN.x + fp.localX,
       fp.y,
       INTERIOR_ORIGIN.z + fp.localZ,
+      { inside: true },
     );
-    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-    fpCamera.updateMatrixWorld();
     syncComposerCamera(fpCamera);
     canvas.style.cursor = idleCursor();
     lastUnlockedFpMouse = null;
@@ -5315,22 +5942,23 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.vz = 0;
     fp.jumpY = 0;
     fp.jumpVy = 0;
+    fp.jumpsUsed = 0;
     fp.horizSpeed = 0;
     fp.sprinting = false;
+    fp.crouching = false;
+    fp.crouchBlend = 0;
     fp.settleT = 1;
     const gY = getIslandGroundHeight(fp.x, fp.z);
     fp.feetY = gY;
     fp.y = gY + FP_EYE_HEIGHT;
 
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
+    syncActiveLighting();
     if (fp.active) {
       skyDome.visible = true;
       skyDome.position.set(fp.x, 0, fp.z);
-      fpCamera.position.set(fp.x, fp.y, fp.z);
-      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-      fpCamera.updateMatrixWorld();
+      positionWalkCamera(fp.x, fp.y, fp.z);
     }
+    callbacks.onSeatChange?.(null);
     callbacks.onInteriorChange?.(null);
     refreshInteractionTarget();
     return true;
@@ -5372,14 +6000,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.horizSpeed = 0;
     fp.sprinting = false;
 
-    localAvatarRig.setFirstPersonMode(true);
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
+    localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+    syncActiveLighting();
     skyDome.visible = true;
     skyDome.position.set(fp.x, 0, fp.z);
-    fpCamera.position.set(res.pose.eyeX, res.pose.eyeY, res.pose.eyeZ);
-    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-    fpCamera.updateMatrixWorld();
+    positionWalkCamera(res.pose.eyeX, res.pose.eyeY, res.pose.eyeZ);
     syncComposerCamera(fpCamera);
     canvas.style.cursor = idleCursor();
     lastUnlockedFpMouse = null;
@@ -5411,9 +6036,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.y = gY + FP_EYE_HEIGHT;
 
     if (fp.active) {
-      fpCamera.position.set(fp.x, fp.y, fp.z);
-      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-      fpCamera.updateMatrixWorld();
+      positionWalkCamera(fp.x, fp.y, fp.z);
     }
     refreshInteractionTarget();
     return true;
@@ -5459,7 +6082,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.vz = 0;
         fp.jumpY = 0;
         fp.jumpVy = 0;
+        fp.jumpsUsed = 0;
         fp.horizSpeed = 0;
+        fp.crouching = false;
+        fp.crouchBlend = 0;
+        if (res.pose.deskId) {
+          releaseWalkPointerLock();
+        }
+        callbacks.onSeatChange?.(res.pose);
       }
       refreshInteractionTarget();
       return Boolean(res?.ok);
@@ -5484,7 +6114,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.vz = 0;
         fp.jumpY = 0;
         fp.jumpVy = 0;
+        fp.jumpsUsed = 0;
         fp.horizSpeed = 0;
+        callbacks.onSeatChange?.(null);
       }
       refreshInteractionTarget();
       return Boolean(res?.ok);
@@ -5496,6 +6128,36 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         if (res.message) {
           callbacks.onInteractiveEvent?.(res.creation, res.message);
         }
+      }
+      refreshInteractionTarget();
+      return Boolean(res?.ok);
+    }
+
+    if (target.kind === "station_panel") {
+      const res = target.execute?.();
+      if (res?.ok) {
+        releaseWalkPointerLock();
+        callbacks.onOpenStationPanel?.(res);
+      }
+      refreshInteractionTarget();
+      return Boolean(res?.ok);
+    }
+
+    if (target.kind === "vaxur_fountain") {
+      const res = target.execute?.();
+      if (res?.ok) {
+        releaseWalkPointerLock();
+        callbacks.onOpenFountainPortal?.();
+      }
+      refreshInteractionTarget();
+      return Boolean(res?.ok);
+    }
+
+    if (target.kind === "vaxur_project_plot") {
+      const res = target.execute?.();
+      if (res?.ok) {
+        releaseWalkPointerLock();
+        callbacks.onOpenProjectPlot?.(res.creation);
       }
       refreshInteractionTarget();
       return Boolean(res?.ok);
@@ -5609,14 +6271,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
     hasWalkedOnce = true;
     fp.active = true;
-    localAvatarRig.setFirstPersonMode(true);
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
+    localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+    syncActiveLighting();
     skyDome.visible = true;
     skyDome.position.set(fp.x, 0, fp.z);
-    fpCamera.position.set(fp.x, fp.y, fp.z);
-    fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-    fpCamera.updateMatrixWorld();
+    positionWalkCamera(fp.x, fp.y, fp.z);
     syncComposerCamera(fpCamera);
     canvas.style.cursor = idleCursor();
     lastUnlockedFpMouse = null;
@@ -5657,8 +6316,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     pressedKeys.clear();
     releaseWalkPointerLock();
     localAvatarRig.setFirstPersonMode(false);
-    sun.intensity = 2.25;
-    hemi.intensity = 1.12;
+    syncActiveLighting();
     skyDome.visible = false;
     syncComposerCamera(camera);
 
@@ -5717,15 +6375,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function zoomAt(factor, clientX, clientY) {
-    const next = Math.min(3.4, Math.max(0.22, cam.goalZoom * factor));
+    const next = Math.min(3.4, Math.max(MIN_ORTHO_ZOOM, cam.goalZoom * factor));
     const p = screenToGround(clientX, clientY);
     if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < 135) {
       const k = 1 - cam.goalZoom / next;
       cam.goalTx += (p[0] - cam.goalTx) * k;
       cam.goalTz += (p[1] - cam.goalTz) * k;
-      clampTarget();
     }
     cam.goalZoom = next;
+    clampTarget();
   }
 
   function applyOrbitDelta(dxPx, dyPx) {
@@ -6142,6 +6800,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       hoveredInteractiveEnt = null;
     }
     const hovered = pickCreationAt(x, y);
+    lastHoveredCreationId = hovered && hovered.id !== "__city_sign__" ? hovered.id : null;
     const reading = hovered && hovered.id !== "__city_sign__" ? liveFeedsById[hovered.id] || null : null;
     callbacks.onHoverCreation?.(hovered ? hovered.data : null, x, y, reading);
     canvas.style.cursor = hovered ? "pointer" : idleCursor();
@@ -6316,6 +6975,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function isKeyboardBlockedByUi(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return true;
+    if (document.body?.dataset?.loginGate === "1") return true;
+    if (document.body?.dataset?.stationOpen === "1") return true;
     if (isEditableOrDialogElement(e.target)) return true;
     if (isEditableOrDialogElement(document.activeElement)) return true;
     if (document.querySelector?.("dialog[open]")) return true;
@@ -6331,6 +6992,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (triggerActiveInteraction()) {
         e.preventDefault();
       }
+      return;
+    }
+
+    if (!e.repeat && fp.active && (e.code === "KeyV" || lowerKey === "v")) {
+      e.preventDefault();
+      toggleWalkPerspective();
       return;
     }
 
@@ -6365,12 +7032,20 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
               fp.x = wake.pose.x;
               fp.z = wake.pose.z;
             }
+            callbacks.onSeatChange?.(null);
           }
           refreshInteractionTarget();
           return;
         }
-        if (fp.jumpY <= 0.002) {
-          fp.jumpVy = 5.2;
+        if (!e.repeat) {
+          if (fp.jumpY <= 0.015) {
+            fp.jumpVy = 5.45;
+            fp.jumpsUsed = 1;
+          } else if (fp.jumpsUsed < 2) {
+            // Double jump mid-air boost!
+            fp.jumpVy = 5.15;
+            fp.jumpsUsed = 2;
+          }
         }
       }
 
@@ -6425,7 +7100,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (fp.active) exitFirstPerson(false);
     if (typeof tx === "number") cam.goalTx = tx;
     if (typeof tz === "number") cam.goalTz = tz;
-    if (typeof zoom === "number") cam.goalZoom = Math.min(3.4, Math.max(0.22, zoom));
+    if (typeof zoom === "number") cam.goalZoom = Math.min(3.4, Math.max(MIN_ORTHO_ZOOM, zoom));
     if (typeof az === "number") cam.goalAz = az;
     if (typeof el === "number") cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, el));
     cam.goalTy = typeof ty === "number" ? ty : lowAngleTargetY(cam.goalEl);
@@ -6517,6 +7192,92 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const tmpSunFocus = new THREE.Vector3();
   const tmpSunSnapped = new THREE.Vector3();
 
+  function refreshSunBasis() {
+    lightDir.copy(SUN_OFFSET).normalize();
+    lightRight.crossVectors(lightUp, lightDir).normalize();
+    lightOrthoUp.crossVectors(lightDir, lightRight).normalize();
+  }
+
+  function syncActiveLighting() {
+    if (interiorSystem.isInside()) {
+      sun.intensity = 0.36;
+      hemi.intensity = 0.78;
+      rim.intensity = 0.24;
+      renderer.toneMappingExposure = 1.14;
+      if (bloomPass) bloomPass.strength = 0.22;
+    } else {
+      sun.intensity = currentAtmo.sunIntensity;
+      hemi.intensity = currentAtmo.hemiIntensity;
+      rim.intensity = currentAtmo.rimIntensity;
+      renderer.toneMappingExposure = currentAtmo.exposure;
+      if (bloomPass) bloomPass.strength = currentAtmo.bloomStrength;
+    }
+  }
+
+  function applyMadridAtmosphere(force = false) {
+    const nowMs = performance.now();
+    if (!force && nowMs - lastAtmoCheckMs < 1500) return;
+    lastAtmoCheckMs = nowMs;
+
+    currentAtmo = computeMadridAtmosphere(timePhaseOverride);
+    SUN_OFFSET.set(currentAtmo.sunOffset[0], currentAtmo.sunOffset[1], currentAtmo.sunOffset[2]);
+    refreshSunBasis();
+
+    grassUniforms.uDaylight.value = currentAtmo.daylight;
+    grassUniforms.uSunset.value = currentAtmo.sunset;
+    grassUniforms.uSunDir.value.copy(lightDir);
+    rgbToThreeColor(grassUniforms.uHorizonColor.value, currentAtmo.fogColor);
+
+    rgbToThreeColor(skyUniforms.uSkyZenith.value, currentAtmo.skyZenith);
+    rgbToThreeColor(skyUniforms.uSkyMid.value, currentAtmo.skyMid);
+    rgbToThreeColor(skyUniforms.uSkyLow.value, currentAtmo.skyLow);
+    rgbToThreeColor(skyUniforms.uSkyHorizon.value, currentAtmo.skyHorizon);
+    skyUniforms.uNightAmt.value = currentAtmo.nightAmt;
+
+    rgbToThreeColor(scene.background, currentAtmo.bgColor);
+    rgbToThreeColor(scene.fog.color, currentAtmo.fogColor);
+    scene.fog.density = currentAtmo.fogDensity;
+
+    rgbToThreeColor(sun.color, currentAtmo.sunColor);
+    rgbToThreeColor(hemi.color, currentAtmo.hemiSky);
+    rgbToThreeColor(hemi.groundColor, currentAtmo.hemiGround);
+    rgbToThreeColor(rim.color, currentAtmo.rimColor);
+    fountainEmeraldLight.intensity = currentAtmo.fountainLight;
+
+    syncActiveLighting();
+
+    const timeKey = `${currentAtmo.timeText}|${currentAtmo.phaseKey}|${currentAtmo.override}`;
+    if (timeKey !== lastNotifiedTimeKey) {
+      lastNotifiedTimeKey = timeKey;
+      callbacks.onTimeInfoChange?.({
+        timeText: currentAtmo.timeText,
+        phaseKey: currentAtmo.phaseKey,
+        phaseLabel: currentAtmo.phaseLabel,
+        override: currentAtmo.override,
+      });
+    }
+  }
+
+  function setTimePhaseOverride(phase = "auto") {
+    timePhaseOverride =
+      phase === "dawn" || phase === "day" || phase === "sunset" || phase === "night"
+        ? phase
+        : "auto";
+    applyMadridAtmosphere(true);
+    return getMadridTimeInfo();
+  }
+
+  function getMadridTimeInfo() {
+    return {
+      timeText: currentAtmo.timeText,
+      phaseKey: currentAtmo.phaseKey,
+      phaseLabel: currentAtmo.phaseLabel,
+      override: currentAtmo.override,
+    };
+  }
+
+  applyMadridAtmosphere(true);
+
   function updateTexelSnappedSun(tx, tz) {
     const texelSize = (SHADOW_HALF * 2) / SHADOW_RES;
     tmpSunFocus.set(tx, 0, tz);
@@ -6556,6 +7317,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       lastNow = now;
       return;
     }
+    applyMadridAtmosphere(false);
 
     const rawDeltaMs = now - lastNow;
     const dt = Math.min(0.05, Math.max(0.001, rawDeltaMs / 1000));
@@ -6657,7 +7419,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     // 2. Gather first-person movement inputs & step interiors/transit system
     let inFwd = 0;
     let inRight = 0;
-    let sprint = false;
+    let crouch = false;
     if (fp.active) {
       inFwd = fpJoystick.fwd;
       inRight = fpJoystick.right;
@@ -6665,7 +7427,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (isKeyDown("KeyS", "s", "ArrowDown", "arrowdown")) inFwd -= 1;
       if (isKeyDown("KeyD", "d")) inRight += 1;
       if (isKeyDown("KeyA", "a")) inRight -= 1;
-      sprint = isKeyDown("ShiftLeft", "ShiftRight", "shift");
+      crouch = isKeyDown("ShiftLeft", "ShiftRight", "shift");
 
       if (interiorSystem.isSitting()) {
         const wake = interiorSystem.handleMovementWake(
@@ -6681,6 +7443,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             fp.x = wake.pose.x;
             fp.z = wake.pose.z;
           }
+          callbacks.onSeatChange?.(null);
         }
       }
     }
@@ -6761,12 +7524,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.horizSpeed = 0;
         fp.sprinting = false;
 
-        fpCamera.position.set(rPose.eyeX, rPose.eyeY, rPose.eyeZ);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-        fpCamera.updateMatrixWorld();
+        positionWalkCamera(rPose.eyeX, rPose.eyeY, rPose.eyeZ);
 
-        sun.intensity = 2.25;
-        hemi.intensity = 1.12;
+        syncActiveLighting();
         skyDome.visible = true;
         skyDome.position.set(rPose.x, 0, rPose.z);
         oceanMesh.position.set(rPose.x, -0.56, rPose.z);
@@ -6793,14 +7553,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: "ride",
           jumpY: 0,
           waveTimer,
-          isFirstPerson: true,
+          isFirstPerson: !fp.thirdPerson,
         });
       } else if (interiorSystem.isInside()) {
         fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
         fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
 
-        sun.intensity = 0.28;
-        hemi.intensity = 0.68;
+        syncActiveLighting();
         skyDome.visible = true;
         skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
 
@@ -6817,9 +7576,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           fp.sprinting = false;
           fp.y = sPose.worldEyeY;
 
-          fpCamera.position.set(sPose.worldX, sPose.worldEyeY, sPose.worldZ);
-          fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-          fpCamera.updateMatrixWorld();
+          positionWalkCamera(sPose.worldX, sPose.worldEyeY, sPose.worldZ, { inside: true });
 
           localAvatarRig.root.visible = !ogMode;
           localAvatarRig.root.position.set(
@@ -6836,10 +7593,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             anim: "sit",
             jumpY: 0,
             waveTimer,
-            isFirstPerson: true,
+            isFirstPerson: !fp.thirdPerson,
           });
         } else {
-          const maxSpeed = sprint ? 6.8 : 4.6;
+          const isCrouch = crouch && fp.jumpY <= 0.02;
+          const crouchTarget = isCrouch ? 1 : 0;
+          fp.crouchBlend += (crouchTarget - fp.crouchBlend) * (1 - Math.exp(-dt * 16));
+          fp.crouching = isCrouch;
+
+          const maxSpeed = isCrouch ? 3.3 : 6.8;
           const fwdX = -Math.sin(fp.yaw);
           const fwdZ = -Math.cos(fp.yaw);
           const rightX = Math.cos(fp.yaw);
@@ -6875,6 +7637,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             if (fp.jumpY <= 0) {
               fp.jumpY = 0;
               fp.jumpVy = 0;
+              fp.jumpsUsed = 0;
             }
           }
 
@@ -6883,34 +7646,35 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
           const horizSpeed = Math.hypot(fp.localX - prevLX, fp.localZ - prevLZ) / Math.max(0.001, dt);
           fp.horizSpeed = horizSpeed;
-          fp.sprinting = sprint && horizSpeed > 5.4;
+          fp.sprinting = !isCrouch && horizSpeed > 6.1;
 
-          const bobBlend = prefersReducedMotion || fp.jumpY > 0.02 ? 0 : Math.min(1, horizSpeed / 4.4);
+          const bobBlend = prefersReducedMotion || fp.jumpY > 0.02 ? 0 : Math.min(1, horizSpeed / 5.2);
           if (bobBlend > 0.02) {
-            fp.bobPhase += dt * (7.0 + horizSpeed * 0.5);
+            fp.bobPhase += dt * (7.2 + horizSpeed * 0.48);
           }
-          const bobY = Math.sin(fp.bobPhase * 2) * 0.032 * bobBlend;
+          const bobY = Math.sin(fp.bobPhase * 2) * 0.028 * bobBlend;
           const swayX = Math.cos(fp.bobPhase) * 0.014 * bobBlend;
 
           const worldX = INTERIOR_ORIGIN.x + fp.localX;
           const worldZ = INTERIOR_ORIGIN.z + fp.localZ;
           const worldFeetY = INTERIOR_ORIGIN.y + fp.localY;
-          fp.y = worldFeetY + FP_EYE_HEIGHT + bobY;
+          const eyeDrop = fp.crouchBlend * 0.52;
+          fp.y = worldFeetY + FP_EYE_HEIGHT - eyeDrop + bobY;
 
-          fpCamera.position.set(worldX + rightX * swayX, fp.y, worldZ + rightZ * swayX);
-          fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-          fpCamera.updateMatrixWorld();
+          positionWalkCamera(worldX, fp.y, worldZ, { inside: true, swayX, rightX, rightZ });
 
           const indoorAnim =
             fp.jumpY > 0.03
               ? "jump"
-              : fp.sprinting
-                ? "run"
-                : horizSpeed > 0.35
-                  ? "walk"
-                  : waveTimer > 0
-                    ? "wave"
-                    : "idle";
+              : isCrouch
+                ? "crouch"
+                : fp.sprinting
+                  ? "run"
+                  : horizSpeed > 0.35
+                    ? "walk"
+                    : waveTimer > 0
+                      ? "wave"
+                      : "idle";
 
           localAvatarRig.root.visible = !ogMode;
           localAvatarRig.root.position.set(worldX, worldFeetY, worldZ);
@@ -6923,7 +7687,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             anim: indoorAnim,
             jumpY: fp.jumpY,
             waveTimer,
-            isFirstPerson: true,
+            isFirstPerson: !fp.thirdPerson,
           });
         }
         reportFpCameraChange(fp.x, fp.z);
@@ -6947,12 +7711,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.horizSpeed = 0;
         fp.sprinting = false;
 
-        fpCamera.position.set(sPose.x, eyeWorldY, sPose.z);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-        fpCamera.updateMatrixWorld();
+        positionWalkCamera(sPose.x, eyeWorldY, sPose.z);
 
-        sun.intensity = 2.25;
-        hemi.intensity = 1.12;
+        syncActiveLighting();
         skyDome.visible = true;
         skyDome.position.set(fp.x, 0, fp.z);
         oceanMesh.position.set(fp.x, -0.56, fp.z);
@@ -6979,13 +7740,18 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: "sit",
           jumpY: 0,
           waveTimer,
-          isFirstPerson: true,
+          isFirstPerson: !fp.thirdPerson,
         });
       } else {
         fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
         fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
 
-        const maxSpeed = sprint ? 9.6 : 5.8;
+        const isCrouch = crouch && fp.jumpY <= 0.02;
+        const crouchTarget = isCrouch ? 1 : 0;
+        fp.crouchBlend += (crouchTarget - fp.crouchBlend) * (1 - Math.exp(-dt * 16));
+        fp.crouching = isCrouch;
+
+        const maxSpeed = isCrouch ? 4.0 : 8.6;
         const fwdX = -Math.sin(fp.yaw);
         const fwdZ = -Math.cos(fp.yaw);
         const rightX = Math.cos(fp.yaw);
@@ -7018,6 +7784,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           if (fp.jumpY <= 0) {
             fp.jumpY = 0;
             fp.jumpVy = 0;
+            fp.jumpsUsed = 0;
           }
         }
 
@@ -7029,14 +7796,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
         const horizSpeed = Math.hypot(fp.x - prevX, fp.z - prevZ) / Math.max(0.001, dt);
         fp.horizSpeed = horizSpeed;
-        fp.sprinting = sprint && horizSpeed > 6.4;
+        fp.sprinting = !isCrouch && horizSpeed > 7.2;
 
-        const bobBlend = prefersReducedMotion || fp.jumpY > 0.02 ? 0 : Math.min(1, horizSpeed / 4.8);
+        const bobBlend = prefersReducedMotion || fp.jumpY > 0.02 ? 0 : Math.min(1, horizSpeed / 5.4);
         if (bobBlend > 0.02) {
-          fp.bobPhase += dt * (7.2 + horizSpeed * 0.52);
+          fp.bobPhase += dt * (7.2 + horizSpeed * 0.48);
         }
-        const bobY = Math.sin(fp.bobPhase * 2) * 0.036 * bobBlend;
-        const swayX = Math.cos(fp.bobPhase) * 0.016 * bobBlend;
+        const bobY = Math.sin(fp.bobPhase * 2) * 0.032 * bobBlend;
+        const swayX = Math.cos(fp.bobPhase) * 0.015 * bobBlend;
 
         const targetSurfaceY = getWalkSurfaceHeight(fp.x, fp.z, fp.feetY);
         if (!Number.isFinite(fp.walkSurfaceY)) {
@@ -7046,13 +7813,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         }
         const groundY = fp.walkSurfaceY;
         fp.feetY = groundY + fp.jumpY;
-        fp.y = groundY + FP_EYE_HEIGHT + settleLift + fp.jumpY + bobY;
-        fpCamera.position.set(fp.x + rightX * swayX, fp.y, fp.z + rightZ * swayX);
-        fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-        fpCamera.updateMatrixWorld();
+        const eyeDrop = fp.crouchBlend * 0.52;
+        fp.y = groundY + FP_EYE_HEIGHT - eyeDrop + settleLift + fp.jumpY + bobY;
+        positionWalkCamera(fp.x, fp.y, fp.z, { swayX, rightX, rightZ });
 
-        sun.intensity = 2.25;
-        hemi.intensity = 1.12;
+        syncActiveLighting();
         skyDome.visible = true;
         skyDome.position.set(fp.x, 0, fp.z);
         oceanMesh.position.set(fp.x, -0.56, fp.z);
@@ -7064,13 +7829,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         const walkAnim =
           fp.jumpY > 0.03
             ? "jump"
-            : fp.sprinting
-              ? "run"
-              : horizSpeed > 0.35
-                ? "walk"
-                : waveTimer > 0
-                  ? "wave"
-                  : "idle";
+            : isCrouch
+              ? "crouch"
+              : fp.sprinting
+                ? "run"
+                : horizSpeed > 0.35
+                  ? "walk"
+                  : waveTimer > 0
+                    ? "wave"
+                    : "idle";
 
         localAvatarRig.root.visible = !ogMode;
         localAvatarRig.root.position.set(fp.x, groundY + settleLift + fp.jumpY, fp.z);
@@ -7083,12 +7850,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: walkAnim,
           jumpY: fp.jumpY,
           waveTimer,
-          isFirstPerson: true,
+          isFirstPerson: !fp.thirdPerson,
         });
       }
     } else {
-      sun.intensity = 2.25;
-      hemi.intensity = 1.12;
+      syncActiveLighting();
       let handledByFpSwoop = false;
       let swoopHideHead = false;
       if (introSweep.active) {
@@ -7309,6 +8075,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           }
         }
       } else {
+        clampTarget();
         const damp = 1 - Math.exp(-dt * 11);
         cam.tx += (cam.goalTx - cam.tx) * damp;
         cam.ty += (cam.goalTy - cam.ty) * damp;
@@ -7486,6 +8253,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     enterFirstPerson: () => setDragMode("walk"),
     exitFirstPerson: () => setDragMode("pan"),
     isFirstPerson: () => fp.active,
+    setWalkPerspective,
+    toggleWalkPerspective,
+    isThirdPerson: () => fp.thirdPerson,
     releaseWalkPointerLock,
     setLocalAppearance,
     getLocalAppearance,
@@ -7495,6 +8265,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     upsertRemotePlayer,
     updateRemotePlayerPose,
     updateRemotePlayerProfile,
+    setRemotePlayerVoiceState: (id, state) => remotePlayers.setPeerVoiceState?.(id, state),
     triggerRemotePlayerEmote,
     removeRemotePlayer,
     getRemotePlayerCount,
@@ -7502,6 +8273,29 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getActiveInteractionPrompt,
     enterBuildingById,
     exitCurrentBuilding,
+    standUpCurrentSeat: () => {
+      if (!interiorSystem.isSitting()) return false;
+      const res = interiorSystem.standUp();
+      if (res?.ok && res.pose) {
+        if (res.pose.isInterior) {
+          fp.localX = res.pose.x;
+          fp.localY = 0;
+          fp.localZ = res.pose.z;
+          fp.y = INTERIOR_ORIGIN.y + FP_EYE_HEIGHT;
+        } else {
+          fp.x = res.pose.x;
+          fp.z = res.pose.z;
+        }
+        callbacks.onSeatChange?.(null);
+        refreshInteractionTarget();
+        return true;
+      }
+      return false;
+    },
+    getCurrentSeatPose: () => interiorSystem.getSeatPose?.() || null,
+    triggerInteriorPulse: (strength = 1.2) => interiorSystem.triggerActiveRoomPulse?.(strength),
+    setTimePhaseOverride,
+    getMadridTimeInfo,
     isInsideBuilding: () => interiorSystem.isInside(),
     getCurrentRoomId: () => interiorSystem.getCurrentRoomId(),
     boardVehicleById,

@@ -1,6 +1,17 @@
 import { createMeadowWorldEngine } from "./voxel/meadow_engine.js";
 import { createCharacterBuilderController } from "./character_builder.js";
 import { createMultiplayerClient } from "./multiplayer_client.js";
+import { createVaxurStationController } from "./vaxur_stations.js";
+import { createOfficeVoiceManager } from "./voice_chat.js";
+import { createWorkspaceUI } from "./workspace_ui.js";
+import {
+  grantExplorerXp,
+  saveUserProfile,
+  signInWithGoogle,
+  signOutUser,
+  subscribeAuthState,
+  updateLivePresence,
+} from "./firebase_profile.js";
 
 const urlParams = new URLSearchParams(location.search);
 const isOgCapture = urlParams.get("og") === "1";
@@ -45,10 +56,15 @@ const weaveToast = document.getElementById("weave-toast");
 const camPanBtn = document.getElementById("cam-pan-btn");
 const camOrbitBtn = document.getElementById("cam-orbit-btn");
 const camWalkBtn = document.getElementById("cam-walk-btn");
+const camViewBtn = document.getElementById("cam-view-btn");
+const camViewLabel = document.getElementById("cam-view-label");
 const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
 const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
+const profileBtnImg = document.getElementById("profile-btn-img");
+const profileBtnLabel = document.getElementById("profile-btn-label");
+const profileBtnLvl = document.getElementById("profile-btn-lvl");
 const onlinePill = document.getElementById("online-pill");
 const onlineCountEl = document.getElementById("online-count");
 const interactPromptBtn = document.getElementById("interact-prompt");
@@ -56,6 +72,46 @@ const interactKeyEl = document.getElementById("interact-key");
 const interactLabelEl = document.getElementById("interact-label");
 const walkEscHintBtn = document.getElementById("walk-esc-hint");
 const avatarDialog = document.getElementById("avatar-dialog");
+const vaxurStationModal = document.getElementById("vaxur-station-modal");
+const friendsBtn = document.getElementById("friends-btn");
+const friendsBadge = document.getElementById("friends-badge");
+const voiceDockEl = document.getElementById("vaxur-voice-dock");
+const friendsDrawerEl = document.getElementById("vaxur-friends-drawer");
+const deskPanelEl = document.getElementById("vaxur-desk-panel");
+const madridTimeBtn = document.getElementById("madrid-time-btn");
+const madridTimeLabel = document.getElementById("madrid-time-label");
+const madridPhaseLabel = document.getElementById("madrid-phase-label");
+const loginGateEl = document.getElementById("vaxur-login-gate");
+const googleLoginBtn = document.getElementById("vx-google-login-btn");
+const googleLoginLabel = document.getElementById("vx-google-login-label");
+const loginErrorEl = document.getElementById("vx-login-error");
+
+const VAXUR_PILLAR_IDS = new Set([
+  "c-vaxur-studio",
+  "c-vaxur-ai",
+  "c-vaxur-innova",
+  "c-vaxur-numbers",
+]);
+const SOLAR_CYCLE_ORDER = ["auto", "dawn", "day", "sunset", "night"];
+let currentSolarOverride = "auto";
+
+function syncMadridTimeBadge(info) {
+  if (!madridTimeBtn || !info) return;
+  if (isOgCapture) {
+    madridTimeBtn.hidden = true;
+    return;
+  }
+  madridTimeBtn.hidden = false;
+  if (madridTimeLabel) {
+    madridTimeLabel.textContent = `MADRID ${info.timeText || "--:--"}`;
+  }
+  if (madridPhaseLabel) {
+    madridPhaseLabel.textContent =
+      info.override && info.override !== "auto"
+        ? `${info.phaseLabel} (Vista)`
+        : info.phaseLabel || "Auto";
+  }
+}
 
 const walkJoystick = document.getElementById("walk-joystick");
 const walkJoystickKnob = document.getElementById("walk-joystick-knob");
@@ -108,7 +164,10 @@ function storeVisitorToken(token) {
 }
 
 function buildVisitorHeaders(extra = {}) {
-  const headers = { ...extra };
+  const headers = {
+    accept: "application/json",
+    ...extra,
+  };
   if (cachedVisitorToken) {
     headers["x-meadow-visitor"] = cachedVisitorToken;
   }
@@ -118,6 +177,27 @@ function buildVisitorHeaders(extra = {}) {
   return headers;
 }
 window.__geminIslandVisitorHeaders = buildVisitorHeaders;
+
+async function parseJsonResponse(res) {
+  if (!res) return null;
+  const contentType = res.headers?.get?.("content-type") || "";
+  if (contentType.toLowerCase().includes("application/json")) {
+    try {
+      return await res.json();
+    } catch {
+      return null;
+    }
+  }
+  try {
+    const text = (await res.text()).trim();
+    if (!text || (!text.startsWith("{") && !text.startsWith("["))) {
+      return null;
+    }
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 function showToast(text, durationMs = 4200) {
   if (!text || isOgCapture) return;
@@ -163,20 +243,78 @@ function stopJobTracking() {
 
 let engine = null;
 let characterBuilder = null;
+let stationController = null;
 let mpClient = null;
+let voiceManager = null;
+let workspaceUI = null;
+let presenceHeartbeatTimer = null;
 let activeInteractionPrompt = null;
 let lastAvatarDialogCloseMs = -1000;
 let currentCamMode = "pan";
 let sawTouchInput = false;
 let joyPointerId = null;
 
+let currentUser = null;
+let currentProfile = null;
+const visitedRoomsForXp = new Set();
+
 function syncAvatarSwatchDot(app) {
   if (!avatarSwatchDot || !app || typeof app !== "object") return;
   const swatchColor =
     (typeof app.topColor === "string" && app.topColor) ||
     (typeof app.hatColor === "string" && app.hatColor) ||
-    "#4c82d4";
+    "#10b981";
   avatarSwatchDot.style.backgroundColor = swatchColor;
+}
+
+function syncProfileButtonUI(profile) {
+  if (profile && profile.photoURL && profileBtnImg) {
+    profileBtnImg.src = profile.photoURL;
+    profileBtnImg.hidden = false;
+    if (avatarSwatchDot) avatarSwatchDot.hidden = true;
+  } else {
+    if (profileBtnImg) profileBtnImg.hidden = true;
+    if (avatarSwatchDot) avatarSwatchDot.hidden = false;
+  }
+  if (profileBtnLabel) {
+    const shortName = profile?.appearance?.name || profile?.displayName?.split(/\s+/)[0] || "Profile";
+    profileBtnLabel.textContent = shortName.slice(0, 14);
+  }
+  if (profileBtnLvl) {
+    if (profile) {
+      profileBtnLvl.textContent = `NVL ${profile.level || 1}`;
+      profileBtnLvl.hidden = false;
+    } else {
+      profileBtnLvl.hidden = true;
+    }
+  }
+}
+
+function syncWalkPerspectiveUI(pref) {
+  const isThird = pref !== "first";
+  if (camViewBtn) {
+    camViewBtn.hidden = isOgCapture || currentCamMode !== "walk";
+    camViewBtn.classList.toggle("is-third", isThird);
+  }
+  if (camViewLabel) {
+    camViewLabel.textContent = isThird ? "3rd" : "1st";
+  }
+}
+
+async function rewardExplorationXp(amount, reasonLabel) {
+  if (!currentUser || !currentProfile) return;
+  try {
+    const prevLevel = currentProfile.level || 1;
+    const updated = await grantExplorerXp(currentProfile, amount);
+    currentProfile = updated;
+    characterBuilder?.setProfile?.(currentProfile);
+    syncProfileButtonUI(currentProfile);
+    if (updated.level > prevLevel) {
+      showToast(`¡Subiste a Nivel ${updated.level}! (+${amount} XP · ${reasonLabel})`, 3800);
+    }
+  } catch {
+    // Non-blocking XP reward
+  }
 }
 
 function updateOnlinePill(count) {
@@ -240,6 +378,7 @@ function syncCameraModeUI(mode) {
     camWalkBtn.setAttribute("aria-pressed", isWalk ? "true" : "false");
   }
   syncWalkJoystickVisibility();
+  syncWalkPerspectiveUI(engine?.isThirdPerson?.() === false ? "first" : "third");
   if (walkEscHintBtn) {
     walkEscHintBtn.hidden = isOgCapture || !isWalk || isMobileWalkViewport();
   }
@@ -319,6 +458,25 @@ engine = createMeadowWorldEngine(
     },
     onSelectCreation(creation, reading) {
       if (!creation || isOgCapture) return;
+      if (creation.id === "c-vaxur-central-fountain") {
+        hoverCard.hidden = true;
+        resetWalkJoystick();
+        stationController?.openFountainPortal?.();
+        return;
+      }
+      if (VAXUR_PILLAR_IDS.has(creation.id)) {
+        hoverCard.hidden = true;
+        resetWalkJoystick();
+        engine?.releaseWalkPointerLock?.();
+        stationController?.openPillarPortal?.(creation.id);
+        return;
+      }
+      if (typeof creation.id === "string" && creation.id.startsWith("c-vaxur-project-plot-")) {
+        hoverCard.hidden = true;
+        resetWalkJoystick();
+        stationController?.openProjectPlot?.(creation);
+        return;
+      }
       const baseDesc = creation.description || creation.behavior?.statusLine || "";
       const detail = reading?.summary
         ? baseDesc
@@ -346,6 +504,15 @@ engine = createMeadowWorldEngine(
     },
     onDragModeChange(mode) {
       syncCameraModeUI(mode);
+    },
+    onWalkPerspectiveChange(pref) {
+      syncWalkPerspectiveUI(pref);
+      if (currentProfile) {
+        currentProfile = { ...currentProfile, cameraViewPref: pref };
+        characterBuilder?.setProfile?.(currentProfile);
+        void saveUserProfile(currentProfile, { cameraViewPref: pref }).catch(() => {});
+      }
+      showToast(pref === "third" ? "Vista en 3ª persona" : "Vista en 1ª persona", 1800);
     },
     onIntroDemoStep(mode) {
       triggerCameraButtonClickFX(mode);
@@ -377,6 +544,26 @@ engine = createMeadowWorldEngine(
     onLocalEmote(kind) {
       mpClient?.sendEmote(kind);
     },
+    onOpenStationPanel(payload) {
+      if (!payload || isOgCapture) return;
+      hoverCard.hidden = true;
+      resetWalkJoystick();
+      stationController?.open(payload.buildingId, payload.stationId);
+    },
+    onOpenFountainPortal() {
+      if (isOgCapture) return;
+      hoverCard.hidden = true;
+      resetWalkJoystick();
+      engine?.releaseWalkPointerLock?.();
+      stationController?.openFountainPortal?.();
+    },
+    onOpenProjectPlot(creation) {
+      if (!creation || isOgCapture) return;
+      hoverCard.hidden = true;
+      resetWalkJoystick();
+      engine?.releaseWalkPointerLock?.();
+      stationController?.openProjectPlot?.(creation);
+    },
     onInteriorChange(roomInfo) {
       if (roomInfo) {
         document.body.dataset.inInterior = "1";
@@ -386,18 +573,70 @@ engine = createMeadowWorldEngine(
           uiState = "idle";
           syncDockUI();
         }
+        if (roomInfo.roomId && !visitedRoomsForXp.has(roomInfo.roomId)) {
+          visitedRoomsForXp.add(roomInfo.roomId);
+          void rewardExplorationXp(25, roomInfo.name || "Exploración");
+        }
+        workspaceUI?.setOfficeContext?.(roomInfo.roomId);
+        void voiceManager?.joinRoom?.(roomInfo.roomId, roomInfo.name);
+        if (currentProfile) {
+          void updateLivePresence(currentProfile, {
+            online: true,
+            currentRoomId: roomInfo.roomId || "",
+          });
+        }
       } else {
         delete document.body.dataset.inInterior;
+        stationController?.close();
+        voiceManager?.leaveRoom?.(false);
+        void workspaceUI?.handleSeatChange?.(null);
+        workspaceUI?.setOfficeContext?.(null);
+        if (currentProfile) {
+          void updateLivePresence(currentProfile, {
+            online: true,
+            currentRoomId: "",
+            currentDeskId: "",
+            activeTaskId: "",
+            activeTaskKey: "",
+            activeTaskTitle: "",
+            activeTaskSource: "",
+            workingSinceMs: 0,
+          });
+        }
       }
       hoverCard.hidden = true;
       mpClient?.forcePoseSync();
     },
+    onSeatChange(seatPose) {
+      void workspaceUI?.handleSeatChange?.(seatPose);
+    },
     onTrafficIncident(incident) {
       void reportTrafficIncidentToObserver(incident);
+    },
+    onTimeInfoChange(info) {
+      syncMadridTimeBadge(info);
     },
   },
   { ogMode: isOgCapture },
 );
+
+syncMadridTimeBadge(engine.getMadridTimeInfo?.());
+
+madridTimeBtn?.addEventListener("click", () => {
+  const idx = SOLAR_CYCLE_ORDER.indexOf(currentSolarOverride);
+  currentSolarOverride = SOLAR_CYCLE_ORDER[(idx + 1) % SOLAR_CYCLE_ORDER.length];
+  const info = engine?.setTimePhaseOverride?.(currentSolarOverride);
+  if (info) {
+    syncMadridTimeBadge(info);
+    showToast(
+      currentSolarOverride === "auto"
+        ? `Luz sincronizada con Madrid (${info.timeText} · ${info.phaseLabel})`
+        : `Vista solar: ${info.phaseLabel}`,
+      2400,
+    );
+  }
+  madridTimeBtn.blur();
+});
 
 window.__geminIslandCam = () => engine.getCameraState();
 window.__geminIslandEngine = engine;
@@ -414,10 +653,134 @@ characterBuilder = createCharacterBuilderController({
     engine?.setLocalAppearance?.(app);
     syncAvatarSwatchDot(app);
   },
-  onSave(app) {
+  async onSave(app, profilePatch) {
     engine?.setLocalAppearance?.(app);
     syncAvatarSwatchDot(app);
     mpClient?.sendProfile(app);
+    if (currentUser && currentProfile && profilePatch) {
+      try {
+        currentProfile = await saveUserProfile(currentProfile, profilePatch);
+        characterBuilder?.setProfile?.(currentProfile);
+        syncProfileButtonUI(currentProfile);
+        showToast("Perfil guardado en tu cuenta de Google", 2600);
+      } catch {
+        showToast("Perfil guardado localmente (revisa conexión a Firebase)", 3400);
+      }
+    }
+  },
+  onCameraViewChange(pref) {
+    engine?.setWalkPerspective?.(pref);
+    syncWalkPerspectiveUI(pref);
+  },
+  onSolarPrefChange(pref) {
+    currentSolarOverride = pref;
+    const info = engine?.setTimePhaseOverride?.(pref);
+    if (info) syncMadridTimeBadge(info);
+  },
+  async onSignOut() {
+    try {
+      voiceManager?.leaveRoom?.(false);
+      await workspaceUI?.finalizeActiveSession?.();
+      if (currentProfile) {
+        await updateLivePresence(currentProfile, {
+          online: false,
+          currentRoomId: "",
+          currentDeskId: "",
+          activeTaskId: "",
+          activeTaskKey: "",
+          activeTaskTitle: "",
+          activeTaskSource: "",
+          workingSinceMs: 0,
+        });
+      }
+      await signOutUser();
+      showToast("Sesión cerrada", 2400);
+    } catch {
+      showToast("No se pudo cerrar sesión ahora mismo", 3000);
+    }
+  },
+  getActiveWork: () => workspaceUI?.getCurrentWorkSummary?.() || null,
+});
+
+voiceManager = createOfficeVoiceManager({
+  sendVoiceSignal: (payload) => mpClient?.sendVoiceSignal?.(payload),
+  sendVoiceState: (payload) => mpClient?.sendVoiceState?.(payload),
+  getSelfId: () => mpClient?.getSelfId?.(),
+  getSelfName: () =>
+    currentProfile?.appearance?.name ||
+    currentProfile?.displayName ||
+    engine?.getLocalAppearance?.()?.name ||
+    "Tú",
+  onStateChange: (snapshot) => {
+    workspaceUI?.handleVoiceSnapshot?.(snapshot);
+  },
+  onPeerVoiceState: (peerId, state) => {
+    engine?.setRemotePlayerVoiceState?.(peerId, state);
+  },
+});
+
+workspaceUI = createWorkspaceUI({
+  voiceDockEl,
+  friendsDrawerEl,
+  friendsBtnEl: friendsBtn,
+  friendsBadgeEl: friendsBadge,
+  deskPanelEl,
+  getMyProfile: () => currentProfile,
+  voiceManager,
+  onJoinOffice(officeId) {
+    if (!officeId) return;
+    hoverCard.hidden = true;
+    resetWalkJoystick();
+    engine?.enterBuildingById?.(officeId);
+  },
+  onStandUp() {
+    engine?.standUpCurrentSeat?.();
+  },
+  onToast(msg) {
+    showToast(msg, 3000);
+  },
+});
+
+stationController = createVaxurStationController({
+  modalEl: vaxurStationModal,
+  onPulseRoom(strength) {
+    engine?.triggerInteriorPulse?.(strength);
+  },
+  onFocusPillar(buildingId) {
+    hoverCard.hidden = true;
+    if (engine?.isFirstPerson?.()) {
+      engine.setDragMode("pan");
+    }
+    engine?.focusCreationById?.(buildingId);
+  },
+  onEnterBuilding(buildingId) {
+    hoverCard.hidden = true;
+    resetWalkJoystick();
+    engine?.enterBuildingById?.(buildingId);
+  },
+  onBuildAtSpot(x, z, plotCreation) {
+    hoverCard.hidden = true;
+    if (engine?.isFirstPerson?.()) {
+      engine.setDragMode("pan");
+    }
+    if (plotCreation?.id) {
+      engine?.focusCreationById?.(plotCreation.id);
+    }
+    if (myCreationId) {
+      uiState = "placed";
+      syncDockUI();
+      showToast("Ya tienes un proyecto activo en VAXUR LAND.", 3600);
+      return;
+    }
+    chosenSpot = { x: Number(x) || 0, z: Number(z) || 0 };
+    uiState = "composing";
+    syncDockUI();
+    if (window.innerWidth > 640) {
+      promptInput.focus({ preventScroll: true });
+    }
+  },
+  onClose() {
+    hoverCard.hidden = true;
   },
 });
 
@@ -440,7 +803,13 @@ avatarBtn?.addEventListener("click", () => {
   hoverCard.hidden = true;
   resetWalkJoystick();
   engine?.releaseWalkPointerLock?.();
-  characterBuilder?.open(engine?.getLocalAppearance?.());
+  characterBuilder?.open(engine?.getLocalAppearance?.(), currentProfile);
+});
+
+camViewBtn?.addEventListener("click", () => {
+  if (!engine) return;
+  engine.toggleWalkPerspective?.();
+  camViewBtn.blur();
 });
 
 walkEscHintBtn?.addEventListener("click", () => {
@@ -450,6 +819,106 @@ walkEscHintBtn?.addEventListener("click", () => {
 });
 
 window.__geminIslandCharacterBuilder = characterBuilder;
+
+// ---------------- Firebase Google Login Gate ----------------
+function setLoginGateVisible(visible) {
+  if (!loginGateEl) return;
+  const shouldShow = !isOgCapture && Boolean(visible);
+  loginGateEl.hidden = !shouldShow;
+  if (shouldShow) {
+    document.body.dataset.loginGate = "1";
+    engine?.releaseWalkPointerLock?.();
+  } else {
+    delete document.body.dataset.loginGate;
+  }
+}
+
+if (isOgCapture) {
+  setLoginGateVisible(false);
+} else {
+  setLoginGateVisible(true);
+  googleLoginBtn?.addEventListener("click", async () => {
+    if (loginErrorEl) loginErrorEl.hidden = true;
+    if (googleLoginBtn) googleLoginBtn.disabled = true;
+    if (googleLoginLabel) googleLoginLabel.textContent = "Conectando con Google…";
+    try {
+      await signInWithGoogle();
+    } catch (err) {
+      const code = err?.code || "";
+      if (loginErrorEl) {
+        loginErrorEl.textContent =
+          code === "auth/popup-closed-by-user"
+            ? "Cerraste la ventana de Google antes de completar el acceso."
+            : code === "auth/popup-blocked"
+              ? "El navegador bloqueó el popup de Google. Permite popups para continuar."
+              : "No se pudo iniciar sesión con Google. Inténtalo de nuevo.";
+        loginErrorEl.hidden = false;
+      }
+      if (googleLoginBtn) googleLoginBtn.disabled = false;
+      if (googleLoginLabel) googleLoginLabel.textContent = "Continuar con Google";
+    }
+  });
+
+  subscribeAuthState(({ user, profile, error }) => {
+    currentUser = user;
+    currentProfile = profile;
+    if (googleLoginBtn) googleLoginBtn.disabled = false;
+    if (googleLoginLabel) googleLoginLabel.textContent = "Continuar con Google";
+
+    if (!user || !profile) {
+      if (presenceHeartbeatTimer) {
+        clearInterval(presenceHeartbeatTimer);
+        presenceHeartbeatTimer = null;
+      }
+      workspaceUI?.setAuthenticatedUser?.(null);
+      syncProfileButtonUI(null);
+      setLoginGateVisible(true);
+      return;
+    }
+
+    setLoginGateVisible(false);
+    if (loginErrorEl) loginErrorEl.hidden = true;
+
+    if (profile.appearance) {
+      engine?.setLocalAppearance?.(profile.appearance);
+      syncAvatarSwatchDot(profile.appearance);
+      mpClient?.sendProfile(profile.appearance);
+    }
+    if (profile.cameraViewPref) {
+      engine?.setWalkPerspective?.(profile.cameraViewPref);
+      syncWalkPerspectiveUI(profile.cameraViewPref);
+    }
+    if (profile.solarPref) {
+      currentSolarOverride = profile.solarPref;
+      const info = engine?.setTimePhaseOverride?.(profile.solarPref);
+      if (info) syncMadridTimeBadge(info);
+    }
+
+    characterBuilder?.setProfile?.(profile);
+    syncProfileButtonUI(profile);
+    workspaceUI?.setAuthenticatedUser?.(profile);
+
+    if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
+    void updateLivePresence(profile, {
+      online: true,
+      currentRoomId: engine?.getCurrentRoomId?.() || "",
+    });
+    presenceHeartbeatTimer = setInterval(() => {
+      if (currentProfile && document.visibilityState === "visible") {
+        void updateLivePresence(currentProfile, {
+          online: true,
+          currentRoomId: engine?.getCurrentRoomId?.() || "",
+        });
+      }
+    }, 60_000);
+
+    if (error) {
+      showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
+    } else {
+      showToast(`Bienvenido a VAXUR LAND, ${profile.displayName.split(/\s+/)[0]}`, 3000);
+    }
+  });
+}
 
 camPanBtn?.addEventListener("click", () => {
   engine.setDragMode("pan");
@@ -645,7 +1114,8 @@ async function pollActiveJob() {
       headers: buildVisitorHeaders(),
     });
     if (!res.ok) return;
-    const data = await res.json();
+    const data = await parseJsonResponse(res);
+    if (!data) return;
     if (data?.visitorToken) storeVisitorToken(data.visitorToken);
     if (!data.ok || !data.job) return;
 
@@ -746,6 +1216,11 @@ closeBuilderBtn.addEventListener("click", () => {
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (stationController?.isOpen?.()) {
+      e.preventDefault();
+      stationController.close();
+      return;
+    }
     if (
       characterBuilder?.isOpen?.() ||
       (avatarDialog &&
@@ -932,7 +1407,14 @@ sculptBtn.addEventListener("click", async () => {
         z: spotZ,
       }),
     });
-    const data = await res.json();
+    const data = await parseJsonResponse(res);
+    if (!data) {
+      sculptBtn.disabled = false;
+      uiState = "composing";
+      syncDockUI();
+      showFormError("Server is reconnecting — please try again in a moment.");
+      return;
+    }
     if (data?.visitorToken) storeVisitorToken(data.visitorToken);
 
     if (!res.ok || !data.ok) {
@@ -980,10 +1462,12 @@ promptInput.addEventListener("keydown", (e) => {
 
 async function refreshLiveFeeds() {
   try {
-    const res = await fetch("/api/feeds");
+    const res = await fetch("/api/feeds", {
+      headers: { accept: "application/json" },
+    });
     if (!res.ok) return;
-    const data = await res.json();
-    if (data.ok && data.feeds) {
+    const data = await parseJsonResponse(res);
+    if (data?.ok && data.feeds) {
       engine.applyLiveFeeds(data.feeds);
     }
   } catch {
@@ -998,7 +1482,8 @@ async function refreshDailyEligibility() {
       headers: buildVisitorHeaders(),
     });
     if (!res.ok) return;
-    const latest = await res.json();
+    const latest = await parseJsonResponse(res);
+    if (!latest || !Array.isArray(latest.creations)) return;
     if (latest?.visitorToken) storeVisitorToken(latest.visitorToken);
     worldData = latest;
     myCreationId = latest.myCreationId || null;
@@ -1069,7 +1554,7 @@ function handleWorldMessage(msg) {
       msg.creation.id !== myCreationId &&
       uiState !== "building"
     ) {
-      showToast(`Someone added "${msg.creation.name}" to GeminIsland!`, 4200);
+      showToast(`Someone added "${msg.creation.name}" to VAXUR LAND!`, 4200);
     }
   }
 }
@@ -1104,9 +1589,16 @@ if (!isOgCapture) {
     },
     onPeerLeave(id, msg) {
       engine?.removeRemotePlayer?.(id);
+      voiceManager?.handlePeerLeave?.(id);
       if (typeof msg?.onlineCount === "number") {
         updateOnlinePill(msg.onlineCount);
       }
+    },
+    onVoiceSignal(msg) {
+      void voiceManager?.handleVoiceSignal?.(msg);
+    },
+    onVoiceState(msg) {
+      voiceManager?.handleVoiceState?.(msg);
     },
     onOnlineCountChange(count) {
       updateOnlinePill(count);
@@ -1114,32 +1606,62 @@ if (!isOgCapture) {
   });
 }
 
+window.addEventListener("beforeunload", () => {
+  void workspaceUI?.finalizeActiveSession?.();
+  voiceManager?.dispose?.();
+  if (currentProfile) {
+    void updateLivePresence(currentProfile, {
+      online: false,
+      currentRoomId: "",
+      currentDeskId: "",
+    });
+  }
+});
+
 window.__geminIslandMp = mpClient;
 
-async function initWorld() {
-  try {
-    const res = await fetch("/api/world", {
-      headers: buildVisitorHeaders(),
-    });
-    if (res.ok) {
-      worldData = await res.json();
-      if (worldData?.visitorToken) storeVisitorToken(worldData.visitorToken);
-      myCreationId = worldData.myCreationId || myCreationId || null;
-      engine.applyWorldSnapshot(worldData);
-      if (!isOgCapture) {
-        if (myCreationId) {
-          uiState = "placed";
-          syncDockUI();
-        } else if (worldData.myActiveJob) {
-          startTrackingJob(worldData.myActiveJob);
-        } else {
-          uiState = "idle";
-          syncDockUI();
+async function fetchInitialWorldWithRetry() {
+  const retryDelaysMs = [650, 1300, 2200, 3200, 4500];
+  for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
+    try {
+      const res = await fetch("/api/world", {
+        headers: buildVisitorHeaders(),
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const parsed = await parseJsonResponse(res);
+        if (parsed && Array.isArray(parsed.creations)) {
+          return parsed;
         }
       }
+    } catch {
+      // Transient server restart or proxy hiccup; retry below
     }
-  } catch (err) {
-    console.error("Failed to fetch initial world:", err);
+    if (attempt < retryDelaysMs.length) {
+      await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+    }
+  }
+  return null;
+}
+
+async function initWorld() {
+  const loaded = await fetchInitialWorldWithRetry();
+  if (loaded) {
+    worldData = loaded;
+    if (worldData?.visitorToken) storeVisitorToken(worldData.visitorToken);
+    myCreationId = worldData.myCreationId || myCreationId || null;
+    engine.applyWorldSnapshot(worldData);
+    if (!isOgCapture) {
+      if (myCreationId) {
+        uiState = "placed";
+        syncDockUI();
+      } else if (worldData.myActiveJob) {
+        startTrackingJob(worldData.myActiveJob);
+      } else {
+        uiState = "idle";
+        syncDockUI();
+      }
+    }
   }
 
   refreshLiveFeeds();

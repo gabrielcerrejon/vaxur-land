@@ -43,7 +43,7 @@ import {
 } from "./town_planner";
 import type { CompanionVehicleArchetype } from "./world_landmarks_v16";
 
-export const CITY_SIGN_POS: [number, number] = [3.8, -10.8];
+export const CITY_SIGN_POS: [number, number] = [8.6, 15.2];
 
 export interface CompanionCreationSpec {
   archetype: CompanionVehicleArchetype;

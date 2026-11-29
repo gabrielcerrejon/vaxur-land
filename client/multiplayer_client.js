@@ -30,8 +30,9 @@ const APPEARANCE_KEYS = [
   "shoeColor",
 ];
 
-const VALID_ANIMS = new Set(["idle", "walk", "run", "jump", "ride", "sit", "wave"]);
+const VALID_ANIMS = new Set(["idle", "walk", "run", "crouch", "jump", "ride", "sit", "wave"]);
 const VALID_EMOTES = new Set(["wave", "jump", "cheer"]);
+const VALID_VOICE_SIGNALS = new Set(["offer", "answer", "ice", "voice_join", "voice_leave"]);
 const RIDE_ID_RE = /^[a-zA-Z0-9_#-]+$/;
 const ROOM_ID_RE = /^[a-zA-Z0-9_-]+$/;
 const CONTROL_CHARS_RE = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2066-\u2069]/g;
@@ -82,9 +83,9 @@ function normalizeClientPose(raw) {
 
   return {
     mode,
-    x: clampRound(src.x, -240, 240, 1000, 0),
+    x: clampRound(src.x, -260, 260, 1000, 0),
     y: clampRound(src.y, -20, 600, 1000, 0),
-    z: clampRound(src.z, -240, 240, 1000, 0),
+    z: clampRound(src.z, -260, 260, 1000, 0),
     yaw: wrapYaw(src.yaw, 0),
     pitch: clampRound(src.pitch, -1.6, 1.6, 1000, 0),
     vx: clampRound(src.vx, -25, 25, 100, 0),
@@ -171,6 +172,8 @@ export function createMultiplayerClient(options = {}) {
     onPeerProfile,
     onPeerEmote,
     onPeerLeave,
+    onVoiceSignal,
+    onVoiceState,
     onOnlineCountChange,
   } = options;
 
@@ -354,6 +357,33 @@ export function createMultiplayerClient(options = {}) {
       lastEmoteSentAt = now;
     }
     return ok;
+  }
+
+  function sendVoiceSignal({ room, to, kind, payload } = {}) {
+    if (!multiplayerEnabled || !isConnected()) return false;
+    const cleanRoom = sanitizeOptionalId(room, ROOM_ID_RE);
+    if (!cleanRoom || typeof kind !== "string" || !VALID_VOICE_SIGNALS.has(kind)) return false;
+    const msg = {
+      t: "voice_signal",
+      room: cleanRoom,
+      kind,
+      ...(typeof to === "string" && to.trim() ? { to: to.trim().slice(0, 32) } : {}),
+      ...(payload !== undefined ? { payload } : {}),
+    };
+    return safeSendJson(msg);
+  }
+
+  function sendVoiceState({ room, muted = false, deafened = false, speaking = false } = {}) {
+    if (!multiplayerEnabled || !isConnected()) return false;
+    const cleanRoom = sanitizeOptionalId(room, ROOM_ID_RE);
+    if (!cleanRoom) return false;
+    return safeSendJson({
+      t: "voice_state",
+      room: cleanRoom,
+      muted: Boolean(muted),
+      deafened: Boolean(deafened),
+      speaking: Boolean(speaking),
+    });
   }
 
   function forcePoseSync() {
@@ -551,6 +581,18 @@ export function createMultiplayerClient(options = {}) {
         }
         if (msg.id && msg.id !== selfId) {
           onPeerLeave?.(msg.id, msg);
+        }
+        break;
+      }
+      case "mp_voice_signal": {
+        if (msg.from && msg.from !== selfId) {
+          onVoiceSignal?.(msg);
+        }
+        break;
+      }
+      case "mp_voice_state": {
+        if (msg.id && msg.id !== selfId) {
+          onVoiceState?.(msg);
         }
         break;
       }
@@ -785,6 +827,8 @@ export function createMultiplayerClient(options = {}) {
   return {
     sendProfile,
     sendEmote,
+    sendVoiceSignal,
+    sendVoiceState,
     forcePoseSync,
     getSelfId: () => selfId,
     getOnlineCount: () => onlineCount,

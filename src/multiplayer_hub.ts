@@ -21,13 +21,14 @@ import type {
   MultiplayerPose,
   MultiplayerServerMessage,
   MultiplayerSocketAttachment,
+  VoiceSignalKind,
 } from "./types";
 
-const MP_MAX_WS_BYTES = 2048;
+const MP_MAX_WS_BYTES = 16_384;
 const MP_STALE_TIMEOUT_MS = 120_000;
 const MP_HTTP_SESSION_TTL_MS = 35_000;
 const MP_POSE_WINDOW_MS = 1_000;
-const MP_MAX_POSES_PER_WINDOW = 26;
+const MP_MAX_POSES_PER_WINDOW = 60;
 const MP_MIN_PROFILE_INTERVAL_MS = 200;
 const MP_MIN_EMOTE_INTERVAL_MS = 250;
 
@@ -35,12 +36,20 @@ const MP_VALID_ANIMS = new Set<MultiplayerAnim>([
   "idle",
   "walk",
   "run",
+  "crouch",
   "jump",
   "ride",
   "sit",
   "wave",
 ]);
 const MP_VALID_EMOTES = new Set<MultiplayerEmoteKind>(["wave", "jump", "cheer"]);
+const MP_VALID_VOICE_SIGNALS = new Set<VoiceSignalKind>([
+  "offer",
+  "answer",
+  "ice",
+  "voice_join",
+  "voice_leave",
+]);
 const MP_RIDE_ID_RE = /^[a-zA-Z0-9_#-]+$/;
 const MP_ROOM_ID_RE = /^[a-zA-Z0-9_-]+$/;
 const MP_STYLE_TOKEN_RE = /^[a-zA-Z0-9_-]{1,24}$/;
@@ -174,9 +183,9 @@ function sanitizeMpPose(
 
   return {
     mode,
-    x: clampMpRound(raw.x, -240, 240, 1000, fallback.x),
+    x: clampMpRound(raw.x, -260, 260, 1000, fallback.x),
     y: clampMpRound(raw.y, -20, 600, 1000, fallback.y),
-    z: clampMpRound(raw.z, -240, 240, 1000, fallback.z),
+    z: clampMpRound(raw.z, -260, 260, 1000, fallback.z),
     yaw: sanitizeMpYaw(raw.yaw, fallback.yaw),
     pitch: clampMpRound(raw.pitch, -1.6, 1.6, 1000, fallback.pitch),
     vx: clampMpRound(raw.vx, -25, 25, 100, fallback.vx),
@@ -440,6 +449,30 @@ export class MultiplayerHub {
     }
   }
 
+  private broadcastToRoomExcept(
+    roomId: string,
+    excludeSessionId: string,
+    payload: MultiplayerServerMessage,
+  ): void {
+    if (!roomId) return;
+    for (const peer of this.sessions.values()) {
+      if (peer.sessionId === excludeSessionId) continue;
+      if (!peer.state.joined) continue;
+      if (peer.state.room !== roomId) continue;
+      this.deliverToSession(peer, payload);
+    }
+  }
+
+  private findPeerInRoom(roomId: string, targetPlayerId: string): ClientSession | null {
+    if (!roomId || !targetPlayerId) return null;
+    for (const peer of this.sessions.values()) {
+      if (!peer.state.joined) continue;
+      if (peer.state.room !== roomId) continue;
+      if (peer.state.id === targetPlayerId) return peer;
+    }
+    return null;
+  }
+
   private collectLocalPeers(nowMs: number, excludeSessionId: string): MultiplayerPlayerState[] {
     const out: MultiplayerPlayerState[] = [];
     for (const peer of this.sessions.values()) {
@@ -505,15 +538,75 @@ export class MultiplayerHub {
     }
 
     if (t === "pose") {
+      const prevRoom = session.state.room;
       const nextPose = sanitizeMpPose(rawEvent, session.state);
       session.state = { ...session.state, ...nextPose, lastSeenAt: now };
       if (session.state.joined) {
+        if (prevRoom && prevRoom !== nextPose.room) {
+          this.broadcastToRoomExcept(prevRoom, session.sessionId, {
+            type: "mp_voice_signal",
+            from: session.state.id,
+            fromName: session.state.name,
+            room: prevRoom,
+            kind: "voice_leave",
+          });
+        }
         this.broadcastLocalExcept(session.sessionId, {
           type: "mp_pose",
           id: session.state.id,
           ...nextPose,
         });
       }
+      return;
+    }
+
+    if (t === "voice_signal") {
+      if (!session.state.joined) return;
+      const reqRoom = sanitizeMpOptionalId(rawEvent.room, MP_ROOM_ID_RE, null);
+      const activeRoom = session.state.room;
+      if (!reqRoom || !activeRoom || reqRoom !== activeRoom) return;
+      if (
+        typeof rawEvent.kind !== "string" ||
+        !MP_VALID_VOICE_SIGNALS.has(rawEvent.kind as VoiceSignalKind)
+      ) {
+        return;
+      }
+      session.state.lastSeenAt = now;
+      const kind = rawEvent.kind as VoiceSignalKind;
+      const msg: MultiplayerServerMessage = {
+        type: "mp_voice_signal",
+        from: session.state.id,
+        fromName: session.state.name,
+        room: activeRoom,
+        kind,
+        ...(rawEvent.payload !== undefined ? { payload: rawEvent.payload } : {}),
+      };
+      if (typeof rawEvent.to === "string" && rawEvent.to.trim()) {
+        const target = this.findPeerInRoom(activeRoom, rawEvent.to.trim().slice(0, 32));
+        if (target && target.sessionId !== session.sessionId) {
+          this.deliverToSession(target, msg);
+        }
+      } else if (kind === "voice_join" || kind === "voice_leave") {
+        this.broadcastToRoomExcept(activeRoom, session.sessionId, msg);
+      }
+      return;
+    }
+
+    if (t === "voice_state") {
+      if (!session.state.joined) return;
+      const reqRoom = sanitizeMpOptionalId(rawEvent.room, MP_ROOM_ID_RE, null);
+      const activeRoom = session.state.room;
+      if (!reqRoom || !activeRoom || reqRoom !== activeRoom) return;
+      session.state.lastSeenAt = now;
+      this.broadcastToRoomExcept(activeRoom, session.sessionId, {
+        type: "mp_voice_state",
+        id: session.state.id,
+        name: session.state.name,
+        room: activeRoom,
+        muted: Boolean(rawEvent.muted),
+        deafened: Boolean(rawEvent.deafened),
+        speaking: Boolean(rawEvent.speaking),
+      });
       return;
     }
 
@@ -596,6 +689,15 @@ export class MultiplayerHub {
     }
 
     if (session.state.joined) {
+      if (session.state.room) {
+        this.broadcastToRoomExcept(session.state.room, sessionId, {
+          type: "mp_voice_signal",
+          from: session.state.id,
+          fromName: session.state.name,
+          room: session.state.room,
+          kind: "voice_leave",
+        });
+      }
       const remaining = this.collectLocalPeers(Date.now(), sessionId);
       this.broadcastLocalExcept(sessionId, {
         type: "mp_leave",

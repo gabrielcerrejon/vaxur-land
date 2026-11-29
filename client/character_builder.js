@@ -1,5 +1,6 @@
-// Interactive 3D Voxel Character Builder Modal Controller.
-// CSP-clean (styles served from public/styles.css), 0% GPU/CPU when closed, and zero helper-text clutter.
+// Interactive Google Profile & 3D Voxel Avatar Controller for VAXUR LAND.
+// Combines Google account identity, Level/XP progression, Division, Camera/Solar UI preferences,
+// and live 3D voxel character customization on an obsidian-emerald turntable.
 
 import * as THREE from "three";
 import {
@@ -11,15 +12,30 @@ import {
   sanitizeAppearance,
   saveAppearance,
 } from "./voxel/character_system.js";
+import {
+  OFFICE_LABELS,
+  VAXUR_DIVISIONS,
+  fetchMyWorkSessions,
+} from "./firebase_profile.js";
 
 const BACK_MOUNTED_GEAR = new Set(["backpack", "cape", "wings", "guitar", "jetpack"]);
 
 const CATEGORIES = [
+  { id: "profile", label: "Perfil" },
+  { id: "activity", label: "Actividad" },
   { id: "head", label: "Head" },
   { id: "hat", label: "Hat" },
   { id: "face", label: "Face" },
   { id: "outfit", label: "Outfit" },
   { id: "gear", label: "Gear" },
+];
+
+const SOLAR_LABELS = [
+  { id: "auto", label: "Auto (Madrid)" },
+  { id: "dawn", label: "Amanecer" },
+  { id: "day", label: "Día" },
+  { id: "sunset", label: "Atardecer" },
+  { id: "night", label: "Noche" },
 ];
 
 function createPedestalShadowTexture() {
@@ -28,9 +44,9 @@ function createPedestalShadowTexture() {
   c.height = 128;
   const g = c.getContext("2d");
   const grad = g.createRadialGradient(64, 64, 8, 64, 64, 60);
-  grad.addColorStop(0.0, "rgba(18, 32, 20, 0.34)");
-  grad.addColorStop(0.55, "rgba(18, 32, 20, 0.14)");
-  grad.addColorStop(1.0, "rgba(18, 32, 20, 0.0)");
+  grad.addColorStop(0.0, "rgba(0, 229, 153, 0.28)");
+  grad.addColorStop(0.55, "rgba(4, 18, 13, 0.22)");
+  grad.addColorStop(1.0, "rgba(4, 18, 13, 0.0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
@@ -42,6 +58,10 @@ export function createCharacterBuilderController({
   dialogEl: providedDialogEl = null,
   onChange = null,
   onSave = null,
+  onCameraViewChange = null,
+  onSolarPrefChange = null,
+  onSignOut = null,
+  getActiveWork = null,
 } = {}) {
   let dialogEl = providedDialogEl;
   if (!dialogEl && typeof document !== "undefined") {
@@ -57,13 +77,77 @@ export function createCharacterBuilderController({
   dialogEl.setAttribute("closedby", "any");
 
   let draft = loadSavedAppearance();
-  let activeCategory = "head";
+  let profileMeta = {
+    uid: null,
+    email: "",
+    displayName: draft.name || "VAXUR Member",
+    photoURL: "",
+    division: "Explorer",
+    bio: "",
+    level: 1,
+    xp: 0,
+    cameraViewPref: "third",
+    solarPref: "auto",
+  };
+  let activeCategory = "profile";
+  let isSaving = false;
+  let activitySessions = [];
+  let activityLoading = false;
 
-  // Build clean, self-explanatory DOM (zero helper text, zero subtitles)
+  function formatActivityDuration(secVal) {
+    const sec = Math.max(0, Math.floor(Number(secVal) || 0));
+    if (sec < 60) return `${sec}s`;
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m} min`;
+  }
+
+  async function refreshActivitySessions() {
+    if (!profileMeta.uid) {
+      activitySessions = [];
+      return;
+    }
+    activityLoading = true;
+    if (dialogEl.open && activeCategory === "activity") {
+      renderControls();
+    }
+    try {
+      activitySessions = await fetchMyWorkSessions(profileMeta.uid);
+    } catch {
+      activitySessions = [];
+    } finally {
+      activityLoading = false;
+      if (dialogEl.open && activeCategory === "activity") {
+        renderControls();
+      }
+    }
+  }
+
   dialogEl.innerHTML = `
     <div class="cb-shell">
       <div class="cb-stage">
-        <canvas class="cb-preview-canvas" aria-label="3D character preview"></canvas>
+        <div class="vx-prof-stage-head">
+          <div class="vx-prof-identity">
+            <img class="vx-prof-avatar-img" alt="" hidden />
+            <div class="vx-prof-avatar-fallback" aria-hidden="true">VX</div>
+            <div class="vx-prof-id-copy">
+              <div class="vx-prof-display-name">VAXUR Member</div>
+              <div class="vx-prof-email">Sin iniciar sesión</div>
+            </div>
+          </div>
+          <span class="vx-prof-div-badge">Explorer</span>
+        </div>
+        <canvas class="cb-preview-canvas" aria-label="Vista 3D de tu perfil"></canvas>
+        <div class="vx-prof-xp-bar-wrap">
+          <div class="vx-prof-xp-meta">
+            <span class="vx-prof-level-tag">NVL 1</span>
+            <span class="vx-prof-xp-text">0 / 100 XP</span>
+          </div>
+          <div class="vx-prof-xp-track">
+            <div class="vx-prof-xp-fill" style="width: 4%"></div>
+          </div>
+        </div>
       </div>
       <div class="cb-panel">
         <div class="cb-top-row">
@@ -72,18 +156,18 @@ export function createCharacterBuilderController({
             id="cb-name-input"
             name="characterName"
             class="cb-name-input"
-            placeholder="Name"
-            maxlength="16"
-            aria-label="Character name"
+            placeholder="Nombre en VAXUR LAND"
+            maxlength="24"
+            aria-label="Nombre de perfil"
             autocomplete="off"
             spellcheck="false"
           />
-          <button type="button" class="cb-close-btn" aria-label="Close">&times;</button>
+          <button type="button" class="cb-close-btn" aria-label="Cerrar">&times;</button>
         </div>
-        <div class="cb-tabs" role="tablist" aria-label="Appearance categories"></div>
+        <div class="cb-tabs" role="tablist" aria-label="Secciones de perfil"></div>
         <div class="cb-body"></div>
         <div class="cb-footer">
-          <button type="button" class="cb-btn cb-btn-secondary" data-cb-action="randomize" aria-label="Randomize">
+          <button type="button" class="cb-btn cb-btn-secondary" data-cb-action="randomize" aria-label="Aleatorio">
             <svg class="cb-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="18" height="18" rx="4" />
               <circle cx="8.5" cy="8.5" r="1.2" fill="currentColor" />
@@ -92,13 +176,13 @@ export function createCharacterBuilderController({
               <circle cx="8.5" cy="15.5" r="1.2" fill="currentColor" />
               <circle cx="15.5" cy="15.5" r="1.2" fill="currentColor" />
             </svg>
-            <span>Randomize</span>
+            <span>Aleatorio</span>
           </button>
-          <button type="button" class="cb-btn cb-btn-secondary" data-cb-action="wave" aria-label="Wave">
-            <span>Wave</span>
+          <button type="button" class="cb-btn cb-btn-secondary" data-cb-action="wave" aria-label="Saludar">
+            <span>Saludar</span>
           </button>
           <button type="button" class="cb-btn cb-btn-primary" data-cb-action="save">
-            <span>Save</span>
+            <span>Guardar perfil</span>
           </button>
         </div>
       </div>
@@ -115,7 +199,15 @@ export function createCharacterBuilderController({
   const waveBtnEl = dialogEl.querySelector('[data-cb-action="wave"]');
   const saveBtnEl = dialogEl.querySelector('[data-cb-action="save"]');
 
-  // Mandatory Safari light-dismiss backdrop click fallback
+  const profAvatarImg = dialogEl.querySelector(".vx-prof-avatar-img");
+  const profAvatarFallback = dialogEl.querySelector(".vx-prof-avatar-fallback");
+  const profDisplayNameEl = dialogEl.querySelector(".vx-prof-display-name");
+  const profEmailEl = dialogEl.querySelector(".vx-prof-email");
+  const profDivBadgeEl = dialogEl.querySelector(".vx-prof-div-badge");
+  const profLevelTagEl = dialogEl.querySelector(".vx-prof-level-tag");
+  const profXpTextEl = dialogEl.querySelector(".vx-prof-xp-text");
+  const profXpFillEl = dialogEl.querySelector(".vx-prof-xp-fill");
+
   const onBackdropClick = (e) => {
     if (e.target === dialogEl) {
       dialogEl.close();
@@ -123,7 +215,6 @@ export function createCharacterBuilderController({
   };
   dialogEl.addEventListener("click", onBackdropClick);
 
-  // Prevent typing W/A/S/D/Space/F in Name input from triggering world movement
   const stopWorldKeys = (e) => {
     if (e.key !== "Escape") {
       e.stopPropagation();
@@ -131,6 +222,32 @@ export function createCharacterBuilderController({
   };
   dialogEl.addEventListener("keydown", stopWorldKeys);
   dialogEl.addEventListener("keyup", stopWorldKeys);
+
+  function syncProfileHeaderDOM() {
+    const cleanName = (profileMeta.displayName || draft.name || "VAXUR Member").trim();
+    if (profDisplayNameEl) profDisplayNameEl.textContent = cleanName;
+    if (profEmailEl) profEmailEl.textContent = profileMeta.email || "Cuenta de Google conectada";
+    if (profDivBadgeEl) profDivBadgeEl.textContent = profileMeta.division || "Explorer";
+
+    if (profileMeta.photoURL && profAvatarImg) {
+      profAvatarImg.src = profileMeta.photoURL;
+      profAvatarImg.hidden = false;
+      if (profAvatarFallback) profAvatarFallback.hidden = true;
+    } else {
+      if (profAvatarImg) profAvatarImg.hidden = true;
+      if (profAvatarFallback) {
+        profAvatarFallback.hidden = false;
+        profAvatarFallback.textContent = cleanName.slice(0, 2).toUpperCase();
+      }
+    }
+
+    const lvl = Math.max(1, Number(profileMeta.level) || 1);
+    const totalXp = Math.max(0, Number(profileMeta.xp) || 0);
+    const xpInLevel = totalXp % 100;
+    if (profLevelTagEl) profLevelTagEl.textContent = `NVL ${lvl}`;
+    if (profXpTextEl) profXpTextEl.textContent = `${xpInLevel} / 100 XP`;
+    if (profXpFillEl) profXpFillEl.style.width = `${Math.max(4, Math.min(100, xpInLevel))}%`;
+  }
 
   // ---------------- Dedicated Mini 3D Preview Stage ----------------
   let renderer = null;
@@ -147,8 +264,8 @@ export function createCharacterBuilderController({
   let rafId = 0;
   let lastFrameMs = 0;
   let elapsedSec = 0;
-  let previewYaw = -0.2;
-  let goalPreviewYaw = -0.2;
+  let previewYaw = -0.22;
+  let goalPreviewYaw = -0.22;
   let yawVelocity = 0;
   let isDragging = false;
   let dragPointerId = null;
@@ -157,12 +274,12 @@ export function createCharacterBuilderController({
   let waveTimer = 0;
   let hopY = 0;
   let hopVy = 0;
-  let goalCamY = 1.22;
-  let goalLookY = 1.16;
-  let goalCamDist = 4.35;
-  let curCamY = 1.22;
-  let curLookY = 1.16;
-  let curCamDist = 4.35;
+  let goalCamY = 1.24;
+  let goalLookY = 1.15;
+  let goalCamDist = 4.45;
+  let curCamY = 1.24;
+  let curLookY = 1.15;
+  let curCamDist = 4.45;
 
   function triggerCheerReaction(kind = "hop") {
     if (kind === "wave") {
@@ -181,34 +298,36 @@ export function createCharacterBuilderController({
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(38, 1, 0.1, 30);
 
-    const hemi = new THREE.HemisphereLight(0xf3f9ff, 0x86c864, 1.35);
+    const hemi = new THREE.HemisphereLight(0xdffbf0, 0x0c241b, 1.35);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4de, 2.05);
+    const keyLight = new THREE.DirectionalLight(0xfff6e5, 2.05);
     keyLight.position.set(3.4, 5.6, 4.4);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xd9eeff, 0.65);
+    const fillLight = new THREE.DirectionalLight(0x7af5cc, 0.65);
     fillLight.position.set(-3.6, 2.6, 2.8);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0xffe5bd, 0.55);
+    const rimLight = new THREE.DirectionalLight(0x00e599, 0.72);
     rimLight.position.set(-1.8, 3.8, -4.2);
     scene.add(rimLight);
 
-    // Subtle meadow pedestal disc + soft shadow disc
+    // Obsidian-emerald VAXUR pedestal disc + emerald glow shadow disc
     pedestalGeo = new THREE.CylinderGeometry(0.76, 0.82, 0.09, 32);
     pedestalMat = new THREE.MeshStandardMaterial({
-      color: "#89cb67",
-      roughness: 0.85,
-      metalness: 0.02,
+      color: "#0f221b",
+      roughness: 0.55,
+      metalness: 0.28,
+      emissive: "#04291d",
+      emissiveIntensity: 0.6,
     });
     const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
     pedestal.position.y = -0.046;
     scene.add(pedestal);
 
     shadowTex = createPedestalShadowTexture();
-    shadowGeo = new THREE.PlaneGeometry(1.18, 1.18);
+    shadowGeo = new THREE.PlaneGeometry(1.24, 1.24);
     shadowMat = new THREE.MeshBasicMaterial({
       map: shadowTex,
       transparent: true,
@@ -235,7 +354,7 @@ export function createCharacterBuilderController({
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.04;
+      renderer.toneMappingExposure = 1.08;
       renderer.setClearColor(0x000000, 0);
     } catch {
       renderer = null;
@@ -250,8 +369,8 @@ export function createCharacterBuilderController({
   }
 
   function syncCanvasSize() {
-    if (!renderer || !camera || !stageEl) return;
-    const rect = stageEl.getBoundingClientRect();
+    if (!renderer || !camera || !canvasEl) return;
+    const rect = canvasEl.getBoundingClientRect();
     const w = Math.max(120, Math.round(rect.width));
     const h = Math.max(120, Math.round(rect.height));
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -270,15 +389,14 @@ export function createCharacterBuilderController({
       return;
     }
 
-    // Full head-to-toe + tall wizard/party hats + wings + pedestal framed cleanly
-    goalCamY = 1.22;
-    goalLookY = 1.16;
-    goalCamDist = 4.35;
+    goalCamY = 1.24;
+    goalLookY = 1.15;
+    goalCamDist = 4.45;
 
     if (activeCategory === "gear" && BACK_MOUNTED_GEAR.has(draft.accessory)) {
       goalPreviewYaw = 2.45;
     } else if (Math.abs(goalPreviewYaw) > 1.6 && activeCategory !== "gear") {
-      goalPreviewYaw = -0.2;
+      goalPreviewYaw = -0.22;
     }
   }
 
@@ -320,7 +438,6 @@ export function createCharacterBuilderController({
 
     if (previewRig) {
       previewRig.root.position.set(0, hopY, 0);
-      // Pass Math.PI + previewYaw so previewYaw === 0 faces straight toward +Z preview camera
       const idleSway = isDragging ? 0 : Math.sin(elapsedSec * 1.15) * 0.06;
       previewRig.applyPose({
         dt,
@@ -336,7 +453,7 @@ export function createCharacterBuilderController({
     }
 
     if (renderer && scene && camera) {
-      const aspectScale = Math.max(1, 0.54 / Math.max(0.4, camera.aspect || 1));
+      const aspectScale = Math.max(1, 0.56 / Math.max(0.4, camera.aspect || 1));
       camera.position.set(0, curCamY, curCamDist * aspectScale);
       camera.lookAt(0, curLookY, 0);
       renderer.render(scene, camera);
@@ -361,21 +478,20 @@ export function createCharacterBuilderController({
     lastFrameMs = 0;
   }
 
-  // Interactive turntable drag + tap-to-wave on preview stage
-  stageEl.addEventListener("pointerdown", (e) => {
+  canvasEl.addEventListener("pointerdown", (e) => {
     isDragging = true;
     dragPointerId = e.pointerId;
     dragStartX = e.clientX;
     dragMoved = 0;
     yawVelocity = 0;
     try {
-      stageEl.setPointerCapture(e.pointerId);
+      canvasEl.setPointerCapture(e.pointerId);
     } catch {
       // Ignore capture errors
     }
   });
 
-  stageEl.addEventListener("pointermove", (e) => {
+  canvasEl.addEventListener("pointermove", (e) => {
     if (!isDragging || e.pointerId !== dragPointerId) return;
     const dx = e.clientX - dragStartX;
     dragStartX = e.clientX;
@@ -394,12 +510,12 @@ export function createCharacterBuilderController({
       triggerCheerReaction("wave");
     }
   };
-  stageEl.addEventListener("pointerup", endStageDrag);
-  stageEl.addEventListener("pointercancel", endStageDrag);
+  canvasEl.addEventListener("pointerup", endStageDrag);
+  canvasEl.addEventListener("pointercancel", endStageDrag);
 
   // ---------------- Controls Rendering ----------------
 
-  function createChipRow(values, currentValue, onSelect) {
+  function createChipRow(values, currentValue, onSelect, labelMap = AVATAR_LABELS) {
     const wrap = document.createElement("div");
     wrap.className = "cb-chips";
     for (const val of values) {
@@ -407,7 +523,7 @@ export function createCharacterBuilderController({
       btn.type = "button";
       btn.className = "cb-chip" + (val === currentValue ? " is-active" : "");
       btn.setAttribute("aria-pressed", val === currentValue ? "true" : "false");
-      btn.textContent = AVATAR_LABELS[val] || val;
+      btn.textContent = labelMap[val] || val;
       btn.addEventListener("click", () => onSelect(val));
       wrap.appendChild(btn);
     }
@@ -484,8 +600,235 @@ export function createCharacterBuilderController({
     }
   }
 
+  function renderProfileTab() {
+    // 1. Division selector
+    const divCard = document.createElement("div");
+    divCard.className = "cb-group-card";
+    const divLabel = document.createElement("div");
+    divLabel.className = "vx-prof-field-label";
+    divLabel.textContent = "División VAXUR";
+    divCard.appendChild(divLabel);
+    divCard.appendChild(
+      createChipRow(
+        VAXUR_DIVISIONS,
+        profileMeta.division,
+        (division) => {
+          profileMeta.division = division;
+          syncProfileHeaderDOM();
+          renderControls();
+        },
+        {},
+      ),
+    );
+    bodyEl.appendChild(divCard);
+
+    // 2. Bio field
+    const bioCard = document.createElement("div");
+    bioCard.className = "cb-group-card";
+    const bioLabel = document.createElement("label");
+    bioLabel.className = "vx-prof-field-label";
+    bioLabel.setAttribute("for", "vx-prof-bio");
+    bioLabel.textContent = "Bio / Especialidad";
+    const bioArea = document.createElement("textarea");
+    bioArea.id = "vx-prof-bio";
+    bioArea.className = "vx-prof-textarea";
+    bioArea.rows = 2;
+    bioArea.maxLength = 160;
+    bioArea.placeholder = "Ej. Arquitecto web en VAXUR Studio · explorando IA y datos";
+    bioArea.value = profileMeta.bio || "";
+    bioArea.addEventListener("input", () => {
+      profileMeta.bio = bioArea.value.slice(0, 160);
+    });
+    bioCard.appendChild(bioLabel);
+    bioCard.appendChild(bioArea);
+    bodyEl.appendChild(bioCard);
+
+    // 3. Camera Perspective Preference (3rd Person / 1st Person)
+    const camCard = document.createElement("div");
+    camCard.className = "cb-group-card";
+    const camLabel = document.createElement("div");
+    camLabel.className = "vx-prof-field-label";
+    camLabel.textContent = "Cámara al caminar (tecla V)";
+    camCard.appendChild(camLabel);
+    camCard.appendChild(
+      createChipRow(
+        ["third", "first"],
+        profileMeta.cameraViewPref,
+        (pref) => {
+          profileMeta.cameraViewPref = pref;
+          onCameraViewChange?.(pref);
+          renderControls();
+        },
+        { third: "3ª Persona (ver perfil)", first: "1ª Persona" },
+      ),
+    );
+    bodyEl.appendChild(camCard);
+
+    // 4. Solar Lighting Preference
+    const solarCard = document.createElement("div");
+    solarCard.className = "cb-group-card";
+    const solarLabel = document.createElement("div");
+    solarLabel.className = "vx-prof-field-label";
+    solarLabel.textContent = "Iluminación del campus";
+    solarCard.appendChild(solarLabel);
+    const solarMap = Object.fromEntries(SOLAR_LABELS.map((s) => [s.id, s.label]));
+    solarCard.appendChild(
+      createChipRow(
+        SOLAR_LABELS.map((s) => s.id),
+        profileMeta.solarPref,
+        (pref) => {
+          profileMeta.solarPref = pref;
+          onSolarPrefChange?.(pref);
+          renderControls();
+        },
+        solarMap,
+      ),
+    );
+    bodyEl.appendChild(solarCard);
+
+    // 5. Google Session Actions
+    if (profileMeta.uid) {
+      const acctCard = document.createElement("div");
+      acctCard.className = "cb-group-card vx-prof-acct-row";
+      const acctCopy = document.createElement("div");
+      acctCopy.className = "vx-prof-acct-meta";
+      acctCopy.textContent = `Sincronizado con Google (${profileMeta.email || "cuenta activa"})`;
+      const signOutBtn = document.createElement("button");
+      signOutBtn.type = "button";
+      signOutBtn.className = "vx-prof-signout-btn";
+      signOutBtn.textContent = "Cerrar sesión";
+      signOutBtn.addEventListener("click", () => {
+        close();
+        onSignOut?.();
+      });
+      acctCard.appendChild(acctCopy);
+      acctCard.appendChild(signOutBtn);
+      bodyEl.appendChild(acctCard);
+    }
+  }
+
+  function renderActivityTab() {
+    const activeWork = getActiveWork?.() || null;
+
+    if (activeWork) {
+      const liveCard = document.createElement("div");
+      liveCard.className = "cb-group-card vx-act-live-card";
+      const liveLabel = document.createElement("div");
+      liveLabel.className = "vx-prof-field-label";
+      liveLabel.textContent = "Trabajando ahora mismo";
+      const liveTitle = document.createElement("div");
+      liveTitle.className = "vx-act-live-title";
+      liveTitle.textContent = `${activeWork.taskKey ? `${activeWork.taskKey} · ` : ""}${activeWork.taskTitle}`;
+      const liveSub = document.createElement("div");
+      liveSub.className = "vx-act-live-sub";
+      liveSub.textContent = `${activeWork.officeName} · ${activeWork.deskLabel} · ${formatActivityDuration(activeWork.elapsedSec)} en esta sesión`;
+      liveCard.append(liveLabel, liveTitle, liveSub);
+      bodyEl.appendChild(liveCard);
+    }
+
+    const totalSec =
+      activitySessions.reduce((acc, s) => acc + (Number(s.durationSec) || 0), 0) +
+      (activeWork?.elapsedSec || 0);
+
+    const statsCard = document.createElement("div");
+    statsCard.className = "cb-group-card vx-act-stats-grid";
+    const makeStat = (label, value) => {
+      const box = document.createElement("div");
+      box.className = "vx-act-stat";
+      const lbl = document.createElement("span");
+      lbl.className = "vx-act-stat-label";
+      lbl.textContent = label;
+      const val = document.createElement("strong");
+      val.className = "vx-act-stat-val";
+      val.textContent = value;
+      box.append(lbl, val);
+      return box;
+    };
+    statsCard.append(
+      makeStat("Tiempo total", formatActivityDuration(totalSec)),
+      makeStat("Sesiones registradas", String(activitySessions.length)),
+    );
+    bodyEl.appendChild(statsCard);
+
+    // Aggregate time per task
+    const byTask = new Map();
+    for (const sess of activitySessions) {
+      const key = sess.taskId || sess.taskTitle || "task";
+      const prev = byTask.get(key) || {
+        taskKey: sess.taskKey || "",
+        taskTitle: sess.taskTitle || "Tarea VAXUR",
+        source: sess.source || "firestore",
+        officeId: sess.officeId || "",
+        totalSec: 0,
+        count: 0,
+      };
+      prev.totalSec += Number(sess.durationSec) || 0;
+      prev.count += 1;
+      byTask.set(key, prev);
+    }
+    const aggregated = [...byTask.values()].sort((a, b) => b.totalSec - a.totalSec);
+
+    const listCard = document.createElement("div");
+    listCard.className = "cb-group-card";
+    const listTitle = document.createElement("div");
+    listTitle.className = "vx-prof-field-label";
+    listTitle.textContent = "Tiempo invertido por tarea (GitHub / Linear / Despachos)";
+    listCard.appendChild(listTitle);
+
+    if (activityLoading) {
+      const loadingEl = document.createElement("div");
+      loadingEl.className = "vx-act-empty";
+      loadingEl.textContent = "Cargando historial desde Firestore…";
+      listCard.appendChild(loadingEl);
+    } else if (aggregated.length === 0) {
+      const emptyEl = document.createElement("div");
+      emptyEl.className = "vx-act-empty";
+      emptyEl.textContent =
+        "Siéntate en cualquier despacho de Studio, AI, Innova o Numbers y elige una tarea para registrar tu tiempo aquí.";
+      listCard.appendChild(emptyEl);
+    } else {
+      const ul = document.createElement("div");
+      ul.className = "vx-act-list";
+      for (const item of aggregated.slice(0, 12)) {
+        const row = document.createElement("div");
+        row.className = "vx-act-row";
+        const officeLabel = OFFICE_LABELS[item.officeId] || "VAXUR";
+        const left = document.createElement("div");
+        left.className = "vx-act-row-left";
+        const titleDiv = document.createElement("div");
+        titleDiv.className = "vx-act-row-title";
+        titleDiv.textContent = `${item.taskKey ? `${item.taskKey} · ` : ""}${item.taskTitle}`;
+        const metaDiv = document.createElement("div");
+        metaDiv.className = "vx-act-row-meta";
+        metaDiv.textContent = `${officeLabel} · ${String(item.source || "firestore").toUpperCase()} · ${item.count} ${item.count === 1 ? "sesión" : "sesiones"}`;
+        left.appendChild(titleDiv);
+        left.appendChild(metaDiv);
+
+        const timeBadge = document.createElement("span");
+        timeBadge.className = "vx-act-row-time";
+        timeBadge.textContent = formatActivityDuration(item.totalSec);
+
+        row.appendChild(left);
+        row.appendChild(timeBadge);
+        ul.appendChild(row);
+      }
+      listCard.appendChild(ul);
+    }
+    bodyEl.appendChild(listCard);
+  }
+
   function renderControls() {
     bodyEl.innerHTML = "";
+
+    if (activeCategory === "profile") {
+      renderProfileTab();
+      return;
+    }
+
+    if (activeCategory === "activity") {
+      renderActivityTab();
+      return;
+    }
 
     if (activeCategory === "head") {
       const skinCard = document.createElement("div");
@@ -587,7 +930,7 @@ export function createCharacterBuilderController({
           if (BACK_MOUNTED_GEAR.has(accessory)) {
             goalPreviewYaw = 2.45;
           } else {
-            goalPreviewYaw = -0.2;
+            goalPreviewYaw = -0.22;
           }
           applyDraftUpdate({ accessory }, "hop");
         }),
@@ -607,14 +950,17 @@ export function createCharacterBuilderController({
   // ---------------- Input & Footer Listeners ----------------
 
   nameInputEl.addEventListener("input", () => {
-    draft = sanitizeAppearance({ ...draft, name: nameInputEl.value });
+    const cleanVal = nameInputEl.value.slice(0, 24);
+    profileMeta.displayName = cleanVal.trim() || profileMeta.displayName;
+    draft = sanitizeAppearance({ ...draft, name: cleanVal });
+    syncProfileHeaderDOM();
     onChange?.({ ...draft });
   });
 
   nameInputEl.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      commitSave();
+      void commitSave();
     }
   });
 
@@ -637,14 +983,40 @@ export function createCharacterBuilderController({
     triggerCheerReaction("wave");
   });
 
-  function commitSave() {
-    draft = sanitizeAppearance({ ...draft, name: nameInputEl.value });
-    const saved = saveAppearance(draft);
-    onSave?.({ ...saved });
-    close();
+  async function commitSave() {
+    if (isSaving) return;
+    isSaving = true;
+    const labelSpan = saveBtnEl?.querySelector("span");
+    if (labelSpan) labelSpan.textContent = "Guardando…";
+    if (saveBtnEl) saveBtnEl.disabled = true;
+
+    try {
+      const finalName = nameInputEl.value.trim().slice(0, 24);
+      draft = sanitizeAppearance({ ...draft, name: finalName });
+      profileMeta.displayName = finalName || profileMeta.displayName || "VAXUR Member";
+      const savedAppearance = saveAppearance(draft);
+      await onSave?.(
+        { ...savedAppearance },
+        {
+          displayName: profileMeta.displayName,
+          division: profileMeta.division,
+          bio: profileMeta.bio,
+          cameraViewPref: profileMeta.cameraViewPref,
+          solarPref: profileMeta.solarPref,
+          appearance: { ...savedAppearance },
+        },
+      );
+      close();
+    } finally {
+      isSaving = false;
+      if (labelSpan) labelSpan.textContent = "Guardar perfil";
+      if (saveBtnEl) saveBtnEl.disabled = false;
+    }
   }
 
-  saveBtnEl.addEventListener("click", commitSave);
+  saveBtnEl.addEventListener("click", () => {
+    void commitSave();
+  });
 
   dialogEl.addEventListener("close", () => {
     stopPreviewLoop();
@@ -652,13 +1024,41 @@ export function createCharacterBuilderController({
 
   // ---------------- Public Controller API ----------------
 
-  function open(initialAppearance = null) {
+  function setProfile(profile) {
+    if (!profile || typeof profile !== "object") return;
+    profileMeta = {
+      ...profileMeta,
+      uid: profile.uid ?? profileMeta.uid,
+      email: profile.email ?? profileMeta.email,
+      displayName: profile.displayName ?? profileMeta.displayName,
+      photoURL: profile.photoURL ?? profileMeta.photoURL,
+      division: profile.division ?? profileMeta.division,
+      bio: profile.bio ?? profileMeta.bio,
+      level: typeof profile.level === "number" ? profile.level : profileMeta.level,
+      xp: typeof profile.xp === "number" ? profile.xp : profileMeta.xp,
+      cameraViewPref: profile.cameraViewPref ?? profileMeta.cameraViewPref,
+      solarPref: profile.solarPref ?? profileMeta.solarPref,
+    };
+    if (profile.appearance) {
+      draft = sanitizeAppearance(profile.appearance);
+      if (previewRig) previewRig.setAppearance(draft);
+    }
+    syncProfileHeaderDOM();
+    if (dialogEl.open) {
+      renderControls();
+    }
+  }
+
+  function open(initialAppearance = null, profileOverride = null) {
+    if (profileOverride && typeof profileOverride === "object") {
+      setProfile(profileOverride);
+    }
     if (initialAppearance && typeof initialAppearance === "object") {
       draft = sanitizeAppearance(initialAppearance);
-    } else {
+    } else if (!profileOverride?.appearance) {
       draft = loadSavedAppearance();
     }
-    nameInputEl.value = draft.name;
+    nameInputEl.value = draft.name || profileMeta.displayName || "";
     previewYaw = -0.32;
     goalPreviewYaw = -0.32;
     yawVelocity = 0;
@@ -667,6 +1067,7 @@ export function createCharacterBuilderController({
     if (previewRig) {
       previewRig.setAppearance(draft);
     }
+    syncProfileHeaderDOM();
     updateCategoryFraming();
     renderTabs();
     renderControls();
@@ -679,6 +1080,7 @@ export function createCharacterBuilderController({
       }
     }
 
+    void refreshActivitySessions();
     triggerCheerReaction("wave");
     startPreviewLoop();
   }
@@ -740,6 +1142,7 @@ export function createCharacterBuilderController({
     camera = null;
   }
 
+  syncProfileHeaderDOM();
   renderTabs();
   renderControls();
 
@@ -750,6 +1153,7 @@ export function createCharacterBuilderController({
     isOpen,
     getAppearance,
     setAppearance,
+    setProfile,
     dispose,
   };
 }

@@ -1,13 +1,14 @@
 {
-  "name": "GeminIsland",
-  "short_name": "GeminIsland",
-  "description": "Add your contribution to the voxel world!",
+  "name": "VAXUR LAND",
+  "short_name": "VAXUR LAND",
+  "description": "Campus interactivo 3D voxel de VAXUR LAND.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#050807",
+  "theme_color": "#050807",
   "icons": [
-    { "src": "/favicon-32.png", "sizes": "32x32", "type": "image/png" },
-    { "src": "/favicon.png", "sizes": "64x64", "type": "image/png" }
+    { "src": "/favicon.svg?v=vaxur2", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "/favicon-32.png?v=vaxur2", "sizes": "32x32", "type": "image/png" },
+    { "src": "/favicon.png?v=vaxur2", "sizes": "64x64", "type": "image/png" }
   ]
 }

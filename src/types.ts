@@ -309,9 +309,11 @@ export interface WorldStateSnapshot {
 
 export type MultiplayerMode = "walk" | "aerial";
 
-export type MultiplayerAnim = "idle" | "walk" | "run" | "jump" | "ride" | "sit" | "wave";
+export type MultiplayerAnim = "idle" | "walk" | "run" | "crouch" | "jump" | "ride" | "sit" | "wave";
 
 export type MultiplayerEmoteKind = "wave" | "jump" | "cheer";
+
+export type VoiceSignalKind = "offer" | "answer" | "ice" | "voice_join" | "voice_leave";
 
 export interface MultiplayerAppearance {
   skin: string;
@@ -354,6 +356,9 @@ export interface MultiplayerSocketAttachment extends MultiplayerPlayerState {
   joined: boolean;
   connectedAt: number;
   lastSeenAt: number;
+  voiceMuted?: boolean;
+  voiceDeafened?: boolean;
+  voiceSpeaking?: boolean;
 }
 
 export type MultiplayerClientMessage =
@@ -373,6 +378,20 @@ export type MultiplayerClientMessage =
   | {
       t: "emote";
       kind: MultiplayerEmoteKind;
+    }
+  | {
+      t: "voice_signal";
+      room: string;
+      to?: string;
+      kind: VoiceSignalKind;
+      payload?: unknown;
+    }
+  | {
+      t: "voice_state";
+      room: string;
+      muted: boolean;
+      deafened: boolean;
+      speaking: boolean;
     };
 
 export type MultiplayerServerMessage =
@@ -401,6 +420,23 @@ export type MultiplayerServerMessage =
       type: "mp_emote";
       id: string;
       kind: MultiplayerEmoteKind;
+    }
+  | {
+      type: "mp_voice_signal";
+      from: string;
+      fromName: string;
+      room: string;
+      kind: VoiceSignalKind;
+      payload?: unknown;
+    }
+  | {
+      type: "mp_voice_state";
+      id: string;
+      name: string;
+      room: string;
+      muted: boolean;
+      deafened: boolean;
+      speaking: boolean;
     }
   | {
       type: "mp_leave";

@@ -51,7 +51,7 @@ function rotateClosedWaypointsNear(
   });
 }
 
-export const ISLAND_HALF_EXTENT = 163.5;
+export const ISLAND_HALF_EXTENT = 238.0;
 export const ISLAND_SUPERELLIPSE_EXP = 3.1;
 
 export function getIslandCoastWarp(theta: number): number {

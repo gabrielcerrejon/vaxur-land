@@ -7,7 +7,7 @@ import { Vox, buildVoxelMesh, mergeVoxelMeshInstances } from "./vox.js";
 const SKIN_TONES = ["#f5cfa8", "#e6b48a", "#c98e63", "#8d5838", "#f7dcc0"];
 const PANTS_COLORS = ["#394a6d", "#4b4f59", "#6b4f3a", "#3d6b5e", "#54476e"];
 
-const ISLAND_HALF_EXTENT = 163.5;
+const ISLAND_HALF_EXTENT = 238.0;
 const ISLAND_SUPERELLIPSE_EXP = 3.1;
 
 function getIslandInlandMargin(x, z) {
@@ -598,10 +598,10 @@ function getStandardPropProtoMesh(prop) {
     let m = propProtoCache.get("lamp_post");
     if (!m) {
       const v = new Vox(61);
-      v.box(-1, 0, -1, 2, 2, 2, "iron");
-      v.box(0, 2, 0, 1, 13, 1, "iron");
-      v.box(0, 12, 0, 3, 13, 1, "iron");
-      v.box(2, 10, -0.5, 4, 12, 1.5, "warmGlow", 1.5);
+      v.box(-1, 0, -1, 2, 2, 2, "#101714");
+      v.box(0, 2, 0, 1, 13, 1, "#1e2a25");
+      v.box(0, 12, 0, 3, 13, 1, "#2a3b34");
+      v.box(2, 10, -0.5, 4, 12, 1.5, "#00e599", 1.55);
       m = buildVoxelMesh(v, { scale: s });
       propProtoCache.set("lamp_post", m);
     }
@@ -611,10 +611,11 @@ function getStandardPropProtoMesh(prop) {
     let m = propProtoCache.get("bench");
     if (!m) {
       const v = new Vox(71);
-      v.box(-4, 0, -1, -3, 3, 2, "iron");
-      v.box(3, 0, -1, 4, 3, 2, "iron");
-      v.box(-4, 2, -1, 4, 3, 2, "wood");
-      v.box(-4, 3, -1, 4, 5, 0, "woodLight");
+      v.box(-4, 0, -1, -3, 3, 2, "#0d1210");
+      v.box(3, 0, -1, 4, 3, 2, "#0d1210");
+      v.box(-4, 2, -1, 4, 3, 2, "#1c2823");
+      v.box(-4, 3, -1, 4, 5, 0, "#273730");
+      v.box(-3, 2, 2, 3, 3, 2, "#10b981", 0.65);
       m = buildVoxelMesh(v, { scale: s });
       propProtoCache.set("bench", m);
     }

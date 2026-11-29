@@ -1,0 +1,416 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net — default deny all paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------- Hardened Primitives ----------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidHexOrToken(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isValidOfficeId(val) {
+      return val is string && val in ['c-vaxur-studio', 'c-vaxur-ai', 'c-vaxur-innova', 'c-vaxur-numbers'];
+    }
+
+    function isValidAppearance(app) {
+      return app is map
+        && app.keys().hasAll([
+          'name', 'skin', 'hairStyle', 'hairColor',
+          'hatStyle', 'hatColor', 'eyeStyle',
+          'topStyle', 'topColor', 'bottomStyle', 'bottomColor',
+          'shoeColor', 'accessory', 'accessoryColor'
+        ])
+        && app.keys().hasOnly([
+          'name', 'skin', 'hairStyle', 'hairColor',
+          'hatStyle', 'hatColor', 'eyeStyle',
+          'topStyle', 'topColor', 'bottomStyle', 'bottomColor',
+          'shoeColor', 'accessory', 'accessoryColor'
+        ])
+        && app.name is string && app.name.size() <= 24
+        && isValidHexOrToken(app.skin, 16)
+        && isValidHexOrToken(app.hairStyle, 24)
+        && isValidHexOrToken(app.hairColor, 16)
+        && isValidHexOrToken(app.hatStyle, 24)
+        && isValidHexOrToken(app.hatColor, 16)
+        && isValidHexOrToken(app.eyeStyle, 24)
+        && isValidHexOrToken(app.topStyle, 24)
+        && isValidHexOrToken(app.topColor, 16)
+        && isValidHexOrToken(app.bottomStyle, 24)
+        && isValidHexOrToken(app.bottomColor, 16)
+        && isValidHexOrToken(app.shoeColor, 16)
+        && isValidHexOrToken(app.accessory, 24)
+        && isValidHexOrToken(app.accessoryColor, 16);
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'email', 'displayName', 'photoURL',
+          'division', 'bio', 'level', 'xp',
+          'cameraViewPref', 'solarPref', 'appearance',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'photoURL',
+          'division', 'bio', 'level', 'xp',
+          'cameraViewPref', 'solarPref', 'appearance',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.email is string && data.email.size() <= 254
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && data.photoURL is string && data.photoURL.size() <= 512
+        && data.division is string && data.division.size() <= 24
+        && data.division in ['Studio', 'AI', 'Innova', 'Numbers', 'Explorer']
+        && data.bio is string && data.bio.size() <= 160
+        && data.level is int && data.level >= 1 && data.level <= 999
+        && data.xp is int && data.xp >= 0 && data.xp <= 1000000
+        && data.cameraViewPref is string && data.cameraViewPref.size() <= 12
+        && data.cameraViewPref in ['third', 'first']
+        && data.solarPref is string && data.solarPref.size() <= 12
+        && data.solarPref in ['auto', 'dawn', 'day', 'sunset', 'night']
+        && isValidAppearance(data.appearance)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPublicProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'handle', 'division', 'level', 'topColor', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'handle', 'photoURL', 'division', 'level', 'topColor',
+          'online', 'currentRoomId', 'currentDeskId',
+          'activeTaskId', 'activeTaskKey', 'activeTaskTitle', 'activeTaskSource',
+          'workingSinceMs', 'lastSeenMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.handle is string && data.handle.size() >= 1 && data.handle.size() <= 24
+        && (!('photoURL' in data) || isValidOptionalString(data.photoURL, 512))
+        && data.division is string && data.division.size() <= 24
+        && data.division in ['Studio', 'AI', 'Innova', 'Numbers', 'Explorer']
+        && data.level is int && data.level >= 1 && data.level <= 999
+        && isValidHexOrToken(data.topColor, 16)
+        && (!('online' in data) || data.online is bool)
+        && (!('currentRoomId' in data) || isValidOptionalString(data.currentRoomId, 48))
+        && (!('currentDeskId' in data) || isValidOptionalString(data.currentDeskId, 64))
+        && (!('activeTaskId' in data) || isValidOptionalString(data.activeTaskId, 128))
+        && (!('activeTaskKey' in data) || isValidOptionalString(data.activeTaskKey, 48))
+        && (!('activeTaskTitle' in data) || isValidOptionalString(data.activeTaskTitle, 140))
+        && (!('activeTaskSource' in data) || (data.activeTaskSource is string && data.activeTaskSource in ['', 'github', 'linear', 'firestore']))
+        && (!('workingSinceMs' in data) || (data.workingSinceMs is int && data.workingSinceMs >= 0))
+        && (!('lastSeenMs' in data) || (data.lastSeenMs is int && data.lastSeenMs >= 0))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data) {
+      return data.keys().hasAll([
+          'fromUid', 'toUid', 'fromHandle', 'toHandle', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'fromUid', 'toUid', 'fromHandle', 'toHandle', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.fromUid)
+        && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromHandle is string && data.fromHandle.size() >= 1 && data.fromHandle.size() <= 24
+        && data.toHandle is string && data.toHandle.size() >= 1 && data.toHandle.size() <= 24
+        && data.status is string && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendship(data) {
+      return data.keys().hasAll(['uidA', 'uidB', 'users', 'createdAt'])
+        && data.keys().hasOnly(['uidA', 'uidB', 'users', 'createdAt'])
+        && isValidId(data.uidA)
+        && isValidId(data.uidB)
+        && data.uidA != data.uidB
+        && data.users is list
+        && data.users.size() == 2
+        && data.users[0] == data.uidA
+        && data.users[1] == data.uidB
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkTask(data) {
+      return data.keys().hasAll([
+          'officeId', 'deskId', 'title', 'externalKey', 'source',
+          'githubRepo', 'githubUrl', 'linearId', 'linearUrl',
+          'status', 'totalSeconds', 'assignedByUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'officeId', 'deskId', 'title', 'externalKey', 'source',
+          'githubRepo', 'githubUrl', 'linearId', 'linearUrl',
+          'status', 'totalSeconds', 'assignedByUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidOfficeId(data.officeId)
+        && isValidOptionalString(data.deskId, 64)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidOptionalString(data.externalKey, 48)
+        && data.source is string && data.source in ['github', 'linear', 'firestore']
+        && isValidOptionalString(data.githubRepo, 120)
+        && isValidOptionalString(data.githubUrl, 320)
+        && isValidOptionalString(data.linearId, 48)
+        && isValidOptionalString(data.linearUrl, 320)
+        && data.status is string && data.status in ['todo', 'in_progress', 'done']
+        && data.totalSeconds is int && data.totalSeconds >= 0 && data.totalSeconds <= 100000000
+        && isValidId(data.assignedByUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkSession(data) {
+      return data.keys().hasAll([
+          'uid', 'officeId', 'deskId', 'taskId', 'taskKey', 'taskTitle',
+          'source', 'startedAtMs', 'endedAtMs', 'durationSec', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'officeId', 'deskId', 'taskId', 'taskKey', 'taskTitle',
+          'source', 'startedAtMs', 'endedAtMs', 'durationSec', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidOfficeId(data.officeId)
+        && data.deskId is string && data.deskId.size() >= 1 && data.deskId.size() <= 64
+        && data.taskId is string && data.taskId.size() >= 1 && data.taskId.size() <= 128
+        && isValidOptionalString(data.taskKey, 48)
+        && data.taskTitle is string && data.taskTitle.size() >= 1 && data.taskTitle.size() <= 140
+        && data.source is string && data.source in ['github', 'linear', 'firestore']
+        && data.startedAtMs is int && data.startedAtMs >= 0
+        && data.endedAtMs is int && data.endedAtMs >= data.startedAtMs
+        && data.durationSec is int && data.durationSec >= 0 && data.durationSec <= 86400
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // ---------------- Private Owner-Only User Profiles (PII Isolated) ----------------
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == userId
+        && incoming().email == request.auth.token.email
+        && incoming().level == 1
+        && incoming().xp == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'division', 'bio',
+            'cameraViewPref', 'solarPref', 'appearance', 'updatedAt'
+          ])
+          ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['xp', 'level', 'updatedAt'])
+            && incoming().xp >= existing().xp
+            && incoming().xp <= existing().xp + 250
+            && incoming().level >= existing().level
+            && incoming().level <= existing().level + 1
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    // ---------------- Split Non-PII Public Profile Directory & Presence ----------------
+    match /publicProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && request.query.limit <= 60;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidPublicProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'handle', 'photoURL', 'division', 'level', 'topColor',
+          'online', 'currentRoomId', 'currentDeskId',
+          'activeTaskId', 'activeTaskKey', 'activeTaskTitle', 'activeTaskSource',
+          'workingSinceMs', 'lastSeenMs', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // ---------------- Friend Requests ----------------
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && request.query.limit <= 50
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(requestId)
+        && existing().toUid == request.auth.uid
+        && existing().status == 'pending'
+        && isValidFriendRequest(incoming())
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().fromHandle == existing().fromHandle
+        && incoming().toHandle == existing().toHandle
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().status in ['accepted', 'declined']
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+      allow delete: if isVerified()
+        && isValidId(requestId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+    }
+
+    // ---------------- Confirmed Friendships ----------------
+    match /friendships/{pairId} {
+      allow get: if isSignedIn()
+        && isValidId(pairId)
+        && (existing().uidA == request.auth.uid || existing().uidB == request.auth.uid);
+      allow list: if isSignedIn()
+        && request.query.limit <= 60
+        && (request.auth.uid in existing().users);
+
+      allow create: if isVerified()
+        && isValidId(pairId)
+        && isValidFriendship(incoming())
+        && (incoming().uidA == request.auth.uid || incoming().uidB == request.auth.uid)
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(pairId)
+        && (existing().uidA == request.auth.uid || existing().uidB == request.auth.uid);
+    }
+
+    // ---------------- Office Desk Work Tasks (GitHub + Linear + Firestore) ----------------
+    match /workTasks/{taskId} {
+      allow get: if isSignedIn() && isValidId(taskId);
+      allow list: if isSignedIn() && request.query.limit <= 80;
+
+      allow create: if isVerified()
+        && isValidId(taskId)
+        && isValidWorkTask(incoming())
+        && incoming().assignedByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(taskId)
+        && isValidWorkTask(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().totalSeconds >= existing().totalSeconds
+        && incoming().totalSeconds <= existing().totalSeconds + 86400
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'officeId', 'deskId', 'title', 'externalKey', 'source',
+          'githubRepo', 'githubUrl', 'linearId', 'linearUrl',
+          'status', 'totalSeconds', 'assignedByUid', 'updatedAt'
+        ]);
+
+      allow delete: if isVerified()
+        && isValidId(taskId)
+        && existing().assignedByUid == request.auth.uid;
+    }
+
+    // ---------------- Seated Work Time Sessions ----------------
+    match /workSessions/{sessionId} {
+      allow get: if isSignedIn()
+        && isValidId(sessionId)
+        && existing().uid == request.auth.uid;
+      allow list: if isSignedIn()
+        && request.query.limit <= 60
+        && existing().uid == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(sessionId)
+        && isValidWorkSession(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(sessionId)
+        && existing().uid == request.auth.uid
+        && isValidWorkSession(incoming())
+        && incoming().uid == existing().uid
+        && incoming().officeId == existing().officeId
+        && incoming().deskId == existing().deskId
+        && incoming().taskId == existing().taskId
+        && incoming().startedAtMs == existing().startedAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().durationSec >= existing().durationSec
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'endedAtMs', 'durationSec', 'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+  }
+}

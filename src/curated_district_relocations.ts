@@ -8,6 +8,7 @@ import type {
 } from "./types";
 import { ensureSafeCommunityBuildings } from "./safe_community_buildings";
 import { ensureSafeCommunityBuildingsBatch2 } from "./safe_community_buildings_batch2";
+import { applyVaxurLandTransformation } from "./vaxur_campus";
 import { normalizeAndGroundBlueprint } from "./voxel_dsl";
 
 export const QUARRY_BOTANICAL_GARDEN_ID = "c-quarry-botanical-garden";
@@ -567,6 +568,10 @@ export function applyCuratedDistrictRelocations(state: {
   }
 
   if (ensureSafeCommunityBuildingsBatch2({ creations: state.creations, paths: state.paths })) {
+    changed = true;
+  }
+
+  if (applyVaxurLandTransformation(state)) {
     changed = true;
   }
 

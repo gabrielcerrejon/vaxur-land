@@ -6,6 +6,11 @@ import url from "node:url";
 import { createServer as createViteServer } from "vite";
 import { checkIslandContentPolicy } from "./src/content_policy";
 import { type AppEnv, resolveRuntimeEnv } from "./src/env_types";
+import {
+  fetchGitHubIssues,
+  fetchLinearIssues,
+  getIntegrationsStatus,
+} from "./src/integrations_proxy";
 import { resolveWorldLiveFeeds } from "./src/live_feeds";
 import { chooseMoveWithGeminiFlashLite, validateMinigameRequest } from "./src/minigame_ai";
 import { MultiplayerHub } from "./src/multiplayer_hub";
@@ -215,12 +220,37 @@ export async function startServer(customPort?: number) {
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
         }
-        const parsed = await readBoundedJsonBody(request, 32_768);
+        const parsed = await readBoundedJsonBody(request, 65_536);
         if (!parsed.ok) {
           return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
         }
         const syncRes = mpHub.handleHttpSync(parsed.data);
         return jsonResponse(request, syncRes, 200);
+      }
+
+      if (url.pathname === "/api/integrations/status") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        return jsonResponse(request, { ok: true, ...getIntegrationsStatus(env) }, 200);
+      }
+
+      if (url.pathname === "/api/integrations/github") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const repo = sanitizePlainText(url.searchParams.get("repo") ?? "", 120, true);
+        const resData = await fetchGitHubIssues(env, repo);
+        return jsonResponse(request, resData, 200);
+      }
+
+      if (url.pathname === "/api/integrations/linear") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const team = sanitizePlainText(url.searchParams.get("team") ?? "", 20, true);
+        const resData = await fetchLinearIssues(env, team);
+        return jsonResponse(request, resData, 200);
       }
 
       if (url.pathname === "/api/world") {
@@ -476,7 +506,12 @@ export async function startServer(customPort?: number) {
 
       return jsonResponse(request, { ok: false, error: "Not found." }, 404);
     } catch (err) {
-      safeLogError("api_unhandled", err, [env.GEMINI_API_KEY, env.CREATOR_HMAC_SECRET]);
+      safeLogError("api_unhandled", err, [
+        env.GEMINI_API_KEY,
+        env.CREATOR_HMAC_SECRET,
+        env.GITHUB_TOKEN,
+        env.LINEAR_API_KEY,
+      ]);
       return jsonResponse(request, { ok: false, error: "Internal server error." }, 500);
     }
   }
@@ -511,10 +546,20 @@ export async function startServer(customPort?: number) {
     const urlPath = (req.url || "/").split("?")[0];
 
     if (urlPath.startsWith("/api/")) {
-      const env = resolveRuntimeEnv();
-      const webReq = toWebRequest(req);
-      const webRes = await handleApiRequest(webReq, env);
-      await sendWebResponse(res, webRes);
+      try {
+        const env = resolveRuntimeEnv();
+        const webReq = toWebRequest(req);
+        const webRes = await handleApiRequest(webReq, env);
+        await sendWebResponse(res, webRes);
+      } catch (err) {
+        safeLogError("api_transport", err, []);
+        if (!res.headersSent) {
+          res.statusCode = 500;
+          res.setHeader("content-type", "application/json; charset=utf-8");
+          res.setHeader("cache-control", "no-store");
+          res.end(JSON.stringify({ ok: false, error: "Internal server error." }));
+        }
+      }
       return;
     }
 

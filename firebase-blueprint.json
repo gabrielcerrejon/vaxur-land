@@ -1,0 +1,442 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private Google-authenticated VAXUR LAND member profile containing account identity, progression, UI preferences, and voxel avatar aesthetics.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified Google account email address (PII, owner-only).",
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name shown in their profile and world badge.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "photoURL": {
+          "type": "string",
+          "description": "Google account profile picture URL.",
+          "maxLength": 512
+        },
+        "division": {
+          "type": "string",
+          "description": "Selected VAXUR LAND division.",
+          "enum": ["Studio", "AI", "Innova", "Numbers", "Explorer"],
+          "maxLength": 24
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short member bio or specialization note.",
+          "maxLength": 160
+        },
+        "level": {
+          "type": "integer",
+          "description": "Current explorer progression level (1 to 999)."
+        },
+        "xp": {
+          "type": "integer",
+          "description": "Accumulated experience points (0 to 1000000)."
+        },
+        "cameraViewPref": {
+          "type": "string",
+          "description": "Preferred walk camera perspective.",
+          "enum": ["third", "first"],
+          "maxLength": 12
+        },
+        "solarPref": {
+          "type": "string",
+          "description": "Preferred Madrid solar lighting mode.",
+          "enum": ["auto", "dawn", "day", "sunset", "night"],
+          "maxLength": 12
+        },
+        "appearance": {
+          "type": "object",
+          "description": "Voxel character aesthetic configuration (skin, hair, hat, eyes, outfit, gear)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "email",
+        "displayName",
+        "photoURL",
+        "division",
+        "bio",
+        "level",
+        "xp",
+        "cameraViewPref",
+        "solarPref",
+        "appearance",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Non-PII public profile badge & live presence visible to signed-in team members in VAXUR LAND.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "division": {
+          "type": "string",
+          "enum": ["Studio", "AI", "Innova", "Numbers", "Explorer"],
+          "maxLength": 24
+        },
+        "level": {
+          "type": "integer"
+        },
+        "topColor": {
+          "type": "string",
+          "maxLength": 16
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "currentRoomId": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "currentDeskId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "activeTaskId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "activeTaskKey": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "activeTaskTitle": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "activeTaskSource": {
+          "type": "string",
+          "enum": ["", "github", "linear", "firestore"],
+          "maxLength": 16
+        },
+        "workingSinceMs": {
+          "type": "integer"
+        },
+        "lastSeenMs": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "handle",
+        "division",
+        "level",
+        "topColor",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FriendRequest": {
+      "title": "FriendRequest",
+      "description": "Friend request between two authenticated VAXUR LAND members.",
+      "type": "object",
+      "properties": {
+        "fromUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fromHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "toHandle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined"],
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fromUid",
+        "toUid",
+        "fromHandle",
+        "toHandle",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Friendship": {
+      "title": "Friendship",
+      "description": "Confirmed bidirectional friendship pair between two authenticated members.",
+      "type": "object",
+      "properties": {
+        "uidA": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uidB": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "users": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uidA", "uidB", "users", "createdAt"]
+    },
+    "WorkTask": {
+      "title": "WorkTask",
+      "description": "GitHub / Linear / Firestore desk task coordinated inside one of the 4 main VAXUR offices.",
+      "type": "object",
+      "properties": {
+        "officeId": {
+          "type": "string",
+          "enum": ["c-vaxur-studio", "c-vaxur-ai", "c-vaxur-innova", "c-vaxur-numbers"],
+          "maxLength": 32
+        },
+        "deskId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "externalKey": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "source": {
+          "type": "string",
+          "enum": ["github", "linear", "firestore"],
+          "maxLength": 16
+        },
+        "githubRepo": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "githubUrl": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "linearId": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "linearUrl": {
+          "type": "string",
+          "maxLength": 320
+        },
+        "status": {
+          "type": "string",
+          "enum": ["todo", "in_progress", "done"],
+          "maxLength": 16
+        },
+        "totalSeconds": {
+          "type": "integer"
+        },
+        "assignedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "officeId",
+        "deskId",
+        "title",
+        "externalKey",
+        "source",
+        "githubRepo",
+        "githubUrl",
+        "linearId",
+        "linearUrl",
+        "status",
+        "totalSeconds",
+        "assignedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkSession": {
+      "title": "WorkSession",
+      "description": "Tracked seated work session for a member at an office desk.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "officeId": {
+          "type": "string",
+          "enum": ["c-vaxur-studio", "c-vaxur-ai", "c-vaxur-innova", "c-vaxur-numbers"],
+          "maxLength": 32
+        },
+        "deskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "taskId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "taskKey": {
+          "type": "string",
+          "maxLength": 48
+        },
+        "taskTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "source": {
+          "type": "string",
+          "enum": ["github", "linear", "firestore"],
+          "maxLength": 16
+        },
+        "startedAtMs": {
+          "type": "integer"
+        },
+        "endedAtMs": {
+          "type": "integer"
+        },
+        "durationSec": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "officeId",
+        "deskId",
+        "taskId",
+        "taskKey",
+        "taskTitle",
+        "source",
+        "startedAtMs",
+        "endedAtMs",
+        "durationSec",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only user profile documents containing PII (email), progression, UI preferences, and voxel character appearance."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/PublicProfile" },
+      "description": "Split non-PII public profile badges & live presence (online status, office, active desk/task) for authenticated campus members."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend requests exchanged between authenticated members."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/Friendship" },
+      "description": "Accepted bidirectional friendship pairs."
+    },
+    "/workTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/WorkTask" },
+      "description": "GitHub & Linear coordinated tasks assigned to office desks."
+    },
+    "/workSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/WorkSession" },
+      "description": "Tracked time sessions logged while seated at a VAXUR office desk."
+    }
+  }
+}

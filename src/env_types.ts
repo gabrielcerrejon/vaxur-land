@@ -7,6 +7,9 @@ export interface AppEnv {
   FALLBACK_MODEL?: string;
   MINIGAME_MODEL?: string;
   WORLD_STATE_PATH?: string;
+  GITHUB_TOKEN?: string;
+  GITHUB_DEFAULT_REPO?: string;
+  LINEAR_API_KEY?: string;
 }
 
 function sanitizeSecretApiKey(raw?: string | null): string {
@@ -35,5 +38,8 @@ export function resolveRuntimeEnv(): AppEnv {
     FALLBACK_MODEL: process.env.FALLBACK_MODEL?.trim() || "gemini-3.8-flash",
     MINIGAME_MODEL: process.env.MINIGAME_MODEL?.trim() || undefined,
     WORLD_STATE_PATH: process.env.WORLD_STATE_PATH?.trim() || undefined,
+    GITHUB_TOKEN: sanitizeSecretApiKey(process.env.GITHUB_TOKEN) || undefined,
+    GITHUB_DEFAULT_REPO: process.env.GITHUB_DEFAULT_REPO?.trim() || undefined,
+    LINEAR_API_KEY: sanitizeSecretApiKey(process.env.LINEAR_API_KEY) || undefined,
   };
 }

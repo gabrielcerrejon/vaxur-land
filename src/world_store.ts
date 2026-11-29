@@ -355,9 +355,8 @@ export class WorldStore {
         if (Array.isArray(disk.terrainZones) && disk.terrainZones.length > 0) {
           this.terrainZones = disk.terrainZones.slice(0, 28);
         }
-        if (Array.isArray(disk.villagers) && disk.villagers.length > 0) {
-          this.villagers = disk.villagers;
-        }
+        // VAXUR LAND policy: never hydrate fake NPC villagers; only live connected visitors appear
+        this.villagers = [];
         if (Array.isArray(disk.creatorBuilds)) {
           this.creatorBuilds = disk.creatorBuilds;
         }
@@ -1725,17 +1724,8 @@ export class WorldStore {
       }
     }
 
-    const contributors = this.creations.filter((c) => !c.isSeed && !c.isCompanion).length;
-    const maxVillagers = Math.min(18, 6 + contributors * 2);
-    for (const v of patch.newVillagers) {
-      if (this.villagers.length >= maxVillagers) break;
-      const tooClose = this.villagers.some(
-        (ev) => Math.hypot((ev.homeX ?? 0) - v.homeX, (ev.homeZ ?? 0) - v.homeZ) < 2.2,
-      );
-      if (!tooClose) {
-        this.villagers.push(v);
-      }
-    }
+    // VAXUR LAND policy: zero fake NPC villagers — skip patch.newVillagers so only real visitors appear
+    this.villagers = [];
 
     if (patch.weaveNote) {
       this.lastWeaveNote = patch.weaveNote;

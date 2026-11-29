@@ -3,48 +3,62 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>GeminIsland</title>
+    <title>VAXUR LAND</title>
     <meta
       name="description"
-      content="Shared sunlit 3D voxel island where anyone can sculpt animated creations and explore live together."
+      content="VAXUR LAND — Campus interactivo 3D voxel con Studio, AI, Innova, Numbers y una isla viva para explorar."
     />
-    <meta name="theme-color" content="#ffffff" />
+    <meta name="theme-color" content="#050807" />
 
     <!-- Favicons & App Icons -->
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
-    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png" />
-    <link rel="shortcut icon" href="/favicon.ico" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=vaxur2" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=vaxur2" />
+    <link rel="icon" type="image/png" sizes="64x64" href="/favicon.png?v=vaxur2" />
+    <link rel="shortcut icon" href="/favicon.ico?v=vaxur2" />
     <link rel="manifest" href="/site.webmanifest" />
 
     <!-- Open Graph / Apple Messages / WhatsApp / Discord -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="GeminIsland" />
-    <meta property="og:locale" content="en_US" />
-    <meta property="og:title" content="GeminIsland" />
+    <meta property="og:site_name" content="VAXUR LAND" />
+    <meta property="og:locale" content="es_ES" />
+    <meta property="og:title" content="VAXUR LAND" />
     <meta
       property="og:description"
-      content="Shared sunlit 3D voxel island where anyone can sculpt animated creations and explore live together."
+      content="VAXUR LAND — Campus interactivo 3D voxel con Studio, AI, Innova, Numbers y una isla viva para explorar."
     />
 
     <!-- X / Twitter -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="GeminIsland" />
+    <meta name="twitter:title" content="VAXUR LAND" />
     <meta
       name="twitter:description"
-      content="Shared sunlit 3D voxel island where anyone can sculpt animated creations and explore live together."
+      content="VAXUR LAND — Campus interactivo 3D voxel con Studio, AI, Innova, Numbers y una isla viva para explorar."
     />
 
     <!-- Apple Web App -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="GeminIsland" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="VAXUR LAND" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
     <!-- Endless Animated Sunlit Grass Voxel Canvas -->
     <canvas id="world-canvas" aria-label="Shared animated 3D voxel grass world"></canvas>
+
+    <!-- Live Spanish Solar Clock (Europe/Madrid) — click to preview Amanecer / Día / Atardecer / Noche -->
+    <button
+      type="button"
+      id="madrid-time-btn"
+      class="madrid-time-btn"
+      title="Horario de España (Madrid) · Haz clic para previsualizar Amanecer, Día, Atardecer o Noche"
+      aria-label="Cambiar fase solar de Madrid"
+    >
+      <span class="madrid-time-dot" aria-hidden="true"></span>
+      <span id="madrid-time-label">MADRID --:--</span>
+      <span id="madrid-phase-label" class="madrid-phase-label">Auto</span>
+    </button>
 
     <!-- Camera Controls (Desktop + Mobile: Pan / Orbit / Walk + Recentre) -->
     <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Camera controls">
@@ -79,7 +93,7 @@
           id="cam-walk-btn"
           class="cam-mode-btn"
           aria-pressed="false"
-          title="Walk in first person"
+          title="Caminar por VAXUR LAND"
         >
           <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="4.5" r="2" />
@@ -90,6 +104,21 @@
           <span>Walk</span>
         </button>
       </div>
+
+      <button
+        type="button"
+        id="cam-view-btn"
+        class="cam-recenter-btn cam-view-btn"
+        aria-label="Cambiar entre 3ª y 1ª persona (V)"
+        title="Cambiar entre 3ª persona y 1ª persona (tecla V)"
+        hidden
+      >
+        <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12s3.5-6.5 10-6.5S22 12 22 12s-3.5 6.5-10 6.5S2 12 2 12z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        <span id="cam-view-label">3rd</span>
+      </button>
 
       <button
         type="button"
@@ -110,20 +139,35 @@
 
       <button
         type="button"
-        id="avatar-btn"
-        class="cam-recenter-btn cam-avatar-btn"
-        aria-label="Customize character"
-        title="Customize character"
+        id="friends-btn"
+        class="cam-recenter-btn cam-friends-btn"
+        aria-label="Abrir amigos y presencia en línea"
+        title="Amigos, solicitudes y qué está trabajando el equipo"
       >
-        <svg class="cam-icon cam-avatar-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <rect x="7.5" y="3.5" width="9" height="8" rx="2" />
-          <path d="M5.5 20.5v-2.2a3.8 3.8 0 0 1 3.8-3.8h5.4a3.8 3.8 0 0 1 3.8 3.8v2.2" />
+        <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-        <span class="avatar-swatch-dot" id="avatar-swatch-dot" aria-hidden="true"></span>
-        <span>Character</span>
+        <span>Amigos</span>
+        <span id="friends-badge" class="friends-badge" hidden></span>
       </button>
 
-      <div id="online-pill" class="online-pill" title="Players online" hidden>
+      <button
+        type="button"
+        id="avatar-btn"
+        class="cam-recenter-btn cam-avatar-btn"
+        aria-label="Abrir tu perfil de VAXUR"
+        title="Abrir tu perfil, nivel y avatar"
+      >
+        <img id="profile-btn-img" class="profile-btn-img" alt="" hidden />
+        <span class="avatar-swatch-dot" id="avatar-swatch-dot" aria-hidden="true"></span>
+        <span id="profile-btn-label">Profile</span>
+        <span id="profile-btn-lvl" class="profile-btn-lvl" hidden>NVL 1</span>
+      </button>
+
+      <div id="online-pill" class="online-pill" title="Usuarios conectados" hidden>
         <span class="live-dot" aria-hidden="true"></span>
         <span id="online-count">1</span>
       </div>
@@ -142,15 +186,15 @@
     <!-- Mobile First-Person Walk Joystick (forward/back + strafe) -->
     <div id="walk-joystick" class="walk-joystick" aria-label="Walk movement joystick" hidden>
       <svg class="walk-joystick-svg" viewBox="-64 -64 128 128" fill="none" aria-hidden="true">
-        <circle cx="0" cy="0" r="55" stroke="#161b18" stroke-opacity="0.1" stroke-width="1.2" />
+        <circle cx="0" cy="0" r="55" stroke="#00e599" stroke-opacity="0.22" stroke-width="1.2" />
         <polyline id="walk-joy-up" class="walk-joy-chevron" points="-7,-41 0,-49 7,-41" />
         <polyline id="walk-joy-down" class="walk-joy-chevron" points="-7,41 0,49 7,41" />
         <polyline id="walk-joy-left" class="walk-joy-chevron" points="-41,-7 -49,0 -41,7" />
         <polyline id="walk-joy-right" class="walk-joy-chevron" points="41,-7 49,0 41,7" />
         <g id="walk-joystick-knob" transform="translate(0 0)">
-          <circle cx="0" cy="3" r="22" fill="#0f1c12" fill-opacity="0.22" />
-          <circle cx="0" cy="0" r="21.5" fill="#ffffff" stroke="#161b18" stroke-opacity="0.18" stroke-width="1.5" />
-          <circle cx="0" cy="0" r="7.5" fill="#161b18" fill-opacity="0.07" stroke="#161b18" stroke-opacity="0.22" stroke-width="1.4" />
+          <circle cx="0" cy="3" r="22" fill="#000000" fill-opacity="0.45" />
+          <circle cx="0" cy="0" r="21.5" fill="#101c17" stroke="#00e599" stroke-opacity="0.58" stroke-width="1.5" />
+          <circle cx="0" cy="0" r="7.5" fill="#00e599" fill-opacity="0.22" stroke="#00e599" stroke-opacity="0.72" stroke-width="1.4" />
         </g>
       </svg>
     </div>
@@ -248,7 +292,42 @@
       </button>
     </div>
 
-    <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Character customizer"></dialog>
+    <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR LAND"></dialog>
+
+    <div id="vaxur-station-modal" class="vx-station-modal" hidden></div>
+
+    <!-- Discord-Style Interior Voice Dock (auto-appears inside VAXUR Studio / AI / Innova / Numbers) -->
+    <aside id="vaxur-voice-dock" class="vx-voice-dock" aria-label="Sala de voz de oficina" hidden></aside>
+
+    <!-- Friends & Live Online Presence Slide-Over Drawer -->
+    <aside id="vaxur-friends-drawer" class="vx-friends-drawer" aria-label="Amigos y equipo en línea" hidden></aside>
+
+    <!-- Seated Desk Workspace Panel (GitHub + Linear + Firestore Task & Time Tracking) -->
+    <aside id="vaxur-desk-panel" class="vx-desk-panel" aria-label="Escritorio de tareas" hidden></aside>
+
+    <!-- Google Sign-In Gate for VAXUR LAND -->
+    <div id="vaxur-login-gate" class="vx-login-gate" role="dialog" aria-modal="true" aria-labelledby="vx-login-title">
+      <div class="vx-login-card">
+        <div class="vx-login-mark">
+          <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
+        </div>
+        <div class="vx-login-kicker">INNOVACIÓN · DESARROLLO · FUTURO</div>
+        <h1 id="vx-login-title" class="vx-login-title">VAXUR LAND</h1>
+        <p class="vx-login-sub">
+          Accede con tu cuenta de Google para guardar tu perfil, nivel, avatar 3D y preferencias en la nube.
+        </p>
+        <button type="button" id="vx-google-login-btn" class="vx-google-btn">
+          <svg class="vx-google-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
+          </svg>
+          <span id="vx-google-login-label">Continuar con Google</span>
+        </button>
+        <p id="vx-login-error" class="vx-login-error" role="alert" hidden></p>
+      </div>
+    </div>
 
     <script type="module" src="/client/app.js"></script>
   </body>
