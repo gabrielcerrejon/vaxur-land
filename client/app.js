@@ -67,6 +67,7 @@ const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
 const profileBtnLabel = document.getElementById("profile-btn-label");
+const profileBtnSep = document.getElementById("profile-btn-sep");
 const profileBtnRole = document.getElementById("profile-btn-role");
 const onlinePill = document.getElementById("online-pill");
 const onlineCountEl = document.getElementById("online-count");
@@ -113,10 +114,13 @@ function syncMadridTimeBadge(info) {
   }
   madridTimeBtn.hidden = false;
   if (madridTimeLabel) {
-    madridTimeLabel.textContent = `MAD ${info.timeText || "--:--"}`;
+    madridTimeLabel.textContent = `MADRID ${info.timeText || "--:--"}`;
   }
   if (madridPhaseLabel) {
-    madridPhaseLabel.textContent = info.phaseLabel || "Estudio HQ";
+    madridPhaseLabel.textContent =
+      info.override && info.override !== "auto"
+        ? `${info.phaseLabel} (Vista)`
+        : info.phaseLabel || "Auto";
   }
 }
 
@@ -279,10 +283,10 @@ function syncAvatarSwatchDot(app) {
   avatarSwatchDot.style.backgroundColor = swatchColor;
 }
 
-function resolveProfileRoleTag(profile) {
-  const raw = String(profile?.role || profile?.division || "").trim();
-  if (!raw || raw.toLowerCase() === "explorer") return "ADMIN";
-  return raw.slice(0, 14).toUpperCase();
+function formatDivisionRole(division) {
+  const raw = String(division || "").trim();
+  if (!raw || raw === "Explorer") return "HQ";
+  return raw.toUpperCase();
 }
 
 function syncProfileButtonUI(profile) {
@@ -294,40 +298,35 @@ function syncProfileButtonUI(profile) {
     if (profileBtnImg) profileBtnImg.hidden = true;
     if (avatarSwatchDot) avatarSwatchDot.hidden = false;
   }
-  const displayName =
-    profile?.appearance?.name ||
-    profile?.displayName ||
-    "Vaxur ADMIN";
-  const roleTag = resolveProfileRoleTag(profile);
   if (profileBtnLabel) {
-    profileBtnLabel.textContent = displayName.slice(0, 18);
+    const shortName = profile?.appearance?.name || profile?.displayName || "Perfil";
+    profileBtnLabel.textContent = shortName.slice(0, 18);
   }
   if (profileBtnRole) {
-    profileBtnRole.textContent = roleTag;
+    if (profile) {
+      profileBtnRole.textContent = formatDivisionRole(profile.division);
+      profileBtnRole.hidden = false;
+      if (profileBtnSep) profileBtnSep.hidden = false;
+    } else {
+      profileBtnRole.hidden = true;
+      if (profileBtnSep) profileBtnSep.hidden = true;
+    }
   }
-  engine?.setLocalProfileMeta?.({
-    name: displayName.slice(0, 20),
-    role: roleTag,
-  });
 }
 
 function syncWalkPerspectiveUI() {
   // 1st-person view removed: walking is strictly 3rd-person always
 }
 
-async function rewardExplorationXp(amount, reasonLabel) {
+async function rewardExplorationXp(amount) {
   if (!currentUser || !currentProfile) return;
   try {
-    const prevLevel = currentProfile.level || 1;
     const updated = await grantExplorerXp(currentProfile, amount);
     currentProfile = updated;
     characterBuilder?.setProfile?.(currentProfile);
     syncProfileButtonUI(currentProfile);
-    if (updated.level > prevLevel) {
-      showToast(`¡Subiste a Nivel ${updated.level}! (+${amount} XP · ${reasonLabel})`, 3800);
-    }
   } catch {
-    // Non-blocking XP reward
+    // Non-blocking background activity persistence
   }
 }
 
@@ -475,10 +474,10 @@ engine = createMeadowWorldEngine(
         if (!peer) hoverCard.hidden = true;
         return;
       }
-      hoverName.textContent = peer.name || "Explorer";
-      hoverFeed.textContent = `${peer.division || "Explorer"} · NVL ${peer.level || 1}`;
+      hoverName.textContent = peer.name || "Miembro HQ";
+      hoverFeed.textContent = `${formatDivisionRole(peer.division)} · Equipo VAXUR HQ`;
       hoverFeed.hidden = false;
-      hoverStatus.textContent = "Clic para ver perfil o añadir amigo";
+      hoverStatus.textContent = "Clic para ver ficha o conectar";
       hoverCard.style.left = `${clientX}px`;
       hoverCard.style.top = `${clientY}px`;
       hoverCard.hidden = false;
@@ -925,7 +924,7 @@ function renderRoomChatLog() {
     .slice(-30)
     .map(
       (m) =>
-        `<div class="vx-chat-msg"><strong>${escapeChatHtml(m.fromHandle || m.name || "Miembro")}:</strong><span>${escapeChatHtml(m.text)}</span></div>`,
+        `<div class="vx-chat-msg"><strong>${escapeChatHtml(m.fromHandle || m.name || "Miembro HQ")}:</strong><span>${escapeChatHtml(m.text)}</span></div>`,
     )
     .join("");
   chatLogEl.scrollTop = chatLogEl.scrollHeight;
@@ -966,7 +965,7 @@ function appendChatMessage(senderName, text) {
     return;
   }
   localFallbackChatMessages.push({
-    fromHandle: senderName || "Miembro",
+    fromHandle: senderName || "Miembro HQ",
     text,
     createdAtMs: now,
   });
@@ -976,7 +975,7 @@ function appendChatMessage(senderName, text) {
   renderRoomChatLog();
 }
 
-let chatCollapsed = true;
+let chatCollapsed = window.innerWidth <= 820 || window.innerHeight <= 540;
 
 function applyChatCollapsedState() {
   chatWrapEl?.classList.toggle("is-collapsed", chatCollapsed);
@@ -1010,17 +1009,17 @@ function renderPlayerInteractionCard() {
   const rel = targetUid ? workspaceUI?.getRelationshipWithUid?.(targetUid) : "none";
   const dirInfo = targetUid ? workspaceUI?.getDirectoryProfile?.(targetUid) : null;
   const roomId = peer.room || dirInfo?.currentRoomId || "";
-  const locText = roomId ? `En ${OFFICE_NAMES[roomId] || roomId}` : "En el mapa exterior";
+  const locText = roomId ? `En ${OFFICE_NAMES[roomId] || roomId}` : "En el campus exterior";
 
   let friendBtnHtml = "";
   if (rel === "friend") {
-    friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled>✓ Amigos</button>`;
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled>✓ En tu equipo</button>`;
   } else if (rel === "outgoing") {
     friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled>Solicitud enviada</button>`;
   } else if (rel === "incoming") {
-    friendBtnHtml = `<button type="button" class="vx-player-card-btn is-primary" data-pc-action="accept">Aceptar solicitud</button>`;
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn is-primary" data-pc-action="accept">Aceptar conexión</button>`;
   } else if (targetUid) {
-    friendBtnHtml = `<button type="button" class="vx-player-card-btn is-primary" data-pc-action="add">+ Añadir amigo</button>`;
+    friendBtnHtml = `<button type="button" class="vx-player-card-btn is-primary" data-pc-action="add">+ Conectar</button>`;
   } else {
     friendBtnHtml = `<button type="button" class="vx-player-card-btn" disabled title="El usuario aún no ha iniciado sesión con Google">Sin cuenta Google</button>`;
   }
@@ -1040,8 +1039,8 @@ function renderPlayerInteractionCard() {
       <div class="vx-player-card-id">
         <span class="vx-player-card-avatar">${escapeChatHtml(initial)}</span>
         <div class="vx-player-card-meta">
-          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Explorer")}</div>
-          <div class="vx-player-card-sub">${escapeChatHtml(peer.division || "Explorer")} · NVL ${peer.level || 1} · ${escapeChatHtml(locText)}</div>
+          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Miembro HQ")}</div>
+          <div class="vx-player-card-sub">${escapeChatHtml(formatDivisionRole(peer.division))} • ${escapeChatHtml(locText)}</div>
         </div>
       </div>
       <button type="button" class="vx-icon-close" data-pc-action="close" aria-label="Cerrar">×</button>
@@ -1073,12 +1072,12 @@ playerCardEl?.addEventListener("click", async (ev) => {
   if (action === "wave") {
     engine?.triggerLocalWave?.();
     mpClient?.sendEmote("wave");
-    showToast(`Saludaste a ${selectedRemotePeer.name || "Explorer"}`, 2200);
+    showToast(`Saludaste a ${selectedRemotePeer.name || "tu compañero"}`, 2200);
     return;
   }
   if (action === "dm") {
     const uid = selectedRemotePeer.uid;
-    const name = selectedRemotePeer.name || "Explorer";
+    const name = selectedRemotePeer.name || "Miembro HQ";
     closePlayerInteractionCard();
     if (uid) workspaceUI?.openDirectChatWith?.(uid, name);
     return;
@@ -2018,7 +2017,7 @@ function handleWorldMessage(msg) {
       msg.creation.id !== myCreationId &&
       uiState !== "building"
     ) {
-      showToast(`Someone added "${msg.creation.name}" to VAXUR HQ!`, 4200);
+      showToast(`Se ha añadido "${msg.creation.name}" a VAXUR HQ`, 4200);
     }
   }
 }
@@ -2054,7 +2053,7 @@ if (!isOgCapture) {
     onPeerChat(chatMsg) {
       if (!chatMsg?.id || !chatMsg?.text) return;
       engine?.showRemotePlayerChatBubble?.(chatMsg.id, chatMsg.text);
-      appendChatMessage(chatMsg.name || "Explorer", chatMsg.text);
+      appendChatMessage(chatMsg.name || "Miembro HQ", chatMsg.text);
     },
     onPeerLeave(id, msg) {
       engine?.removeRemotePlayer?.(id);

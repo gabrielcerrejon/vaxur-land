@@ -14,21 +14,6 @@ const ONBOARDING_STORAGE_PREFIX = "vaxur_land_onboarding_v2_";
 
 const DIVISION_CARDS = [
   {
-    id: "ADMIN",
-    title: "ADMIN · Dirección HQ",
-    desc: "Gestión de plataforma, arquitectura y operaciones",
-  },
-  {
-    id: "DEV",
-    title: "DEV · Ingeniería",
-    desc: "Desarrollo de software, sistemas y despliegue",
-  },
-  {
-    id: "SOPORTE",
-    title: "SOPORTE · Operaciones",
-    desc: "Atención técnica, incidencias y continuidad",
-  },
-  {
     id: "Studio",
     title: "VAXUR Studio",
     desc: "Diseño, producto y arquitectura digital",
@@ -41,105 +26,110 @@ const DIVISION_CARDS = [
   {
     id: "Innova",
     title: "VAXUR Innova",
-    desc: "I+D, diseño técnico y prototipado",
+    desc: "I+D, laboratorio y aceleración tecnológica",
   },
   {
     id: "Numbers",
     title: "VAXUR Numbers",
     desc: "Datos, analítica y sistemas cuantitativos",
   },
+  {
+    id: "Explorer",
+    title: "VAXUR HQ · General",
+    desc: "Dirección, operaciones, soporte y equipo transversal",
+  },
 ];
 
 const SOLAR_OPTIONS = [
-  { id: "auto", label: "Estudio HQ (Auto)" },
-  { id: "day", label: "Estudio HQ" },
-  { id: "sunset", label: "Grafito" },
-  { id: "night", label: "Nocturno" },
+  { id: "auto", label: "Auto (Madrid)" },
+  { id: "day", label: "Día" },
+  { id: "sunset", label: "Atardecer" },
+  { id: "night", label: "Noche" },
 ];
 
 const TOUR_STEPS = [
   {
     id: "planet",
-    kicker: "01 · CUARTEL GENERAL VAXUR // HQ",
-    title: "Plataforma virtual técnica sobre plano CAD 3D",
-    body: "Estás observando el cuartel general de VAXUR HQ desde vista isométrica sobre una plataforma brutalista de hormigón y acero con cuadrícula técnica. En el centro se eleva el monolito luminoso VAXUR // HQ, portal directo a vaxur.es.",
+    kicker: "01 · EL CAMPUS VAXUR HQ",
+    title: "Un campus corporativo 3D vivo en tiempo real",
+    body: "Estás sobrevolando el campus abierto de VAXUR HQ. La luz natural se sincroniza con la hora solar real de Madrid — puedes alternar entre Auto, Amanecer, Día, Atardecer o Noche desde el reloj superior izquierdo. En el centro se alza la Gran Fuente Corporativa VAXUR // HQ, portal directo a vaxur.es.",
     highlights: [
-      { label: "Iluminación", text: "Alterna Estudio HQ, Grafito, Alba Acero o Nocturno arriba a la izquierda" },
-      { label: "Monolito Central", text: "Pulsa E o haz clic en VAXUR // HQ para abrir el portal" },
+      { label: "Reloj Madrid", text: "Cambia la iluminación solar en directo" },
+      { label: "Fuente VAXUR // HQ", text: "Pulsa E o haz clic para abrir vaxur.es" },
     ],
-    focus: { creationId: "c-vaxur-central-fountain", zoom: 1.35 },
+    focus: { creationId: "c-vaxur-central-fountain", zoom: 1.12 },
   },
   {
     id: "offices",
-    kicker: "02 · PABELLONES ARQUITECTÓNICOS",
-    title: "Anfiteatro, Studio, AI e Innova",
-    body: "Alrededor del monolito se articulan el Anfiteatro abierto con pantalla holográfica (Numbers), el Pabellón acristalado de reuniones (Studio), el Laboratorio Neural (AI) y el Estudio de diseño técnico (Innova). Acércate y pulsa E para entrar en cualquiera.",
+    kicker: "02 · LAS 4 SEDES CORPORATIVAS",
+    title: "Studio, AI, Innova y Numbers",
+    body: "Alrededor de la plaza central se levantan las 4 sedes arquitectónicas de VAXUR en vidrio y hormigón. Todas tienen interiores 3D transitables con estaciones interactivas y 6 escritorios de trabajo. Acércate a la entrada de cualquiera y pulsa E para entrar.",
     officePreviewChips: [
-      { id: "c-vaxur-numbers", label: "Anfiteatro · Numbers" },
-      { id: "c-vaxur-studio", label: "Pabellón · Studio" },
-      { id: "c-vaxur-ai", label: "Laboratorio · AI" },
-      { id: "c-vaxur-innova", label: "Estudio · Innova" },
+      { id: "c-vaxur-studio", label: "VAXUR Studio" },
+      { id: "c-vaxur-ai", label: "VAXUR AI" },
+      { id: "c-vaxur-innova", label: "VAXUR Innova" },
+      { id: "c-vaxur-numbers", label: "VAXUR Numbers" },
     ],
     highlights: [
-      { label: "Entrar / Salir", text: "Pulsa E en el umbral esmeralda o usa el botón Salir de la sala" },
-      { label: "Vista Interior Pan", text: "Explora cada sala desde arriba con corte automático de muros" },
+      { label: "Entrar / Salir", text: "Pulsa E en el umbral o usa Salir de la sala" },
+      { label: "Vista Interior Pan", text: "Explora cada oficina desde arriba sin salir de la sala" },
     ],
-    focus: { creationId: "c-vaxur-numbers", zoom: 1.48 },
+    focus: { creationId: "c-vaxur-studio", zoom: 1.38 },
   },
   {
     id: "controls",
     kicker: "03 · NAVEGACIÓN PAN Y WALK",
-    title: "Control de precisión en ordenador y móvil",
-    body: "Usa el HUD técnico superior para alternar entre Pan (paneo + orbitar con clic derecho o Shift) y Walk (3ª persona). Incluso en vista Pan puedes mover tu avatar con las flechas o WASD, entrar en pabellones y cambiar a vista panorámica interior sin salir de la sala.",
+    title: "Explora desde arriba o camina en 3ª persona",
+    body: "Alterna arriba entre Pan (paneo y orbitar unificados) y Walk (siempre en 3ª persona). Incluso en vista Pan puedes mover tu avatar con las flechas o WASD, entrar en las oficinas y usar la vista panorámica interior sin salir de la sala. Al hacer zoom in bajarás automáticamente a Walk.",
     highlights: [
-      { label: "Modo Pan", text: "Arrastrar = Pan · Clic der. / Shift = Orbitar · Flechas / WASD = mover avatar · E = interactuar" },
-      { label: "Modo Walk", text: "3ª persona · Zoom in automático · Esc vuelve a Pan sin sacarte de la sala" },
+      { label: "Vista Pan", text: "Arrastrar = Pan · Clic der. / Shift = Orbitar · Flechas / WASD = mover avatar · E = entrar" },
+      { label: "Vista Walk y Móvil", text: "3ª persona · Espacio saltar · Esc vuelve a Pan sin sacarte de la sala" },
     ],
-    focus: { creationId: "c-vaxur-ai", zoom: 1.45 },
+    focus: { creationId: "c-vaxur-ai", zoom: 1.32 },
   },
   {
     id: "multiplayer",
-    kicker: "04 · EQUIPO, PRESENCIA Y CHAT",
-    title: "Presencia en directo con roles y auras de estado",
-    body: "Cada miembro del equipo aparece con su rol (ej. ADMIN, DEV, SOPORTE) y una peana luminosa blanca o verde esmeralda según esté activo o en llamada. Abre el panel Equipo arriba o la barra inferior Chat • Vaxur HQ para coordinarte.",
+    kicker: "04 · EQUIPO, CHAT Y CONEXIONES",
+    title: "Conecta físicamente con el equipo en línea",
+    body: "Verás a los demás miembros del equipo caminando en tiempo real por el campus y dentro de las sedes con su nombre y rol. Apunta o toca cualquier avatar para ver su ficha, saludarle, conectar o abrir un chat privado 1 a 1.",
     highlights: [
-      { label: "Chat • Vaxur HQ (T)", text: "Barra inferior discreta con canales por sede y mensajes privados" },
-      { label: "Panel Equipo", text: "Directorio en vivo, conexiones, chat 1 a 1 y botón Ir a su sala" },
+      { label: "Chat • Vaxur HQ (T)", text: "Canal general y por oficina, con bocadillos 3D sobre tu avatar" },
+      { label: "Panel Equipo", text: "Directorio en vivo, conexiones, chat privado y botón Ir a su sala" },
     ],
-    focus: { creationId: "c-vaxur-innova", zoom: 1.45 },
+    focus: { creationId: "c-vaxur-innova", zoom: 1.34 },
   },
   {
     id: "voice",
-    kicker: "05 · SALAS DE VOZ POR PABELLÓN",
-    title: "Audio espacial por oficina en tiempo real",
-    body: "Al entrar en cualquier pabellón se activa automáticamente su canal de voz WebRTC. El aura bajo tu avatar se ilumina en esmeralda al hablar y puedes silenciar el micrófono o ensordecer audio en un clic.",
+    kicker: "05 · SALAS DE VOZ POR SEDE",
+    title: "Audio en directo por edificio",
+    body: "Al entrar en VAXUR Studio, AI, Innova o Numbers se activa automáticamente la sala de voz WebRTC de ese edificio. Habla en directo con el equipo que esté en tu misma sede, silencia tu micrófono o ensordece el audio cuando necesites foco.",
     highlights: [
-      { label: "Voz por sala", text: "Comunicación aislada para el equipo dentro de tu mismo pabellón" },
-      { label: "Controles rápidos", text: "Conectar, silenciar micro, ensordecer y estado en vivo" },
+      { label: "Voz por sala", text: "Solo escuchas al equipo que comparte sede contigo" },
+      { label: "Controles rápidos", text: "Conectar, silenciar micro, ensordecer y estado de voz en vivo" },
     ],
-    focus: { creationId: "c-vaxur-studio", zoom: 1.48 },
+    focus: { creationId: "c-vaxur-numbers", zoom: 1.4 },
   },
   {
     id: "coop",
     kicker: "06 · TRABAJO COOPERATIVO, GITHUB Y LINEAR",
-    title: "Mesas técnicas sincronizadas con tus repositorios",
-    body: "Dentro de cada pabellón dispones de 6 puestos ejecutivos. Siéntate con E para abrir tu consola colaborativa: gestiona tareas en Firestore o vincula GitHub Issues y Linear con cronómetro de sesión en vivo.",
+    title: "Siéntate en un puesto y sincroniza tu trabajo",
+    body: "Dentro de cada sede hay 6 despachos ejecutivos. Acércate a una silla y pulsa E para sentarte: abrirás el panel colaborativo donde gestionas tareas en Firestore o conectas GitHub Issues y Linear con cronómetro en vivo.",
     highlights: [
-      { label: "GitHub & Linear", text: "Asigna issues en directo a tu estación de trabajo" },
-      { label: "Visibilidad de equipo", text: "Tu tarea activa y sala aparecen en el directorio Equipo" },
+      { label: "GitHub & Linear", text: "Importa issues y asígnalos a tu puesto actual" },
+      { label: "Estado en equipo", text: "Tu tarea activa y sala aparecen en el Directorio Equipo" },
     ],
-    focus: { creationId: "c-vaxur-innova", zoom: 1.56 },
+    focus: { creationId: "c-vaxur-studio", zoom: 1.56 },
   },
   {
     id: "progression",
-    kicker: "07 · CABINAS FOCUS Y PERFIL",
-    title: "Cabinas acristaladas individuales listas para trabajar",
-    body: "En el perímetro del plano CAD encontrarás 8 cabinas individuales acristaladas para proyectos y trabajo en foco. Edita tu perfil, rol y apariencia desde la barra superior en cualquier momento.",
+    kicker: "07 · PABELLONES, TRANSPORTE Y PERFIL",
+    title: "Explora todo el campus abierto de VAXUR HQ",
+    body: "Rodeando las sedes descubrirás 8 Pabellones de Proyecto, arquitectura corporativa moderna y lanzaderas transitables. Edita tu perfil, división o apariencia desde la barra superior cuando quieras.",
     highlights: [
-      { label: "Perfil técnico", text: "Actualiza tu nombre, rol, vestimenta o repite esta guía" },
-      { label: "Listo para entrar", text: "Pulsa Finalizar para iniciar el acceso a VAXUR HQ" },
+      { label: "Perfil en la nube", text: "Cambia tu avatar, división o repite esta guía cuando quieras" },
+      { label: "Todo listo", text: "Pulsa Finalizar para iniciar el acceso a VAXUR HQ" },
     ],
-    focus: { creationId: "c-vaxur-project-plot-01", zoom: 1.42 },
+    focus: { creationId: "c-vaxur-project-plot-01", zoom: 1.25 },
   },
 ];
 
@@ -202,15 +192,59 @@ export function createOnboardingAndTourController({
   let miniScene = null;
   let miniCamera = null;
   let miniRig = null;
+  let miniResizeObserver = null;
   let miniRaf = 0;
-  let miniTurntableYaw = 0.42;
+  let miniTurntableYaw = -0.22;
+  let miniGoalYaw = -0.22;
+  let miniYawVelocity = 0;
   let miniDragging = false;
+  let miniDragPointerId = null;
   let miniDragLastX = 0;
+  let miniDragMoved = 0;
+  let miniHopY = 0;
+  let miniHopVy = 0;
+  let miniWaveTimer = 0;
+  let miniPedestalGeo = null;
+  let miniPedestalMat = null;
+  let miniDiscGeo = null;
+  let miniDiscMat = null;
+
+  const BACK_GEAR_SET = new Set(["backpack", "wings", "jetpack"]);
+
+  // Prevent keyboard events inside Login / Onboarding from leaking to the 3D world
+  if (gateEl) {
+    const stopGateKeys = (e) => {
+      if (mode === "checking" || mode === "login" || mode === "onboarding") {
+        e.stopPropagation();
+      }
+    };
+    gateEl.addEventListener("keydown", stopGateKeys);
+    gateEl.addEventListener("keyup", stopGateKeys);
+  }
+
+  function triggerMiniCheer(kind = "hop") {
+    if (kind === "wave") {
+      miniWaveTimer = 1.8;
+      miniHopVy = Math.max(miniHopVy, 1.9);
+      miniHopY = Math.max(miniHopY, 0.01);
+    } else {
+      miniHopVy = 2.2;
+      miniHopY = Math.max(miniHopY, 0.01);
+    }
+  }
 
   function disposeMiniPreview() {
     if (miniRaf) {
       cancelAnimationFrame(miniRaf);
       miniRaf = 0;
+    }
+    if (miniResizeObserver) {
+      try {
+        miniResizeObserver.disconnect();
+      } catch {
+        // ignore
+      }
+      miniResizeObserver = null;
     }
     if (miniRig) {
       try {
@@ -220,6 +254,18 @@ export function createOnboardingAndTourController({
       }
       miniRig = null;
     }
+    try {
+      miniPedestalGeo?.dispose();
+      miniPedestalMat?.dispose();
+      miniDiscGeo?.dispose();
+      miniDiscMat?.dispose();
+    } catch {
+      // ignore
+    }
+    miniPedestalGeo = null;
+    miniPedestalMat = null;
+    miniDiscGeo = null;
+    miniDiscMat = null;
     if (miniRenderer) {
       try {
         miniRenderer.dispose();
@@ -232,6 +278,18 @@ export function createOnboardingAndTourController({
     miniScene = null;
     miniCamera = null;
     miniDragging = false;
+    miniDragPointerId = null;
+  }
+
+  function syncMiniCanvasSize(canvasEl) {
+    if (!miniRenderer || !miniCamera || !canvasEl) return;
+    const rect = canvasEl.getBoundingClientRect();
+    const w = Math.max(150, Math.round(rect.width || 210));
+    const h = Math.max(165, Math.round(rect.height || 240));
+    miniRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    miniRenderer.setSize(w, h, false);
+    miniCamera.aspect = w / h;
+    miniCamera.updateProjectionMatrix();
   }
 
   function mountMiniPreview(canvasEl) {
@@ -245,50 +303,85 @@ export function createOnboardingAndTourController({
         alpha: true,
         powerPreference: "default",
       });
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
-      const rect = canvasEl.getBoundingClientRect();
-      const w = Math.max(200, Math.round(rect.width || 260));
-      const h = Math.max(200, Math.round(rect.height || 260));
-      renderer.setSize(w, h, false);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.06;
+      renderer.setClearColor(0x000000, 0);
 
       const scene = new THREE.Scene();
-      const camera = new THREE.PerspectiveCamera(34, w / h, 0.1, 40);
-      camera.position.set(0, 1.48, 3.65);
-      camera.lookAt(0, 0.94, 0);
+      const camera = new THREE.PerspectiveCamera(36, 210 / 240, 0.1, 40);
+      camera.position.set(0, 1.24, 4.15);
+      camera.lookAt(0, 1.06, 0);
 
-      const hemi = new THREE.HemisphereLight(0xffffff, 0xdbe3ee, 1.35);
+      const hemi = new THREE.HemisphereLight(0xffffff, 0xd8e2ee, 1.45);
       scene.add(hemi);
-      const key = new THREE.DirectionalLight(0xffffff, 1.3);
-      key.position.set(3, 5, 4);
+      const key = new THREE.DirectionalLight(0xfffaf0, 1.75);
+      key.position.set(3.2, 5.4, 4.2);
       scene.add(key);
-      const rim = new THREE.DirectionalLight(0xdbeafe, 0.55);
-      rim.position.set(-3, 3, -3);
+      const fill = new THREE.DirectionalLight(0xdbeafe, 0.65);
+      fill.position.set(-3.4, 2.8, 2.5);
+      scene.add(fill);
+      const rim = new THREE.DirectionalLight(0x94a3b8, 0.45);
+      rim.position.set(-1.5, 3.6, -3.8);
       scene.add(rim);
 
-      const disc = new THREE.Mesh(
-        new THREE.CircleGeometry(0.95, 32),
-        new THREE.MeshBasicMaterial({
-          color: 0x0f172a,
-          transparent: true,
-          opacity: 0.08,
-        }),
-      );
+      miniPedestalGeo = new THREE.CylinderGeometry(0.74, 0.8, 0.08, 32);
+      miniPedestalMat = new THREE.MeshStandardMaterial({
+        color: "#e2e8f0",
+        roughness: 0.48,
+        metalness: 0.14,
+      });
+      const pedestal = new THREE.Mesh(miniPedestalGeo, miniPedestalMat);
+      pedestal.position.y = -0.042;
+      scene.add(pedestal);
+
+      miniDiscGeo = new THREE.CircleGeometry(0.68, 32);
+      miniDiscMat = new THREE.MeshBasicMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.09,
+        depthWrite: false,
+      });
+      const disc = new THREE.Mesh(miniDiscGeo, miniDiscMat);
       disc.rotation.x = -Math.PI * 0.5;
-      disc.position.y = 0.01;
+      disc.position.y = 0.004;
       scene.add(disc);
 
-      const rig = buildCharacterAvatarRig(draftAppearance);
+      const rig = buildCharacterAvatarRig(draftAppearance, {
+        isLocalPlayer: false,
+        scale: 0.145,
+        castShadow: false,
+        enableOutline: false,
+      });
       scene.add(rig.root);
 
       miniRenderer = renderer;
       miniScene = scene;
       miniCamera = camera;
       miniRig = rig;
+      miniTurntableYaw = -0.22;
+      miniGoalYaw = -0.22;
+      miniYawVelocity = 0;
+      miniHopY = 0;
+      miniHopVy = 0;
+      miniWaveTimer = 1.4;
+
+      syncMiniCanvasSize(canvasEl);
+      requestAnimationFrame(() => syncMiniCanvasSize(canvasEl));
+
+      if (typeof ResizeObserver !== "undefined") {
+        miniResizeObserver = new ResizeObserver(() => {
+          syncMiniCanvasSize(canvasEl);
+        });
+        miniResizeObserver.observe(canvasEl);
+      }
 
       canvasEl.addEventListener("pointerdown", (e) => {
         miniDragging = true;
+        miniDragPointerId = e.pointerId;
         miniDragLastX = e.clientX;
+        miniDragMoved = 0;
+        miniYawVelocity = 0;
         try {
           canvasEl.setPointerCapture(e.pointerId);
         } catch {
@@ -296,35 +389,69 @@ export function createOnboardingAndTourController({
         }
       });
       canvasEl.addEventListener("pointermove", (e) => {
-        if (!miniDragging) return;
+        if (!miniDragging || e.pointerId !== miniDragPointerId) return;
         const dx = e.clientX - miniDragLastX;
         miniDragLastX = e.clientX;
-        miniTurntableYaw += dx * 0.012;
+        miniDragMoved += Math.abs(dx);
+        const delta = dx * 0.013;
+        miniTurntableYaw += delta;
+        miniGoalYaw = miniTurntableYaw;
+        miniYawVelocity = delta * 22;
       });
-      const stopDrag = () => {
+      const stopDrag = (e) => {
+        if (!miniDragging || (miniDragPointerId !== null && e.pointerId !== miniDragPointerId)) return;
         miniDragging = false;
+        miniDragPointerId = null;
+        if (miniDragMoved < 5) {
+          triggerMiniCheer("wave");
+        }
       };
       canvasEl.addEventListener("pointerup", stopDrag);
       canvasEl.addEventListener("pointercancel", stopDrag);
 
       let lastTs = performance.now();
+      let elapsed = 0;
       const tick = (now) => {
         if (!miniRenderer || !miniScene || !miniCamera || !miniRig) return;
         miniRaf = requestAnimationFrame(tick);
         const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));
         lastTs = now;
+        elapsed += dt;
+
         if (!miniDragging) {
-          miniTurntableYaw += dt * 0.45;
+          if (Math.abs(miniYawVelocity) > 0.002) {
+            miniGoalYaw += miniYawVelocity * dt;
+            miniYawVelocity *= Math.exp(-dt * 6.5);
+          } else {
+            miniYawVelocity = 0;
+          }
+          miniTurntableYaw += (miniGoalYaw - miniTurntableYaw) * (1 - Math.exp(-dt * 11));
         }
+
+        if (miniWaveTimer > 0) {
+          miniWaveTimer = Math.max(0, miniWaveTimer - dt);
+        }
+        if (miniHopY > 0 || miniHopVy > 0) {
+          miniHopY += miniHopVy * dt;
+          miniHopVy -= 14.5 * dt;
+          if (miniHopY <= 0) {
+            miniHopY = 0;
+            miniHopVy = 0;
+          }
+        }
+
+        const idleSway = miniDragging ? 0 : Math.sin(elapsed * 1.15) * 0.07;
+        miniRig.root.position.set(0, miniHopY, 0);
         miniRig.applyPose({
           dt,
-          t: now * 0.001,
-          yaw: miniTurntableYaw,
-          pitch: 0,
+          t: elapsed,
+          // Avatar local +Z faces camera at +Z when yaw includes Math.PI
+          yaw: Math.PI + miniTurntableYaw + idleSway,
+          pitch: 0.04,
           speed: 0,
-          anim: "idle",
-          jumpY: 0,
-          waveTimer: 0,
+          anim: miniHopY > 0.03 ? "jump" : miniWaveTimer > 0 ? "wave" : "idle",
+          jumpY: miniHopY,
+          waveTimer: miniWaveTimer,
           isFirstPerson: false,
         });
         miniRenderer.render(miniScene, miniCamera);
@@ -386,7 +513,7 @@ export function createOnboardingAndTourController({
           <div class="vx-login-kicker">INNOVACIÓN · DESARROLLO · FUTURO</div>
           <h1 id="vx-login-title" class="vx-login-title">Bienvenido a VAXUR HQ</h1>
           <p class="vx-login-sub">
-            Inicia sesión con tu cuenta de Google para crear tu perfil, configurar tu avatar 3D y explorar la tierra de VAXUR.
+            Inicia sesión con tu cuenta de Google para crear tu perfil, configurar tu avatar 3D y entrar al campus corporativo de VAXUR.
           </p>
           <button type="button" id="vx-google-login-btn" class="vx-google-btn" ${loginBusy ? "disabled" : ""}>
             <svg class="vx-google-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -429,6 +556,61 @@ export function createOnboardingAndTourController({
     }
   }
 
+  function syncStep2SelectionUI() {
+    if (!gateEl) return;
+    gateEl.querySelectorAll("[data-ob-division]").forEach((btn) => {
+      const sel = btn.dataset.obDivision === draftDivision;
+      btn.classList.toggle("is-selected", sel);
+      btn.setAttribute("aria-pressed", sel ? "true" : "false");
+    });
+    gateEl.querySelectorAll("[data-ob-solar]").forEach((btn) => {
+      const sel = btn.dataset.obSolar === draftSolarPref;
+      btn.classList.toggle("is-selected", sel);
+      btn.setAttribute("aria-pressed", sel ? "true" : "false");
+    });
+  }
+
+  function syncStep3SelectionUI() {
+    if (!gateEl) return;
+    gateEl.querySelectorAll("[data-ob-app-key]").forEach((btn) => {
+      const key = btn.dataset.obAppKey;
+      const val = btn.dataset.obAppVal;
+      const cur = String(draftAppearance[key] || "").toLowerCase();
+      const sel = cur === String(val || "").toLowerCase();
+      btn.classList.toggle("is-selected", sel);
+      btn.setAttribute("aria-pressed", sel ? "true" : "false");
+    });
+    gateEl.querySelectorAll("[data-ob-gear]").forEach((btn) => {
+      const val = btn.dataset.obGear;
+      let sel = false;
+      if (val === "none") {
+        sel =
+          draftAppearance.accessory === "none" &&
+          draftAppearance.hatStyle === "none" &&
+          draftAppearance.eyeStyle === "classic";
+      } else if (val === "headphones" || val === "cap") {
+        sel = draftAppearance.hatStyle === val;
+      } else if (val === "glasses" || val === "shades") {
+        sel = draftAppearance.eyeStyle === val;
+      } else {
+        sel = draftAppearance.accessory === val;
+      }
+      btn.classList.toggle("is-selected", sel);
+      btn.setAttribute("aria-pressed", sel ? "true" : "false");
+    });
+  }
+
+  function syncStep3SavingUI() {
+    if (!gateEl) return;
+    const prevBtn = gateEl.querySelector('[data-ob-action="prev"]');
+    const enterBtn = gateEl.querySelector('[data-ob-action="enter-earth"]');
+    if (prevBtn) prevBtn.disabled = savingProfile;
+    if (enterBtn) {
+      enterBtn.disabled = savingProfile;
+      enterBtn.textContent = savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HQ →";
+    }
+  }
+
   function renderOnboardingStep() {
     if (!gateEl) return;
     const progressPct = ((obStep + 1) / 3) * 100;
@@ -446,7 +628,7 @@ export function createOnboardingAndTourController({
         <div class="vx-ob-step-head">
           <div class="vx-ob-kicker">PASO 1 DE 3 · IDENTIDAD</div>
           <h1 class="vx-ob-title" id="vx-ob-greeting">${escapeHtml(firstGreeting)}</h1>
-          <p class="vx-ob-sub">Así te verán los demás miembros sobre tu avatar y en el directorio del campus.</p>
+          <p class="vx-ob-sub">Así te verán los demás miembros del equipo sobre tu avatar y en el directorio de VAXUR HQ.</p>
         </div>
         <div class="vx-ob-fields">
           <label class="vx-ob-field">
@@ -456,9 +638,9 @@ export function createOnboardingAndTourController({
               id="vx-ob-name-input"
               class="vx-ob-input vx-ob-input-lg"
               maxlength="24"
-              placeholder="Ej. Gabriel"
+              placeholder="Ej. Gabriel Cerrejón"
               value="${escapeHtml(draftName)}"
-              autocomplete="given-name"
+              autocomplete="name"
             />
           </label>
           <label class="vx-ob-field">
@@ -481,9 +663,9 @@ export function createOnboardingAndTourController({
     } else if (obStep === 1) {
       stepContentHtml = `
         <div class="vx-ob-step-head">
-          <div class="vx-ob-kicker">PASO 2 DE 3 · TU ESPACIO</div>
+          <div class="vx-ob-kicker">PASO 2 DE 3 · TU ÁREA EN VAXUR HQ</div>
           <h1 class="vx-ob-title">Elige tu división en VAXUR</h1>
-          <p class="vx-ob-sub">Define tu área principal y cómo prefieres iluminar la isla.</p>
+          <p class="vx-ob-sub">Define tu departamento principal y la iluminación del campus.</p>
         </div>
         <div class="vx-ob-div-grid">
           ${DIVISION_CARDS.map(
@@ -491,6 +673,7 @@ export function createOnboardingAndTourController({
             <button
               type="button"
               class="vx-ob-div-card ${draftDivision === d.id ? "is-selected" : ""}"
+              aria-pressed="${draftDivision === d.id ? "true" : "false"}"
               data-ob-division="${escapeHtml(d.id)}"
             >
               <strong>${escapeHtml(d.title)}</strong>
@@ -506,6 +689,7 @@ export function createOnboardingAndTourController({
               <button
                 type="button"
                 class="vx-ob-seg-btn ${draftSolarPref === s.id ? "is-selected" : ""}"
+                aria-pressed="${draftSolarPref === s.id ? "true" : "false"}"
                 data-ob-solar="${escapeHtml(s.id)}"
               >${escapeHtml(s.label)}</button>`,
             ).join("")}
@@ -574,7 +758,7 @@ export function createOnboardingAndTourController({
         <div class="vx-ob-step-head">
           <div class="vx-ob-kicker">PASO 3 DE 3 · TU AVATAR 3D</div>
           <h1 class="vx-ob-title">Configura tu apariencia</h1>
-          <p class="vx-ob-sub">Arrastra el avatar para girarlo. Podrás personalizar todos los detalles después desde tu Perfil.</p>
+          <p class="vx-ob-sub">Arrastra el avatar para girarlo o tócalo para saludar. Podrás personalizar cada detalle después desde tu Perfil.</p>
         </div>
         <div class="vx-ob-avatar-layout">
           <div class="vx-ob-stage-wrap">
@@ -606,7 +790,7 @@ export function createOnboardingAndTourController({
       footerHtml = `
         <button type="button" class="vx-ob-btn" data-ob-action="prev" ${savingProfile ? "disabled" : ""}>← Anterior</button>
         <button type="button" class="vx-ob-btn is-primary" data-ob-action="enter-earth" ${savingProfile ? "disabled" : ""}>
-          ${savingProfile ? "Guardando perfil…" : "Entrar a la tierra →"}
+          ${savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HQ →"}
         </button>
       `;
     }
@@ -624,8 +808,15 @@ export function createOnboardingAndTourController({
     // Bind Step 1 inputs
     const nameInput = gateEl.querySelector("#vx-ob-name-input");
     if (nameInput) {
-      nameInput.focus();
-      nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length);
+      const isTouch = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+      if (!isTouch) {
+        nameInput.focus();
+        try {
+          nameInput.setSelectionRange(nameInput.value.length, nameInput.value.length);
+        } catch {
+          // ignore
+        }
+      }
       nameInput.addEventListener("input", () => {
         draftName = nameInput.value.slice(0, 24);
         const greetEl = gateEl.querySelector("#vx-ob-greeting");
@@ -634,8 +825,11 @@ export function createOnboardingAndTourController({
         }
       });
       nameInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && !e.isComposing) {
           e.preventDefault();
+          if (!draftName.trim()) {
+            draftName = (activeProfile?.displayName || "VAXUR Member").slice(0, 24);
+          }
           obStep = 1;
           renderOnboardingStep();
         }
@@ -648,15 +842,18 @@ export function createOnboardingAndTourController({
         draftBio = bioInput.value.slice(0, 120);
       });
       bioInput.addEventListener("keydown", (e) => {
-        if (e.key === "Enter") {
+        if (e.key === "Enter" && !e.isComposing) {
           e.preventDefault();
+          if (!draftName.trim()) {
+            draftName = (activeProfile?.displayName || "VAXUR Member").slice(0, 24);
+          }
           obStep = 1;
           renderOnboardingStep();
         }
       });
     }
 
-    // Mount live 3D avatar preview on Step 3
+    // Mount live 3D avatar preview on Step 3 (only created once per visit to Step 3)
     if (obStep === 2) {
       const canvasEl = gateEl.querySelector("#vx-ob-avatar-canvas");
       mountMiniPreview(canvasEl);
@@ -667,7 +864,7 @@ export function createOnboardingAndTourController({
       const divBtn = ev.target.closest("[data-ob-division]");
       if (divBtn) {
         draftDivision = divBtn.dataset.obDivision || "Explorer";
-        renderOnboardingStep();
+        syncStep2SelectionUI();
         return;
       }
 
@@ -675,7 +872,7 @@ export function createOnboardingAndTourController({
       if (solarBtn) {
         draftSolarPref = solarBtn.dataset.obSolar || "auto";
         onPreviewSolar?.(draftSolarPref);
-        renderOnboardingStep();
+        syncStep2SelectionUI();
         return;
       }
 
@@ -685,9 +882,13 @@ export function createOnboardingAndTourController({
         const val = appBtn.dataset.obAppVal;
         if (key && val) {
           draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
+          if (Math.abs(miniGoalYaw) > 1.5) {
+            miniGoalYaw = -0.22;
+          }
           miniRig?.setAppearance?.(draftAppearance);
+          triggerMiniCheer("hop");
           onPreviewAppearance?.(draftAppearance);
-          renderOnboardingStep();
+          syncStep3SelectionUI();
         }
         return;
       }
@@ -702,16 +903,24 @@ export function createOnboardingAndTourController({
             eyeStyle: "classic",
             accessory: "none",
           });
+          miniGoalYaw = -0.22;
         } else if (val === "headphones" || val === "cap") {
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, hatStyle: val });
+          const nextHat = draftAppearance.hatStyle === val ? "none" : val;
+          draftAppearance = sanitizeAppearance({ ...draftAppearance, hatStyle: nextHat });
+          miniGoalYaw = -0.22;
         } else if (val === "glasses" || val === "shades") {
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, eyeStyle: val });
+          const nextEye = draftAppearance.eyeStyle === val ? "classic" : val;
+          draftAppearance = sanitizeAppearance({ ...draftAppearance, eyeStyle: nextEye });
+          miniGoalYaw = -0.14;
         } else {
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, accessory: val });
+          const nextAcc = draftAppearance.accessory === val ? "none" : val;
+          draftAppearance = sanitizeAppearance({ ...draftAppearance, accessory: nextAcc });
+          miniGoalYaw = BACK_GEAR_SET.has(nextAcc) ? 2.45 : -0.22;
         }
         miniRig?.setAppearance?.(draftAppearance);
+        triggerMiniCheer("hop");
         onPreviewAppearance?.(draftAppearance);
-        renderOnboardingStep();
+        syncStep3SelectionUI();
         return;
       }
 
@@ -721,7 +930,7 @@ export function createOnboardingAndTourController({
 
       if (action === "next") {
         if (obStep === 0 && !draftName.trim()) {
-          draftName = activeProfile?.displayName?.split(/\s+/)[0] || "Explorer";
+          draftName = (activeProfile?.displayName || "VAXUR Member").slice(0, 24);
         }
         obStep = Math.min(2, obStep + 1);
         renderOnboardingStep();
@@ -736,21 +945,23 @@ export function createOnboardingAndTourController({
 
       if (action === "randomize") {
         draftAppearance = sanitizeAppearance({
-          ...randomizeAppearance(),
-          name: draftName.trim().slice(0, 16) || draftAppearance.name,
+          ...randomizeAppearance(true, draftName.trim().slice(0, 24) || draftAppearance.name),
+          name: draftName.trim().slice(0, 24) || draftAppearance.name,
         });
+        miniGoalYaw = -0.24;
         miniRig?.setAppearance?.(draftAppearance);
+        triggerMiniCheer("wave");
         onPreviewAppearance?.(draftAppearance);
-        renderOnboardingStep();
+        syncStep3SelectionUI();
         return;
       }
 
       if (action === "enter-earth") {
         if (savingProfile) return;
         savingProfile = true;
-        renderOnboardingStep();
+        syncStep3SavingUI();
         const cleanDisplayName = (draftName.trim() || activeProfile?.displayName || "VAXUR Member").slice(0, 48);
-        const cleanHandle = cleanDisplayName.split(/\s+/)[0].slice(0, 16) || "VAXUR";
+        const cleanHandle = cleanDisplayName.slice(0, 24) || "VAXUR";
         const finalAppearance = sanitizeAppearance({
           ...draftAppearance,
           name: cleanHandle,
@@ -834,7 +1045,7 @@ export function createOnboardingAndTourController({
           <button type="button" class="vx-ob-btn" data-tour-action="prev" ${isFirst ? "disabled" : ""}>← Anterior</button>
           ${
             isLast
-              ? `<button type="button" class="vx-ob-btn is-primary" data-tour-action="finish">Finalizar y entrar al mundo</button>`
+              ? `<button type="button" class="vx-ob-btn is-primary" data-tour-action="finish">Finalizar y entrar a VAXUR HQ</button>`
               : `<button type="button" class="vx-ob-btn is-primary" data-tour-action="next">Siguiente →</button>`
           }
         </div>
@@ -923,15 +1134,22 @@ export function createOnboardingAndTourController({
   }
 
   function startOnboardingForProfile(user, profile) {
-    activeUid = user?.uid || profile?.uid || null;
+    const nextUid = user?.uid || profile?.uid || null;
+    // Never wipe user's in-progress answers or tour progress if Firebase re-emits auth state
+    if ((mode === "onboarding" || mode === "tour") && activeUid && activeUid === nextUid) {
+      activeProfile = profile || activeProfile;
+      return;
+    }
+    activeUid = nextUid;
     activeProfile = profile || null;
     loginBusy = false;
     loginError = "";
-    draftName =
+    draftName = (
       profile?.appearance?.name ||
-      profile?.displayName?.split(/\s+/)[0] ||
-      user?.displayName?.split(/\s+/)[0] ||
-      "";
+      profile?.displayName ||
+      user?.displayName ||
+      ""
+    ).slice(0, 24);
     draftBio = profile?.bio || "";
     draftDivision = profile?.division || "Explorer";
     draftSolarPref = profile?.solarPref || "auto";

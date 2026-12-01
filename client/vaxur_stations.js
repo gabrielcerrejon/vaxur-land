@@ -516,7 +516,7 @@ export function createVaxurStationController({
           <div class="vx-station-head">
             <div class="vx-kicker">Vaxur AI · Núcleo del Modelo</div>
             <h2 class="vx-title">Desarrollo de Inteligencia Artificial de Alta Capacidad</h2>
-            <p class="vx-lead">Configura la arquitectura del modelo central de VAXUR LAND y envía un pulso de cómputo al núcleo tensorial de la sala.</p>
+            <p class="vx-lead">Configura la arquitectura del modelo central de VAXUR HQ y envía un pulso de cómputo al núcleo tensorial de la sala.</p>
           </div>
 
           <div class="vx-split">
@@ -854,7 +854,7 @@ export function createVaxurStationController({
             <div class="vx-kicker">INNOVACIÓN · DESARROLLO · FUTURO</div>
             <h2 class="vx-portal-headline">Cuatro divisiones. <em>Un solo objetivo.</em></h2>
             <p class="vx-lead">
-              Has activado la Gran Fuente Esmeralda en el corazón de VAXUR LAND. Accede directamente a <strong>vaxur.es</strong> o entra en cualquiera de los cuatro pilares del campus.
+              Has activado la Gran Fuente Corporativa en el corazón de VAXUR HQ. Accede directamente a <strong>vaxur.es</strong> o entra en cualquiera de los cuatro pilares del campus.
             </p>
             <div class="vx-action-row">
               <a
@@ -954,7 +954,7 @@ export function createVaxurStationController({
     const title = escapeHtml(plot.name || "Parcela VAXUR");
     const desc = escapeHtml(
       plot.description ||
-        "Parcela iluminada en el anillo perimetral de VAXUR LAND lista para inaugurar un proyecto.",
+        "Pabellón de proyecto iluminado en el anillo perimetral de VAXUR HQ listo para inaugurar una iniciativa.",
     );
     const status = escapeHtml(plot.behavior?.statusLine || "Disponible para inaugurar proyecto VAXUR");
     const coordX = Math.round(Number(plot.x) || 0);

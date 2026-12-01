@@ -1,0 +1,941 @@
+// VAXUR HQ — Sunlit Smooth Modern Corporate Architectural Builders (Non-Blocky 3D)
+// Replaces blocky voxel-cube buildings and foliage across the open sunlit island
+// with sleek architectural concrete, curtain-wall glass, brushed titanium, and emerald accents.
+
+import * as THREE from "three";
+
+let sharedMats = null;
+
+function makeSubtleConcreteTexture(baseHex = "#eef2f4", gridAlpha = 0.06) {
+  if (typeof document === "undefined") return null;
+  const size = 256;
+  const c = document.createElement("canvas");
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+
+  let s = 4219;
+  const rnd = () => {
+    s = (s * 9301 + 49297) % 233280;
+    return s / 233280;
+  };
+  for (let i = 0; i < 650; i++) {
+    const x = rnd() * size;
+    const y = rnd() * size;
+    ctx.fillStyle = rnd() > 0.5 ? "rgba(255,255,255,0.06)" : "rgba(15,23,42,0.035)";
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  ctx.strokeStyle = `rgba(15, 23, 42, ${gridAlpha})`;
+  ctx.lineWidth = 1;
+  const step = size / 4;
+  for (let i = 1; i < 4; i++) {
+    ctx.beginPath();
+    ctx.moveTo(i * step, 0);
+    ctx.lineTo(i * step, size);
+    ctx.moveTo(0, i * step);
+    ctx.lineTo(size, i * step);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
+  return tex;
+}
+
+function makeCorporateSignTexture(title, subtitle = "", accent = "#10b981", darkBg = true) {
+  if (typeof document === "undefined") return null;
+  const w = 1024;
+  const h = 224;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+
+  if (darkBg) {
+    ctx.fillStyle = "#11161b";
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = "rgba(255,255,255,0.14)";
+    ctx.lineWidth = 4;
+    ctx.strokeRect(4, 4, w - 8, h - 8);
+    ctx.fillStyle = accent;
+    ctx.fillRect(4, h - 12, w - 8, 8);
+  } else {
+    ctx.clearRect(0, 0, w, h);
+  }
+
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.font = "800 84px 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif";
+  ctx.fillStyle = darkBg ? "#f4f7f8" : "#11161b";
+  ctx.fillText(title, w * 0.5, subtitle ? h * 0.42 : h * 0.5);
+
+  if (subtitle) {
+    ctx.font = "600 32px 'JetBrains Mono', ui-monospace, monospace";
+    ctx.fillStyle = accent;
+    ctx.fillText(subtitle, w * 0.5, h * 0.76);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function makeDataWallTexture(title = "VAXUR // ANALYTICS") {
+  if (typeof document === "undefined") return null;
+  const w = 512;
+  const h = 256;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.fillStyle = "rgba(12, 24, 24, 0.88)";
+  ctx.fillRect(0, 0, w, h);
+  ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+  ctx.lineWidth = 3;
+  ctx.strokeRect(6, 6, w - 12, h - 12);
+
+  ctx.font = "700 18px 'JetBrains Mono', monospace";
+  ctx.fillStyle = "#d1fae5";
+  ctx.fillText(title, 22, 34);
+
+  // Smooth data line chart
+  ctx.strokeStyle = "#34d399";
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  for (let x = 24; x < w - 24; x += 8) {
+    const t = (x - 24) / (w - 48);
+    const y = 175 - Math.sin(t * Math.PI * 3.5) * 44 - t * 48;
+    if (x === 24) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+
+  // Subtle bar metrics
+  for (let i = 0; i < 12; i++) {
+    const bh = 22 + ((i * 23) % 58);
+    ctx.fillStyle = i % 3 === 0 ? "rgba(52, 211, 153, 0.65)" : "rgba(226, 232, 240, 0.22)";
+    ctx.fillRect(28 + i * 38, 228 - bh, 22, bh);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function getCorporateMaterials() {
+  if (sharedMats) return sharedMats;
+  const whiteConcreteTex = makeSubtleConcreteTexture("#eef2f5", 0.055);
+  const warmStoneTex = makeSubtleConcreteTexture("#e4e6e4", 0.05);
+  const darkConcreteTex = makeSubtleConcreteTexture("#2b333a", 0.1);
+
+  sharedMats = {
+    whiteConcrete: new THREE.MeshStandardMaterial({
+      color: 0xf4f7f9,
+      map: whiteConcreteTex || null,
+      roughness: 0.72,
+      metalness: 0.05,
+    }),
+    travertine: new THREE.MeshStandardMaterial({
+      color: 0xe6e8e6,
+      map: warmStoneTex || null,
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
+    slatePlinth: new THREE.MeshStandardMaterial({
+      color: 0x353e46,
+      map: darkConcreteTex || null,
+      roughness: 0.78,
+      metalness: 0.14,
+    }),
+    darkSteel: new THREE.MeshStandardMaterial({
+      color: 0x1a2127,
+      roughness: 0.34,
+      metalness: 0.76,
+    }),
+    titanium: new THREE.MeshStandardMaterial({
+      color: 0x9aa6b2,
+      roughness: 0.3,
+      metalness: 0.68,
+    }),
+    copper: new THREE.MeshStandardMaterial({
+      color: 0xb87344,
+      roughness: 0.34,
+      metalness: 0.72,
+    }),
+    glass: new THREE.MeshPhysicalMaterial({
+      color: 0x8bc0d4,
+      roughness: 0.09,
+      metalness: 0.16,
+      transparent: true,
+      opacity: 0.68,
+      reflectivity: 0.92,
+      side: THREE.DoubleSide,
+    }),
+    glassClear: new THREE.MeshPhysicalMaterial({
+      color: 0xbfe7ea,
+      roughness: 0.08,
+      metalness: 0.1,
+      transparent: true,
+      opacity: 0.36,
+      reflectivity: 0.9,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+    warmInterior: new THREE.MeshStandardMaterial({
+      color: 0xf4efe4,
+      emissive: 0xffe8c2,
+      emissiveIntensity: 0.28,
+      roughness: 0.6,
+      metalness: 0.05,
+    }),
+    emerald: new THREE.MeshStandardMaterial({
+      color: 0x10b981,
+      emissive: 0x059669,
+      emissiveIntensity: 0.85,
+      roughness: 0.24,
+      metalness: 0.18,
+    }),
+    emeraldBright: new THREE.MeshStandardMaterial({
+      color: 0x6ee7b7,
+      emissive: 0x10b981,
+      emissiveIntensity: 1.45,
+      roughness: 0.18,
+      metalness: 0.1,
+    }),
+    water: new THREE.MeshPhysicalMaterial({
+      color: 0x2ec4a6,
+      emissive: 0x0a4d3f,
+      emissiveIntensity: 0.25,
+      roughness: 0.08,
+      metalness: 0.08,
+      transparent: true,
+      opacity: 0.82,
+    }),
+    wood: new THREE.MeshStandardMaterial({
+      color: 0x6b513e,
+      roughness: 0.82,
+      metalness: 0.04,
+    }),
+    foliageA: new THREE.MeshStandardMaterial({
+      color: 0x2f6e49,
+      roughness: 0.78,
+      metalness: 0.04,
+    }),
+    foliageB: new THREE.MeshStandardMaterial({
+      color: 0x3b8157,
+      roughness: 0.74,
+      metalness: 0.04,
+    }),
+    foliageC: new THREE.MeshStandardMaterial({
+      color: 0x24583b,
+      roughness: 0.8,
+      metalness: 0.04,
+    }),
+    rock: new THREE.MeshStandardMaterial({
+      color: 0x7b848a,
+      roughness: 0.86,
+      metalness: 0.06,
+    }),
+  };
+  return sharedMats;
+}
+
+function addBox(parent, w, h, d, x, y, z, mat, cast = true, receive = true) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = cast;
+  m.receiveShadow = receive;
+  parent.add(m);
+  return m;
+}
+
+function addCyl(parent, rt, rb, h, segs, x, y, z, mat, cast = true, receive = true) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, segs), mat);
+  m.position.set(x, y, z);
+  m.castShadow = cast;
+  m.receiveShadow = receive;
+  parent.add(m);
+  return m;
+}
+
+function addSignPlaque(parent, title, subtitle, w, h, x, y, z, rotY = 0) {
+  const tex = makeCorporateSignTexture(title, subtitle, "#34d399", true);
+  if (!tex) return null;
+  const m = new THREE.Mesh(
+    new THREE.PlaneGeometry(w, h),
+    new THREE.MeshBasicMaterial({ map: tex }),
+  );
+  m.position.set(x, y, z);
+  m.rotation.y = rotY;
+  parent.add(m);
+  return m;
+}
+
+// ── 1. Central Sunlit Corporate Fountain & Monolith ("VAXUR // HQ") ──────────
+
+function buildCorporateCentralFountain() {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = "corp-vaxur-fountain";
+
+  // Smooth circular granite & travertine plaza apron
+  addCyl(group, 7.6, 8.0, 0.24, 40, 0, 0.12, 0, M.travertine, false, true);
+  addCyl(group, 6.2, 6.45, 0.52, 40, 0, 0.42, 0, M.whiteConcrete, true, true);
+  addCyl(group, 5.75, 5.75, 0.36, 40, 0, 0.48, 0, M.slatePlinth, false, true);
+
+  // Smooth translucent emerald-aqua reflecting water surface
+  const waterDisc = addCyl(group, 5.65, 5.65, 0.08, 40, 0, 0.62, 0, M.water, false, true);
+
+  // Animated concentric water ripples
+  const rippleA = new THREE.Mesh(
+    new THREE.RingGeometry(1.7, 1.85, 36),
+    new THREE.MeshBasicMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+  );
+  rippleA.rotation.x = -Math.PI * 0.5;
+  rippleA.position.y = 0.68;
+  group.add(rippleA);
+
+  const rippleB = new THREE.Mesh(
+    new THREE.RingGeometry(3.2, 3.34, 40),
+    new THREE.MeshBasicMaterial({ color: 0xd1fae5, transparent: true, opacity: 0.4, side: THREE.DoubleSide }),
+  );
+  rippleB.rotation.x = -Math.PI * 0.5;
+  rippleB.position.y = 0.68;
+  group.add(rippleB);
+
+  // Central sculpted corporate monolith plinth & frosted-glass + white-stone spire
+  addCyl(group, 2.35, 2.55, 0.95, 24, 0, 0.92, 0, M.slatePlinth, true, true);
+  addCyl(group, 2.42, 2.42, 0.06, 24, 0, 1.42, 0, M.emerald, false, false);
+
+  const slabL = addBox(group, 1.15, 7.8, 1.35, -0.62, 5.2, -0.15, M.whiteConcrete, true, true);
+  slabL.rotation.y = 0.12;
+  const slabR = addBox(group, 1.05, 8.6, 1.25, 0.68, 5.6, 0.15, M.slatePlinth, true, true);
+  slabR.rotation.y = -0.1;
+
+  // Sculpted glowing emerald crystal prism floating inside the monolith cleft
+  const prism = new THREE.Mesh(new THREE.OctahedronGeometry(1.22, 0), M.emeraldBright);
+  prism.scale.set(0.68, 2.2, 0.62);
+  prism.position.set(0, 5.25, 0);
+  group.add(prism);
+
+  // Smooth orbital brushed-titanium ring around the monolith
+  const haloRing = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.075, 12, 48), M.titanium);
+  haloRing.position.set(0, 5.4, 0);
+  haloRing.rotation.x = Math.PI * 0.42;
+  group.add(haloRing);
+
+  // 8 smooth arched architectural water jets
+  const jets = [];
+  for (let i = 0; i < 8; i++) {
+    const ang = (i / 8) * Math.PI * 2;
+    const jx = Math.cos(ang) * 4.25;
+    const jz = Math.sin(ang) * 4.25;
+    addCyl(group, 0.14, 0.18, 0.25, 10, jx, 0.68, jz, M.darkSteel, false, false);
+    const jet = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.05, 0.11, 1.65, 10),
+      M.glassClear,
+    );
+    jet.position.set(Math.cos(ang) * 3.8, 1.4, Math.sin(ang) * 3.8);
+    jet.rotation.z = Math.cos(ang) * 0.42;
+    jet.rotation.x = -Math.sin(ang) * 0.42;
+    group.add(jet);
+    jets.push(jet);
+  }
+
+  // Crisp corporate "VAXUR // HQ" plaque facing South (+Z) and North (-Z)
+  addBox(group, 4.4, 0.95, 0.24, 0, 1.48, 2.45, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR // HQ", "CAMPUS CORPORATIVO", 4.25, 0.86, 0, 1.48, 2.59, 0);
+  addBox(group, 4.4, 0.95, 0.24, 0, 1.48, -2.45, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR // HQ", "CAMPUS CORPORATIVO", 4.25, 0.86, 0, 1.48, -2.59, Math.PI);
+
+  group.userData.animate = (t) => {
+    const time = Number(t) || 0;
+    prism.rotation.y = time * 0.55;
+    prism.position.y = 5.25 + Math.sin(time * 1.9) * 0.14;
+    haloRing.rotation.z = time * 0.35;
+    const sA = 1 + ((time * 0.45) % 1) * 1.45;
+    rippleA.scale.setScalar(sA);
+    rippleA.material.opacity = Math.max(0, 0.55 * (1 - ((time * 0.45) % 1)));
+    const sB = 1 + (((time * 0.45 + 0.5) % 1) * 1.15);
+    rippleB.scale.setScalar(sB);
+    rippleB.material.opacity = Math.max(0, 0.42 * (1 - ((time * 0.45 + 0.5) % 1)));
+    waterDisc.position.y = 0.62 + Math.sin(time * 2.2) * 0.015;
+  };
+
+  return group;
+}
+
+// ── 2. Flagship Sunlit Corporate Headquarters: VAXUR Studio ──────────────────
+
+function buildCorporateStudioHQ() {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = "corp-vaxur-studio";
+
+  // Stepped architectural travertine plaza podium
+  addBox(group, 19.2, 0.36, 16.4, 0, 0.18, 0, M.travertine, false, true);
+  addBox(group, 17.6, 0.3, 14.8, 0, 0.5, 0, M.slatePlinth, true, true);
+
+  // Warm illuminated interior core + 3 crisp cantilevered white-concrete floor plates
+  addBox(group, 13.8, 9.6, 10.6, 0, 5.4, -0.4, M.warmInterior, false, true);
+  addBox(group, 15.2, 9.8, 11.8, 0, 5.5, -0.4, M.glass, true, false);
+
+  const floorHeights = [0.7, 3.9, 7.1, 10.45];
+  floorHeights.forEach((fy, idx) => {
+    const overhang = idx === 3 ? 1.4 : 0.6;
+    addBox(group, 16.4 + overhang, 0.42, 12.8 + overhang, 0, fy, -0.2, M.whiteConcrete, true, true);
+    addBox(group, 16.48 + overhang, 0.08, 12.88 + overhang, 0, fy + 0.22, -0.2, M.darkSteel, false, false);
+  });
+
+  // Vertical dark-steel curtain wall mullions & architectural brise-soleil fins
+  for (let mx = -7.2; mx <= 7.2; mx += 2.4) {
+    addBox(group, 0.16, 9.6, 0.24, mx, 5.5, 5.52, M.darkSteel, true, false);
+    addBox(group, 0.16, 9.6, 0.24, mx, 5.5, -6.32, M.darkSteel, true, false);
+  }
+  for (let mz = -5.6; mz <= 4.8; mz += 2.6) {
+    addBox(group, 0.24, 9.6, 0.16, -7.62, 5.5, mz, M.darkSteel, true, false);
+    addBox(group, 0.24, 9.6, 0.16, 7.62, 5.5, mz, M.darkSteel, true, false);
+  }
+
+  // Sculptural concrete side shear wall + vertical glowing emerald brand blade
+  addBox(group, 1.35, 10.6, 9.4, -8.35, 5.8, -0.5, M.whiteConcrete, true, true);
+  addBox(group, 0.22, 10.2, 0.72, -8.95, 5.7, 3.8, M.emerald, false, false);
+
+  // Double-height glass entrance canopy & illuminated corporate lobby portal facing +Z
+  addBox(group, 6.2, 0.28, 3.2, 0, 3.9, 6.9, M.darkSteel, true, true);
+  addBox(group, 0.22, 3.4, 0.22, -2.7, 2.2, 8.2, M.titanium, true, false);
+  addBox(group, 0.22, 3.4, 0.22, 2.7, 2.2, 8.2, M.titanium, true, false);
+  addBox(group, 4.4, 3.2, 0.16, 0, 2.2, 5.65, M.darkSteel, false, false);
+  addBox(group, 3.8, 2.9, 0.18, 0, 2.1, 5.7, M.glassClear, false, false);
+  addBox(group, 4.2, 0.08, 0.28, 0, 0.7, 6.2, M.emeraldBright, false, false);
+
+  // Rooftop architectural glass skylight atrium
+  addBox(group, 9.2, 1.4, 6.2, 0, 11.35, -0.3, M.glass, true, false);
+  addBox(group, 9.6, 0.24, 6.6, 0, 12.15, -0.3, M.darkSteel, true, true);
+
+  // Crisp corporate fascia signage
+  addBox(group, 7.6, 1.32, 0.28, 0, 11.1, 6.72, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR STUDIO", "DISEÑO · PRODUCTO · ARQUITECTURA", 7.4, 1.2, 0, 11.1, 6.88, 0);
+
+  return group;
+}
+
+// ── 3. Cylindrical Glass AI Innovation Hub: VAXUR AI ─────────────────────────
+
+function buildCorporateAiHub() {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = "corp-vaxur-ai";
+
+  // Circular travertine & slate campus plaza
+  addCyl(group, 9.8, 10.2, 0.36, 48, 0, 0.18, 0, M.travertine, false, true);
+  addCyl(group, 8.6, 8.9, 0.32, 48, 0, 0.5, 0, M.slatePlinth, true, true);
+
+  // Smooth circular glass atrium drum + warm recessed core
+  addCyl(group, 6.6, 6.6, 9.2, 36, 0, 5.2, 0, M.warmInterior, false, true);
+  addCyl(group, 7.9, 7.9, 9.4, 48, 0, 5.3, 0, M.glass, true, false);
+
+  // Sweeping cantilevered white-concrete architectural ring decks (3 tiers)
+  [0.72, 4.0, 7.2, 10.2].forEach((ry, idx) => {
+    const r = idx === 3 ? 9.1 : 8.45;
+    addCyl(group, r, r, 0.42, 48, 0, ry, 0, M.whiteConcrete, true, true);
+    const trimRing = new THREE.Mesh(new THREE.TorusGeometry(r, 0.07, 10, 48), M.darkSteel);
+    trimRing.rotation.x = Math.PI * 0.5;
+    trimRing.position.y = ry + 0.22;
+    group.add(trimRing);
+  });
+
+  // Radial dark-steel facade ribs around the glass drum
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2;
+    const rib = addBox(group, 0.16, 9.5, 0.36, Math.sin(a) * 8.02, 5.35, Math.cos(a) * 8.02, M.darkSteel, true, false);
+    rib.rotation.y = a;
+  }
+
+  // Rooftop sculptural glass rotunda & animated glowing emerald neural core
+  addCyl(group, 4.8, 5.2, 1.9, 36, 0, 11.3, 0, M.glassClear, false, false);
+  const neuralCore = new THREE.Mesh(new THREE.IcosahedronGeometry(1.55, 1), M.emeraldBright);
+  neuralCore.position.set(0, 11.55, 0);
+  group.add(neuralCore);
+
+  const ring1 = new THREE.Mesh(new THREE.TorusGeometry(2.45, 0.08, 10, 40), M.emerald);
+  ring1.position.set(0, 11.55, 0);
+  ring1.rotation.x = Math.PI * 0.38;
+  group.add(ring1);
+
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(3.0, 0.06, 10, 40), M.titanium);
+  ring2.position.set(0, 11.55, 0);
+  ring2.rotation.y = Math.PI * 0.25;
+  ring2.rotation.x = Math.PI * 0.58;
+  group.add(ring2);
+
+  // Cantilevered glass entry vestibule facing +Z
+  addBox(group, 5.2, 3.6, 2.8, 0, 2.5, 8.2, M.glass, true, false);
+  addBox(group, 5.8, 0.32, 3.4, 0, 4.4, 8.4, M.whiteConcrete, true, true);
+  addBox(group, 4.0, 0.08, 0.28, 0, 0.7, 9.65, M.emeraldBright, false, false);
+
+  addBox(group, 6.4, 1.25, 0.28, 0, 10.95, 8.95, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR AI", "AGENTES · MODELOS · NEURAL LAB", 6.2, 1.14, 0, 10.95, 9.11, 0);
+
+  group.userData.animate = (t) => {
+    const time = Number(t) || 0;
+    neuralCore.rotation.y = time * 0.65;
+    neuralCore.position.y = 11.55 + Math.sin(time * 2.1) * 0.14;
+    ring1.rotation.z = time * 0.5;
+    ring2.rotation.z = -time * 0.36;
+  };
+
+  return group;
+}
+
+// ── 4. Cantilevered Stepped R&D Pavilion: VAXUR Innova ───────────────────────
+
+function buildCorporateInnovaHQ() {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = "corp-vaxur-innova";
+
+  // Wide terraced concrete plaza
+  addBox(group, 19.0, 0.36, 16.0, 0, 0.18, 0, M.travertine, false, true);
+  addBox(group, 17.4, 0.3, 14.4, 0, 0.5, 0, M.slatePlinth, true, true);
+
+  // Lower architectural volume
+  addBox(group, 15.0, 4.4, 11.6, -0.6, 2.85, -0.2, M.warmInterior, false, true);
+  addBox(group, 15.8, 4.5, 12.2, -0.6, 2.9, -0.2, M.glass, true, false);
+  addBox(group, 16.8, 0.44, 13.2, -0.4, 5.25, -0.2, M.whiteConcrete, true, true);
+
+  // Dramatic offset cantilevered upper R&D glass-and-concrete wing
+  addBox(group, 15.6, 4.6, 10.6, 1.2, 7.75, -0.6, M.warmInterior, false, true);
+  addBox(group, 16.4, 4.7, 11.4, 1.2, 7.8, -0.6, M.glass, true, false);
+  addBox(group, 17.6, 0.48, 12.4, 1.2, 10.3, -0.6, M.whiteConcrete, true, true);
+
+  // Sculptural diagonal architectural steel struts supporting the cantilever
+  for (const dx of [-5.8, 0, 5.8]) {
+    const strut = addBox(group, 0.28, 5.2, 0.28, dx + 2.2, 2.9, 5.7, M.darkSteel, true, false);
+    strut.rotation.z = -0.22;
+  }
+
+  // Exterior terrace glass balustrades on the stepped roof deck
+  addBox(group, 5.2, 1.05, 0.08, -5.8, 5.95, 5.9, M.glassClear, false, false);
+  addBox(group, 0.08, 1.05, 11.2, -8.3, 5.95, -0.2, M.glassClear, false, false);
+
+  // Vertical titanium & emerald structural fins
+  for (let fx = -6.0; fx <= 8.4; fx += 2.4) {
+    addBox(group, 0.16, 4.8, 0.45, fx, 7.8, 5.15, M.titanium, true, false);
+  }
+  addBox(group, 0.24, 9.6, 0.85, 8.9, 5.4, 3.6, M.emerald, false, false);
+
+  // Entrance portal facing +Z
+  addBox(group, 5.2, 0.26, 2.6, 0, 4.3, 6.8, M.darkSteel, true, true);
+  addBox(group, 4.0, 0.08, 0.28, 0, 0.7, 6.4, M.emeraldBright, false, false);
+
+  addBox(group, 7.6, 1.28, 0.28, 1.2, 10.95, 5.65, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR INNOVA", "I+D · FÍSICA · INGENIERÍA AVANZADA", 7.4, 1.16, 1.2, 10.95, 5.81, 0);
+
+  return group;
+}
+
+// ── 5. Twin-Wing Quant HQ & Amphitheater Terrace: VAXUR Numbers ──────────────
+
+function buildCorporateNumbersHQ() {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = "corp-vaxur-numbers";
+
+  // Architectural podium
+  addBox(group, 19.6, 0.36, 17.2, 0, 0.18, 0, M.travertine, false, true);
+  addBox(group, 18.0, 0.3, 15.6, 0, 0.5, 0, M.slatePlinth, true, true);
+
+  // Twin sleek modern glass-and-titanium wings connected by an elevated glass skybridge
+  for (const side of [-1, 1]) {
+    const wx = side * 4.9;
+    addBox(group, 6.2, 10.6, 9.8, wx, 5.9, -1.8, M.warmInterior, false, true);
+    addBox(group, 6.8, 10.8, 10.4, wx, 6.0, -1.8, M.glass, true, false);
+    // Horizontal white concrete floor bands
+    for (let fy = 3.8; fy <= 11.4; fy += 3.8) {
+      addBox(group, 7.2, 0.36, 10.9, wx, fy, -1.8, M.whiteConcrete, true, true);
+    }
+    // Vertical brushed titanium facade fins
+    for (let fz = -6.2; fz <= 2.6; fz += 2.2) {
+      addBox(group, 0.16, 10.8, 0.32, wx + side * 3.45, 6.0, fz, M.titanium, true, false);
+    }
+  }
+
+  // Elevated glass skybridge spanning the twin wings
+  addBox(group, 4.2, 3.2, 6.4, 0, 8.6, -1.8, M.glass, true, false);
+  addBox(group, 4.4, 0.36, 6.8, 0, 10.35, -1.8, M.whiteConcrete, true, true);
+  addBox(group, 4.4, 0.36, 6.8, 0, 6.85, -1.8, M.whiteConcrete, true, true);
+
+  // Open sunlit stepped concrete amphitheater terrace at the front plaza (+Z)
+  for (let s = 0; s < 4; s++) {
+    const r = 3.2 + s * 0.95;
+    const h = 0.28 + s * 0.22;
+    const segs = 10;
+    for (let i = 0; i < segs; i++) {
+      const a0 = Math.PI * 0.08 + (i / segs) * Math.PI * 0.84;
+      const a1 = Math.PI * 0.08 + ((i + 1) / segs) * Math.PI * 0.84;
+      const am = (a0 + a1) * 0.5;
+      const sw = r * (a1 - a0) * 1.04;
+      const step = addBox(
+        group,
+        sw,
+        h,
+        0.92,
+        Math.cos(am) * r,
+        0.65 + h * 0.5,
+        3.6 + Math.sin(am) * r * 0.65,
+        s % 2 === 0 ? M.whiteConcrete : M.travertine,
+        true,
+        true,
+      );
+      step.rotation.y = -am + Math.PI * 0.5;
+    }
+  }
+
+  // Translucent corporate data display wall mounted cleanly at atrium front
+  const dataTex = makeDataWallTexture("VAXUR NUMBERS // LIVE QUANT");
+  if (dataTex) {
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.6, 2.7),
+      new THREE.MeshBasicMaterial({ map: dataTex, transparent: true, opacity: 0.94 }),
+    );
+    screen.position.set(0, 4.2, 2.65);
+    group.add(screen);
+  }
+  addBox(group, 5.9, 2.95, 0.22, 0, 4.2, 2.5, M.darkSteel, true, true);
+  addBox(group, 4.2, 0.08, 0.28, 0, 0.7, 7.6, M.emeraldBright, false, false);
+
+  addBox(group, 7.8, 1.28, 0.28, 0, 11.15, 1.68, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR NUMBERS", "QUANT · BIG DATA · ANALÍTICA", 7.6, 1.16, 0, 11.15, 1.84, 0);
+
+  return group;
+}
+
+// ── 6. Corporate Glass Project Pavilions (Project Plots 01..08) ──────────────
+
+function buildCorporateProjectPavilion(creation) {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = `corp-project-pod-${creation.id}`;
+
+  const W = 5.4;
+  const D = 5.4;
+  const H = 3.8;
+
+  // Crisp sunlit travertine plinth + dark steel frame
+  addBox(group, W + 0.8, 0.28, D + 0.8, 0, 0.14, 0, M.travertine, false, true);
+  addBox(group, W, 0.1, D, 0, 0.32, 0, M.slatePlinth, false, true);
+
+  // Cantilevered white concrete flat roof canopy
+  addBox(group, W + 1.0, 0.3, D + 1.0, 0, 0.32 + H + 0.15, 0, M.whiteConcrete, true, true);
+  addBox(group, W + 1.06, 0.06, D + 1.06, 0, 0.32 + H + 0.32, 0, M.darkSteel, false, false);
+
+  // Corner dark steel columns + translucent glass walls
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      addBox(group, 0.16, H, 0.16, sx * (W * 0.5 - 0.12), 0.32 + H * 0.5, sz * (D * 0.5 - 0.12), M.darkSteel, true, false);
+    }
+  }
+  addBox(group, W - 0.3, H - 0.1, 0.06, 0, 0.32 + H * 0.5, -D * 0.5 + 0.12, M.glassClear, false, false);
+  addBox(group, 0.06, H - 0.1, D - 0.3, -W * 0.5 + 0.12, 0.32 + H * 0.5, 0, M.glassClear, false, false);
+  addBox(group, 0.06, H - 0.1, D - 0.3, W * 0.5 - 0.12, 0.32 + H * 0.5, 0, M.glassClear, false, false);
+
+  // Minimalist interior workstation + emerald showcase pedestal
+  addBox(group, 2.4, 0.08, 1.05, 0, 1.15, -0.7, M.whiteConcrete, true, true);
+  addBox(group, 0.1, 0.78, 0.9, -1.0, 0.74, -0.7, M.darkSteel, true, false);
+  addBox(group, 0.1, 0.78, 0.9, 1.0, 0.74, -0.7, M.darkSteel, true, false);
+  addBox(group, 1.1, 0.56, 0.06, 0, 1.56, -0.95, M.darkSteel, false, false);
+  addBox(group, 1.0, 0.48, 0.04, 0, 1.56, -0.91, M.emeraldBright, false, false);
+  addBox(group, 2.4, 0.06, 0.18, 0, 0.38, D * 0.5 - 0.1, M.emerald, false, false);
+
+  const shortTitle = String(creation.name || "PROYECTO").toUpperCase().slice(0, 18);
+  addSignPlaque(group, shortTitle, "VAXUR FOCUS POD", 3.6, 0.65, 0, 0.32 + H + 0.52, D * 0.5 + 0.48, 0);
+
+  return group;
+}
+
+// ── 7. Smooth Corporate Architectural Landmarks for ALL Outer-Island Buildings ─
+
+function buildSmoothOuterBuilding(creation) {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  const name = String(creation?.name || "");
+  const id = String(creation?.id || "");
+  const lower = name.toLowerCase();
+  group.name = `corp-landmark-${id}`;
+
+  // A. Smooth Illuminated Corporate Sphere (Las Vegas Sphere)
+  if (/sphere/.test(lower)) {
+    addCyl(group, 9.6, 10.2, 0.5, 40, 0, 0.25, 0, M.travertine, false, true);
+    addCyl(group, 6.2, 7.4, 1.4, 36, 0, 1.15, 0, M.slatePlinth, true, true);
+    const globe = new THREE.Mesh(
+      new THREE.SphereGeometry(6.8, 36, 24),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x16242b,
+        emissive: 0x0b3a2e,
+        emissiveIntensity: 0.45,
+        roughness: 0.16,
+        metalness: 0.35,
+        reflectivity: 0.9,
+      }),
+    );
+    globe.position.set(0, 7.6, 0);
+    globe.castShadow = true;
+    group.add(globe);
+    const eqRing = new THREE.Mesh(new THREE.TorusGeometry(7.25, 0.14, 12, 48), M.emeraldBright);
+    eqRing.position.set(0, 7.6, 0);
+    eqRing.rotation.x = Math.PI * 0.44;
+    group.add(eqRing);
+    const merRing = new THREE.Mesh(new THREE.TorusGeometry(7.05, 0.08, 10, 48), M.titanium);
+    merRing.position.set(0, 7.6, 0);
+    merRing.rotation.y = 0.6;
+    group.add(merRing);
+    group.userData.animate = (t) => {
+      const time = Number(t) || 0;
+      eqRing.rotation.z = time * 0.35;
+      merRing.rotation.y = 0.6 + time * 0.22;
+    };
+    return group;
+  }
+
+  // B. Smooth Architectural Eiffel Spire
+  if (/eiffel/.test(lower)) {
+    addBox(group, 11.4, 0.4, 11.4, 0, 0.2, 0, M.travertine, false, true);
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const leg = addBox(group, 0.9, 10.5, 0.9, sx * 3.1, 4.9, sz * 3.1, M.darkSteel, true, true);
+        leg.rotation.z = sx * 0.24;
+        leg.rotation.x = -sz * 0.24;
+      }
+    }
+    addBox(group, 6.2, 0.65, 6.2, 0, 7.8, 0, M.slatePlinth, true, true);
+    addCyl(group, 1.35, 2.8, 9.2, 4, 0, 12.6, 0, M.darkSteel, true, true);
+    addBox(group, 3.2, 0.55, 3.2, 0, 17.2, 0, M.titanium, true, true);
+    addCyl(group, 0.18, 1.15, 8.6, 8, 0, 21.8, 0, M.darkSteel, true, false);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), M.emeraldBright);
+    beacon.position.set(0, 26.3, 0);
+    group.add(beacon);
+    return group;
+  }
+
+  // C. Smooth Modernist Glass Skyscraper / Tower / Space Elevator
+  if (/tower|elevator/.test(lower) && !/tesla/.test(lower)) {
+    addBox(group, 13.6, 0.45, 13.6, 0, 0.22, 0, M.travertine, false, true);
+    addBox(group, 10.2, 11.5, 10.2, 0, 6.1, 0, M.glass, true, true);
+    addBox(group, 9.2, 11.2, 9.2, 0, 6.0, 0, M.warmInterior, false, true);
+    for (let y = 3.2; y <= 12.0; y += 2.9) {
+      addBox(group, 10.6, 0.3, 10.6, 0, y, 0, M.whiteConcrete, true, true);
+    }
+    addBox(group, 7.6, 10.4, 7.6, 0, 17.0, 0, M.glass, true, true);
+    for (let y = 14.8; y <= 22.2; y += 2.8) {
+      addBox(group, 8.0, 0.28, 8.0, 0, y, 0, M.titanium, true, true);
+    }
+    addCyl(group, 0.14, 0.45, 5.8, 12, 0, 25.1, 0, M.titanium, true, false);
+    addBox(group, 0.2, 21.6, 0.42, 5.35, 11.2, 0, M.emerald, false, false);
+    return group;
+  }
+
+  // D. Smooth Geodesic Dome Observatory / Planetarium / Orrery
+  if (/planetarium|observatory|orrery/.test(lower)) {
+    addCyl(group, 9.2, 9.6, 0.45, 44, 0, 0.22, 0, M.travertine, false, true);
+    addCyl(group, 7.4, 7.8, 4.4, 40, 0, 2.6, 0, M.whiteConcrete, true, true);
+    addCyl(group, 7.55, 7.55, 1.4, 40, 0, 2.6, 0, M.glass, false, false);
+    const dome = new THREE.Mesh(
+      new THREE.SphereGeometry(7.2, 32, 18, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      M.titanium,
+    );
+    dome.position.set(0, 4.8, 0);
+    dome.castShadow = true;
+    dome.receiveShadow = true;
+    group.add(dome);
+    const domeBand = new THREE.Mesh(new THREE.TorusGeometry(7.25, 0.1, 10, 44), M.emerald);
+    domeBand.rotation.x = Math.PI * 0.5;
+    domeBand.position.y = 4.85;
+    group.add(domeBand);
+    return group;
+  }
+
+  // E. Smooth Aerospace Launchpad / Rocket Complex
+  if (/rocket|launchpad/.test(lower)) {
+    addBox(group, 14.4, 0.5, 14.4, 0, 0.25, 0, M.slatePlinth, false, true);
+    addCyl(group, 4.4, 5.0, 1.1, 32, 0, 1.0, 0, M.whiteConcrete, true, true);
+    // Smooth modern aerospace launch vehicle
+    addCyl(group, 1.35, 1.55, 13.5, 24, 0, 8.2, 0, M.whiteConcrete, true, true);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(1.35, 3.6, 24), M.darkSteel);
+    nose.position.set(0, 16.75, 0);
+    nose.castShadow = true;
+    group.add(nose);
+    addCyl(group, 1.42, 1.42, 0.55, 24, 0, 12.2, 0, M.emerald, false, false);
+    // Sleek gantry service tower
+    addBox(group, 1.8, 15.2, 1.8, -4.4, 8.1, -1.6, M.darkSteel, true, true);
+    addBox(group, 3.6, 0.45, 0.7, -2.5, 12.4, -0.8, M.titanium, true, false);
+    return group;
+  }
+
+  // F. Smooth Spire / Tesla Coil / Astrolabe Monument
+  if (/tesla|astrolabe|spire/.test(lower)) {
+    addCyl(group, 7.2, 7.6, 0.45, 36, 0, 0.22, 0, M.travertine, false, true);
+    addCyl(group, 2.2, 4.4, 11.5, 24, 0, 6.2, 0, M.slatePlinth, true, true);
+    addCyl(group, 0.42, 1.35, 7.4, 20, 0, 15.4, 0, M.copper, true, false);
+    const crown = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.45, 16, 36), M.titanium);
+    crown.rotation.x = Math.PI * 0.5;
+    crown.position.y = 18.8;
+    group.add(crown);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 14), M.emeraldBright);
+    orb.position.set(0, 19.3, 0);
+    group.add(orb);
+    group.userData.animate = (t) => {
+      const time = Number(t) || 0;
+      crown.rotation.z = time * 0.6;
+      orb.position.y = 19.3 + Math.sin(time * 2.4) * 0.16;
+    };
+    return group;
+  }
+
+  // G. Smooth Datacentres & Technical Campus Facilities
+  if (/datacentre|data|cloud|foundry|circuit|hydro/.test(lower)) {
+    addBox(group, 16.2, 0.4, 13.4, 0, 0.2, 0, M.travertine, false, true);
+    addBox(group, 14.4, 6.8, 10.6, 0, 3.8, 0, M.slatePlinth, true, true);
+    addBox(group, 14.8, 0.45, 11.2, 0, 7.35, 0, M.whiteConcrete, true, true);
+    addBox(group, 12.8, 4.4, 10.9, 0, 3.8, 0, M.glass, false, false);
+    for (let x = -5.6; x <= 5.6; x += 1.6) {
+      addBox(group, 0.18, 6.6, 0.4, x, 3.8, 5.5, M.titanium, true, false);
+      addBox(group, 0.18, 6.6, 0.4, x, 3.8, -5.5, M.titanium, true, false);
+    }
+    addBox(group, 13.8, 0.16, 0.2, 0, 6.8, 5.55, M.emeraldBright, false, false);
+    return group;
+  }
+
+  // H. Smooth Modern Aqueduct / Archway Monument
+  if (/aqueduct/.test(lower)) {
+    addBox(group, 18.0, 0.4, 6.4, 0, 0.2, 0, M.travertine, false, true);
+    for (const px of [-6.8, -2.3, 2.3, 6.8]) {
+      addBox(group, 1.6, 7.8, 2.8, px, 4.3, 0, M.whiteConcrete, true, true);
+    }
+    addBox(group, 16.4, 1.4, 3.2, 0, 8.6, 0, M.whiteConcrete, true, true);
+    addBox(group, 15.8, 0.25, 1.8, 0, 9.4, 0, M.water, false, false);
+    return group;
+  }
+
+  // I. Default: Smooth Sunlit Contemporary Corporate / Cultural Pavilion (Library, Museum, Hall, Academy, Clinic, Sphinx, Archive)
+  addBox(group, 15.8, 0.4, 13.6, 0, 0.2, 0, M.travertine, false, true);
+  addBox(group, 13.6, 6.8, 10.4, 0, 3.8, -0.2, M.warmInterior, false, true);
+  addBox(group, 14.2, 7.0, 11.0, 0, 3.9, -0.2, M.glass, true, false);
+  // Cantilevered white concrete cornice + lower slab
+  addBox(group, 15.4, 0.46, 12.2, 0, 7.55, -0.2, M.whiteConcrete, true, true);
+  addBox(group, 15.0, 0.34, 11.8, 0, 3.9, -0.2, M.whiteConcrete, true, true);
+  // Classical-modern slim colonnade pillars along front facade
+  for (let cx = -6.0; cx <= 6.0; cx += 2.4) {
+    addCyl(group, 0.22, 0.24, 7.2, 12, cx, 3.9, 5.55, M.whiteConcrete, true, true);
+  }
+  addBox(group, 3.6, 0.1, 0.24, 0, 0.5, 5.8, M.emerald, false, false);
+  return group;
+}
+
+// ── Public Building Dispatch ─────────────────────────────────────────────────
+
+export function buildCorporateArchitectureGroup(creation) {
+  if (!creation || !creation.id) return null;
+  const id = String(creation.id);
+
+  if (id === "c-vaxur-central-fountain") return buildCorporateCentralFountain();
+  if (id === "c-vaxur-studio") return buildCorporateStudioHQ();
+  if (id === "c-vaxur-ai") return buildCorporateAiHub();
+  if (id === "c-vaxur-innova") return buildCorporateInnovaHQ();
+  if (id === "c-vaxur-numbers") return buildCorporateNumbersHQ();
+  if (id.startsWith("c-vaxur-project-plot-")) return buildCorporateProjectPavilion(creation);
+
+  // Convert all outer-island buildings & monumental architectural props from blocky cubes to smooth corporate structures
+  if (creation.category === "building" || (creation.category === "prop" && creation.isSeed)) {
+    return buildSmoothOuterBuilding(creation);
+  }
+  return null;
+}
+
+// ── Smooth Architectural Landscape Foliage & Coastal Stones (Non-Blocky!) ────
+
+export function buildSmoothCorporateTreeGroup(variant = 0) {
+  const M = getCorporateMaterials();
+  const g = new THREE.Group();
+
+  // Smooth tapered timber trunk
+  const trunkH = 2.0 + (variant % 3) * 0.35;
+  addCyl(g, 0.16, 0.26, trunkH, 10, 0, trunkH * 0.5, 0, M.wood, true, true);
+
+  if (variant % 3 === 1) {
+    // Sleek sculpted architectural cypress
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.15, 3.8, 12), M.foliageC);
+    c1.position.y = trunkH + 1.5;
+    c1.castShadow = true;
+    c1.receiveShadow = true;
+    g.add(c1);
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.8, 12), M.foliageA);
+    c2.position.y = trunkH + 2.6;
+    c2.castShadow = true;
+    g.add(c2);
+  } else {
+    // Sculpted rounded modern architectural canopy tree
+    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(1.42, 2), variant === 0 ? M.foliageA : M.foliageB);
+    main.scale.set(1.06, 0.88, 1.06);
+    main.position.y = trunkH + 1.05;
+    main.castShadow = true;
+    main.receiveShadow = true;
+    g.add(main);
+
+    const side = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 2), M.foliageB);
+    side.position.set(0.68, trunkH + 0.65, 0.32);
+    side.castShadow = true;
+    g.add(side);
+
+    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.84, 2), M.foliageC);
+    top.position.set(-0.48, trunkH + 1.45, -0.28);
+    top.castShadow = true;
+    g.add(top);
+  }
+
+  return g;
+}
+
+export function buildSmoothCorporateBushGroup(variant = 0) {
+  const M = getCorporateMaterials();
+  const g = new THREE.Group();
+  const mat = variant === 0 ? M.foliageA : variant === 1 ? M.foliageB : M.foliageC;
+
+  const s1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.68, 2), mat);
+  s1.scale.set(1.25, 0.72, 1.1);
+  s1.position.y = 0.42;
+  s1.castShadow = true;
+  s1.receiveShadow = true;
+  g.add(s1);
+
+  const s2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 2), M.foliageB);
+  s2.position.set(0.48, 0.32, 0.24);
+  s2.castShadow = true;
+  g.add(s2);
+
+  return g;
+}
+
+export function buildSmoothCoastalBoulderGroup(variant = 0) {
+  const M = getCorporateMaterials();
+  const g = new THREE.Group();
+  const b1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 + (variant % 3) * 0.16, 1), M.rock);
+  b1.scale.set(1.3, 0.62, 1.08);
+  b1.position.y = 0.36;
+  b1.castShadow = true;
+  b1.receiveShadow = true;
+  g.add(b1);
+  return g;
+}

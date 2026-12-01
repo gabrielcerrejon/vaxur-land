@@ -1384,17 +1384,17 @@ export function createInteriorAndTransitSystem({
       doorwayBeaconsGroup.remove(doorwayBeaconsGroup.children[0]);
     }
     const baseMat = new THREE.MeshStandardMaterial({
-      color: 0x0d1215,
-      roughness: 0.45,
-      metalness: 0.65,
+      color: 0x1b2228,
+      roughness: 0.42,
+      metalness: 0.55,
     });
     const stripMat = new THREE.MeshBasicMaterial({
-      color: 0x34d399,
+      color: 0x10b981,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.9,
     });
     const padGeo = new THREE.BoxGeometry(2.8, 0.03, 0.72);
-    const lineGeo = new THREE.BoxGeometry(2.4, 0.04, 0.08);
+    const lineGeo = new THREE.BoxGeometry(2.4, 0.04, 0.09);
 
     for (const ent of enterable) {
       const trig = getBuildingDoorwayTrigger(ent);
@@ -1409,7 +1409,7 @@ export function createInteriorAndTransitSystem({
 
       const frontX = Math.sin(trig.buildingYaw);
       const frontZ = Math.cos(trig.buildingYaw);
-      const matDist = trig.footprintRadius + 0.48;
+      const matDist = trig.footprintRadius + 0.45;
       g.position.set(ent.x + frontX * matDist, 0.018, ent.z + frontZ * matDist);
       g.rotation.y = trig.buildingYaw;
       g.matrixAutoUpdate = false;

@@ -110,7 +110,7 @@ function sanitizeStrictAppearance(raw, fallbackName = "") {
     eyeStyle: clampStr(clean.eyeStyle, 24, "classic"),
     topStyle: clampStr(clean.topStyle, 24, "hoodie"),
     topColor: clampStr(clean.topColor, 16, "#10b981"),
-    bottomStyle: clampStr(clean.bottomStyle, 24, "pants"),
+    bottomStyle: clampStr(clean.bottomStyle, 24, "jeans"),
     bottomColor: clampStr(clean.bottomColor, 16, "#1f2937"),
     shoeColor: clampStr(clean.shoeColor, 16, "#111827"),
     accessory: clampStr(clean.accessory, 24, "none"),
@@ -137,7 +137,7 @@ function buildDefaultProfile(user) {
     64,
     "VAXUR Member",
   );
-  const shortHandle = clampStr(savedLocal.name || displayName.split(/\s+/)[0] || "VAXUR", 16, "VAXUR");
+  const shortHandle = clampStr(savedLocal.name || displayName || "VAXUR", 24, "VAXUR");
   const appearance = sanitizeStrictAppearance({ ...savedLocal, name: shortHandle }, shortHandle);
   return {
     uid: user.uid,
@@ -165,7 +165,7 @@ function normalizeLoadedProfile(user, data) {
       ? Math.max(0, Math.min(1000000, data.xp))
       : 0;
   const displayName = clampStr(data?.displayName || base.displayName, 64, base.displayName) || "VAXUR Member";
-  const appearance = sanitizeStrictAppearance(data?.appearance || base.appearance, displayName.slice(0, 16));
+  const appearance = sanitizeStrictAppearance(data?.appearance || base.appearance, displayName.slice(0, 24));
   return {
     uid: user.uid,
     email: clampStr(data?.email || base.email, 254, base.email),
@@ -325,7 +325,7 @@ export async function saveUserProfile(currentProfile, patch = {}) {
   const nextSolarPref = normalizeSolarPref(patch.solarPref ?? currentProfile.solarPref);
   const nextAppearance = sanitizeStrictAppearance(
     patch.appearance ?? currentProfile.appearance,
-    nextDisplayName.slice(0, 16),
+    nextDisplayName.slice(0, 24),
   );
 
   const updatePayload = {
@@ -342,7 +342,22 @@ export async function saveUserProfile(currentProfile, patch = {}) {
   try {
     await updateDoc(userRef, updatePayload);
   } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, userPath);
+    if (error?.code === "not-found") {
+      try {
+        await setDoc(userRef, {
+          uid: user.uid,
+          email: clampStr(currentProfile.email || user.email || "", 254, ""),
+          level: Math.max(1, Number(currentProfile.level) || 1),
+          xp: Math.max(0, Number(currentProfile.xp) || 0),
+          ...updatePayload,
+          createdAt: serverTimestamp(),
+        });
+      } catch (createErr) {
+        handleFirestoreError(createErr, OperationType.CREATE, userPath);
+      }
+    } else {
+      handleFirestoreError(error, OperationType.UPDATE, userPath);
+    }
   }
 
   const updatedProfile = {

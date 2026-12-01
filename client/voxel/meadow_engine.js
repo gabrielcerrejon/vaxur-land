@@ -46,47 +46,83 @@ import {
   stepWorldVehiclePhysicsPass,
 } from "./vehicle_physics.js";
 import {
-  HQ_SLAB_HALF,
-  HQ_WALK_BOUND,
-  buildVaxurHqCreationGroup,
-  buildVaxurHqPlatform,
-  getHqLayoutOverride,
-  shouldKeepHqCreation,
-} from "./vaxur_hq_architecture.js";
+  buildCorporateArchitectureGroup,
+  buildSmoothCoastalBoulderGroup,
+  buildSmoothCorporateBushGroup,
+  buildSmoothCorporateTreeGroup,
+} from "./corporate_architecture.js";
 
-const CITY_SIGN_POS = [0, 0];
+const CITY_SIGN_POS = [8.6, 15.2];
 const CITY_SIGN_YAW = 0.62;
 const MAX_SHADER_ZONES = 28;
 
-export const ISLAND_HALF_EXTENT = HQ_SLAB_HALF;
+export const ISLAND_HALF_EXTENT = 238.0;
 export const ISLAND_SUPERELLIPSE_EXP = 3.1;
 
-export function getIslandCoastWarp() {
-  return 0;
+export function getIslandCoastWarp(theta) {
+  return (
+    9.2 * Math.cos(2 * theta + 1.55) +
+    7.8 * Math.sin(3 * theta + 0.75) +
+    5.6 * Math.cos(4 * theta + 3.08) +
+    4.1 * Math.sin(5 * theta - 0.85) +
+    2.6 * Math.cos(7 * theta + 0.4)
+  );
 }
 
-export function getIslandCliffFactor() {
-  return 1;
+export function getIslandCliffFactor(theta) {
+  return Math.max(
+    0,
+    Math.min(1, 0.48 + 0.58 * Math.sin(3 * theta - 0.4) + 0.34 * Math.cos(5 * theta + 1.1)),
+  );
 }
 
 /**
- * Signed distance (in meters) inward from the elevated VAXUR HQ concrete CAD plinth edge.
- * `> 0` is on the flat walkable concrete deck (`y = 0`).
+ * Signed distance (in meters) inward from the flat buildable GeminIsland plateau rim.
+ * `> 0` is on the flat buildable island plateau (`y = 0`); `0` is the coastal crest;
+ * `< 0` slopes down through sandy beaches & terraced coastal cliffs into the ocean.
  */
 export function getIslandInlandMargin(x, z) {
-  return HQ_SLAB_HALF - Math.max(Math.abs(x), Math.abs(z));
+  const ax = Math.abs(x) / ISLAND_HALF_EXTENT;
+  const az = Math.abs(z) / ISLAND_HALF_EXTENT;
+  const superDist =
+    Math.pow(
+      Math.pow(ax, ISLAND_SUPERELLIPSE_EXP) + Math.pow(az, ISLAND_SUPERELLIPSE_EXP),
+      1 / ISLAND_SUPERELLIPSE_EXP,
+    ) * ISLAND_HALF_EXTENT;
+  const theta = Math.atan2(z, x);
+  return ISLAND_HALF_EXTENT + getIslandCoastWarp(theta) - superDist;
 }
 
 export function clampPointToIsland(x, z, minInlandMargin = 3.0) {
-  const lim = Math.max(4, HQ_SLAB_HALF - minInlandMargin);
-  return [
-    Math.max(-lim, Math.min(lim, Number(x) || 0)),
-    Math.max(-lim, Math.min(lim, Number(z) || 0)),
-  ];
+  if (getIslandInlandMargin(x, z) >= minInlandMargin) return [x, z];
+  const r = Math.hypot(x, z);
+  if (r < 0.001) return [0, 0];
+  let lo = 0;
+  let hi = 1;
+  for (let i = 0; i < 12; i++) {
+    const mid = (lo + hi) * 0.5;
+    if (getIslandInlandMargin(x * mid, z * mid) >= minInlandMargin) {
+      lo = mid;
+    } else {
+      hi = mid;
+    }
+  }
+  return [x * lo, z * lo];
 }
 
-export function getIslandGroundHeight() {
-  return 0;
+export function getIslandGroundHeight(x, z) {
+  const m = getIslandInlandMargin(x, z);
+  if (m >= 0) return 0;
+  const theta = Math.atan2(z, x);
+  const cliff = getIslandCliffFactor(theta);
+  const out = -m; // meters beyond plateau crest
+  // Gentle sandy beach slope (waterline y = -0.56 sits around out ~ 6.2m)
+  const tBeach = Math.min(1, out / 22.0);
+  const beachY = -2.95 * Math.pow(tBeach, 1.12);
+  // Voxel-terraced coastal cliff drop-off on headlands
+  const rawCliff = -3.2 * Math.pow(Math.min(1, out / 13.5), 0.82);
+  const terracedCliff = Math.round(rawCliff / 0.42) * 0.42;
+  return beachY * (1 - cliff * 0.72) + terracedCliff * (cliff * 0.72);
 }
 
 const BIOME_IDS = {
@@ -149,103 +185,103 @@ export function estimatePreviewPlotRadius(promptText = "") {
 const MADRID_PHASE_PRESETS = {
   night: {
     key: "night",
-    label: "Nocturno",
-    daylight: 0.16,
+    label: "Noche",
+    daylight: 0.2,
     sunset: 0.0,
     nightAmt: 1.0,
-    skyZenith: [7, 10, 12],
-    skyMid: [11, 16, 18],
-    skyLow: [14, 21, 23],
-    skyHorizon: [18, 28, 28],
-    bgColor: [9, 12, 14],
-    fogColor: [11, 15, 17],
-    fogDensity: 0.0019,
-    sunColor: [216, 240, 234],
-    sunIntensity: 1.68,
-    sunOffset: [58, 106, 62],
-    hemiSky: [92, 122, 118],
-    hemiGround: [16, 22, 24],
-    hemiIntensity: 1.04,
-    rimColor: [52, 211, 153],
-    rimIntensity: 0.85,
-    exposure: 1.24,
+    skyZenith: [10, 24, 20],
+    skyMid: [16, 46, 36],
+    skyLow: [24, 72, 56],
+    skyHorizon: [30, 90, 70],
+    bgColor: [18, 48, 38],
+    fogColor: [16, 42, 33],
+    fogDensity: 0.00102,
+    sunColor: [216, 255, 240],
+    sunIntensity: 1.72,
+    sunOffset: [64, 118, 76],
+    hemiSky: [86, 178, 144],
+    hemiGround: [34, 56, 48],
+    hemiIntensity: 1.12,
+    rimColor: [0, 229, 153],
+    rimIntensity: 0.78,
+    exposure: 1.18,
     bloomStrength: 0.34,
-    fountainLight: 26,
+    fountainLight: 20,
   },
   dawn: {
     key: "dawn",
-    label: "Alba Acero",
-    daylight: 0.35,
-    sunset: 0.25,
-    nightAmt: 0.65,
-    skyZenith: [10, 14, 17],
-    skyMid: [16, 23, 27],
-    skyLow: [22, 32, 34],
-    skyHorizon: [28, 40, 40],
-    bgColor: [12, 16, 18],
-    fogColor: [14, 19, 21],
-    fogDensity: 0.00175,
-    sunColor: [228, 242, 238],
-    sunIntensity: 1.92,
-    sunOffset: [74, 92, 54],
-    hemiSky: [118, 142, 140],
-    hemiGround: [20, 26, 28],
-    hemiIntensity: 1.12,
-    rimColor: [52, 211, 153],
-    rimIntensity: 0.72,
-    exposure: 1.26,
-    bloomStrength: 0.28,
-    fountainLight: 22,
+    label: "Amanecer",
+    daylight: 0.8,
+    sunset: 0.88,
+    nightAmt: 0.14,
+    skyZenith: [46, 102, 126],
+    skyMid: [112, 174, 174],
+    skyLow: [244, 182, 134],
+    skyHorizon: [255, 228, 194],
+    bgColor: [198, 218, 204],
+    fogColor: [204, 222, 212],
+    fogDensity: 0.00068,
+    sunColor: [255, 218, 172],
+    sunIntensity: 2.22,
+    sunOffset: [102, 62, 48],
+    hemiSky: [194, 238, 226],
+    hemiGround: [66, 86, 78],
+    hemiIntensity: 1.18,
+    rimColor: [78, 232, 180],
+    rimIntensity: 0.44,
+    exposure: 1.16,
+    bloomStrength: 0.22,
+    fountainLight: 12,
   },
   day: {
     key: "day",
-    label: "Estudio HQ",
-    daylight: 0.42,
+    label: "Día",
+    daylight: 1.0,
     sunset: 0.0,
-    nightAmt: 0.62,
-    skyZenith: [9, 13, 15],
-    skyMid: [13, 19, 21],
-    skyLow: [18, 26, 28],
-    skyHorizon: [24, 34, 34],
-    bgColor: [11, 15, 17],
-    fogColor: [13, 18, 20],
-    fogDensity: 0.0018,
-    sunColor: [232, 246, 241],
-    sunIntensity: 2.08,
-    sunOffset: [62, 114, 68],
-    hemiSky: [122, 146, 142],
-    hemiGround: [22, 28, 30],
-    hemiIntensity: 1.16,
-    rimColor: [52, 211, 153],
-    rimIntensity: 0.78,
-    exposure: 1.28,
-    bloomStrength: 0.30,
-    fountainLight: 24,
+    nightAmt: 0.0,
+    skyZenith: [34, 118, 146],
+    skyMid: [108, 200, 214],
+    skyLow: [192, 238, 230],
+    skyHorizon: [238, 250, 246],
+    bgColor: [208, 238, 232],
+    fogColor: [206, 236, 228],
+    fogDensity: 0.00046,
+    sunColor: [255, 251, 242],
+    sunIntensity: 2.58,
+    sunOffset: [68, 132, 72],
+    hemiSky: [228, 250, 244],
+    hemiGround: [84, 112, 100],
+    hemiIntensity: 1.38,
+    rimColor: [148, 245, 214],
+    rimIntensity: 0.36,
+    exposure: 1.18,
+    bloomStrength: 0.14,
+    fountainLight: 8,
   },
   sunset: {
     key: "sunset",
-    label: "Grafito",
-    daylight: 0.28,
-    sunset: 0.4,
-    nightAmt: 0.78,
-    skyZenith: [8, 11, 14],
-    skyMid: [14, 18, 22],
-    skyLow: [20, 26, 29],
-    skyHorizon: [25, 34, 35],
-    bgColor: [10, 14, 16],
-    fogColor: [12, 17, 19],
-    fogDensity: 0.00185,
-    sunColor: [220, 238, 232],
-    sunIntensity: 1.84,
-    sunOffset: [-76, 86, 58],
-    hemiSky: [104, 132, 128],
-    hemiGround: [18, 24, 26],
+    label: "Atardecer",
+    daylight: 0.58,
+    sunset: 1.0,
+    nightAmt: 0.28,
+    skyZenith: [32, 44, 78],
+    skyMid: [148, 66, 126],
+    skyLow: [238, 124, 110],
+    skyHorizon: [255, 190, 136],
+    bgColor: [142, 92, 116],
+    fogColor: [122, 82, 102],
+    fogDensity: 0.0008,
+    sunColor: [255, 182, 128],
+    sunIntensity: 2.12,
+    sunOffset: [-102, 54, 56],
+    hemiSky: [228, 158, 196],
+    hemiGround: [56, 68, 64],
     hemiIntensity: 1.08,
     rimColor: [16, 185, 129],
-    rimIntensity: 0.82,
-    exposure: 1.25,
-    bloomStrength: 0.32,
-    fountainLight: 25,
+    rimIntensity: 0.56,
+    exposure: 1.16,
+    bloomStrength: 0.26,
+    fountainLight: 15,
   },
 };
 
@@ -623,11 +659,11 @@ function createContributorSignboard(maxAniso = 4) {
       ctx.drawImage(logoImg, 134, 42, 44, 44);
       ctx.fillStyle = "#f2f7f5";
       ctx.font = "700 28px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText("VAXUR LAND", 292, 66);
+      ctx.fillText("VAXUR HQ", 282, 66);
     } else {
       ctx.fillStyle = "#f2f7f5";
       ctx.font = "700 30px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText("VAXUR LAND", 256, 66);
+      ctx.fillText("VAXUR HQ", 256, 66);
     }
 
     ctx.fillStyle = "#ffffff";
@@ -2044,42 +2080,29 @@ function computeRouteBuildingDetour(posX, posZ, rightX, rightZ, baseLane, buildi
 
 class CreationSimEntity {
   constructor(creation, index = 0, onInteractiveEvent = null, creationsGroup = null) {
-    const hqOverride = getHqLayoutOverride(creation.id);
-    const mergedCreation = hqOverride
-      ? {
-          ...creation,
-          x: hqOverride.x,
-          z: hqOverride.z,
-          yaw: hqOverride.yaw,
-          name: hqOverride.name || creation.name,
-          description: hqOverride.description || creation.description,
-        }
-      : creation;
-
-    this.id = mergedCreation.id;
+    this.id = creation.id;
     this.index = index;
-    this.data = mergedCreation;
+    this.data = creation;
     this.onInteractiveEvent = onInteractiveEvent;
-    this.blueprintSig = computeBlueprintSignature(mergedCreation.blueprint);
-    this.isDualTransit = !hqOverride && isDualTransitCreation(mergedCreation);
-    this.isVegasSphere = false;
+    this.blueprintSig = computeBlueprintSignature(creation.blueprint);
+    this.isDualTransit = isDualTransitCreation(creation);
+    this.isVegasSphere =
+      creation.id === "c-mvoo26uh-4e0810" ||
+      /vegas.*sphere|emoji.*sphere/i.test(creation.name || "");
     this.secondaryVehicle = null;
 
-    const hqCustomGroup = buildVaxurHqCreationGroup(mergedCreation);
+    const corporateGroup = !this.isDualTransit ? buildCorporateArchitectureGroup(creation) : null;
     const splitGroups =
-      !hqCustomGroup && this.isDualTransit
-        ? buildSplitDualVehicleGroups(mergedCreation.blueprint, {
+      !corporateGroup && this.isDualTransit
+        ? buildSplitDualVehicleGroups(creation.blueprint, {
             seed: 17 + index * 13,
             useWorldScale: true,
           })
         : null;
 
-    if (hqCustomGroup) {
-      this.group = hqCustomGroup;
-      if (typeof hqCustomGroup.userData?.hqAnimStep === "function") {
-        const fn = hqCustomGroup.userData.hqAnimStep;
-        this.group.userData.animate = (_dt, t) => fn(t);
-      }
+    if (corporateGroup) {
+      this.group = corporateGroup;
+      this.isVegasSphere = false;
     } else if (splitGroups) {
       this.group = splitGroups.leftGroup;
       this.secondaryVehicle = this.createSecondaryVehicleState(splitGroups.rightGroup);
@@ -2087,7 +2110,7 @@ class CreationSimEntity {
         creationsGroup.add(this.secondaryVehicle.group);
       }
     } else {
-      this.group = buildCreationGroup(mergedCreation.blueprint, {
+      this.group = buildCreationGroup(creation.blueprint, {
         seed: 17 + index * 13,
         useWorldScale: true,
       });
@@ -2095,27 +2118,23 @@ class CreationSimEntity {
     this.group.rotation.order = "YXZ";
     this.group.userData.creationId = this.id;
 
-    this.x = mergedCreation.x;
+    this.x = creation.x;
     this.y = 0.004;
-    this.z = mergedCreation.z;
-    this.yaw = mergedCreation.yaw || 0;
+    this.z = creation.z;
+    this.yaw = creation.yaw || 0;
     this.wheelAngle = 0;
     this.moveFactor = 0;
-    this.spawnScale = mergedCreation.isSeed || hqOverride ? 1.0 : 0.05;
+    this.spawnScale = creation.isSeed ? 1.0 : 0.05;
 
-    const worldUnit = getWorldVoxelSize(mergedCreation.scaleClass);
-    this.footprintRadius = hqOverride?.footprintRadius
-      ? hqOverride.footprintRadius
-      : splitGroups
-        ? 3.1
-        : getCreationFootprintRadius(
-            mergedCreation.scaleClass,
-            mergedCreation.blueprint?.stats?.footprintX ?? 14,
-            mergedCreation.blueprint?.stats?.footprintZ ?? 14,
-          );
-    this.topY = hqOverride?.topY
-      ? hqOverride.topY
-      : Math.max(1.8, (mergedCreation.blueprint?.stats?.maxY || 14) * worldUnit);
+    const worldUnit = getWorldVoxelSize(creation.scaleClass);
+    this.footprintRadius = splitGroups
+      ? 3.1
+      : getCreationFootprintRadius(
+          creation.scaleClass,
+          creation.blueprint?.stats?.footprintX ?? 14,
+          creation.blueprint?.stats?.footprintZ ?? 14,
+        );
+    this.topY = Math.max(1.8, (creation.blueprint?.stats?.maxY || 14) * worldUnit);
     this.feedReading = null;
     this.feedBadgeText = "";
     this.feedCanvas = null;
@@ -3698,9 +3717,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
   }
 
-  // Obsidian-Emerald Architectural Studio Key Light with Texel-Snapped Shadows
-  const SUN_OFFSET = new THREE.Vector3(62, 114, 68);
-  const SHADOW_HALF = 64;
+  // Obsidian-Emerald Nocturnal Key Light with Camera-Tracking Texel-Snapped Shadows
+  const SUN_OFFSET = new THREE.Vector3(64, 118, 76);
+  const SHADOW_HALF = 86;
   const SHADOW_RES = isSoftwareGpu ? 1024 : isLowTierGpu ? 2048 : 4096;
   const sun = new THREE.DirectionalLight(0xd2f5e8, 1.24);
   sun.position.copy(SUN_OFFSET);
@@ -3762,34 +3781,122 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     target.setRGB(rgb[0] / 255, rgb[1] / 255, rgb[2] / 255, THREE.SRGBColorSpace);
   };
 
-  const hqPlatform = buildVaxurHqPlatform();
-  scene.add(hqPlatform.group);
+  const groundGeo = buildIslandTerrainGeometry();
+  const groundMesh = new THREE.Mesh(groundGeo, buildEndlessGrassMaterial(grassUniforms));
+  groundMesh.receiveShadow = true;
+  groundMesh.matrixAutoUpdate = false;
+  groundMesh.updateMatrix();
+  scene.add(groundMesh);
 
-  // Stub hidden legacy groups to preserve engine compatibility without rendering voxel grass/ocean/toys
-  const groundMesh = new THREE.Group();
-  groundMesh.visible = false;
-  const oceanMesh = new THREE.Group();
-  oceanMesh.visible = false;
+  const oceanGeo = new THREE.PlaneGeometry(7600, 7600, 1, 1);
+  oceanGeo.rotateX(-Math.PI / 2);
+  const oceanMesh = new THREE.Mesh(oceanGeo, buildIslandOceanMaterial(grassUniforms));
+  oceanMesh.position.set(0, -0.56, 0);
+  oceanMesh.raycast = () => {};
+  scene.add(oceanMesh);
 
   const skyDome = buildFirstPersonSkyDome(grassUniforms.uTime, skyUniforms);
   scene.add(skyDome);
 
-  const citySignboard = {
-    group: new THREE.Group(),
-    setTargetCount() {},
-    stepCount() {},
-  };
-  citySignboard.group.visible = false;
+  const citySignboard = createContributorSignboard(maxAniso);
+  citySignboard.group.updateMatrixWorld(true);
+  citySignboard.group.matrixAutoUpdate = false;
+  scene.add(citySignboard.group);
 
-  const floatingSkyBanner = {
-    group: new THREE.Group(),
-    step() {},
-  };
-  floatingSkyBanner.group.visible = false;
+  const floatingSkyBanner = createFloatingSkyBanner();
+  scene.add(floatingSkyBanner.group);
 
+  // Smooth sculpted architectural landscape groves + coastal shoreline boulders
   const perimeterTreesGroup = new THREE.Group();
-  perimeterTreesGroup.visible = false;
+  scene.add(perimeterTreesGroup);
+  const treeProtos = [
+    buildSmoothCorporateTreeGroup(0),
+    buildSmoothCorporateTreeGroup(1),
+    buildSmoothCorporateTreeGroup(2),
+  ];
+  const bushProtos = [
+    buildSmoothCorporateBushGroup(0),
+    buildSmoothCorporateBushGroup(1),
+    buildSmoothCorporateBushGroup(2),
+  ];
+  const rockProtos = [
+    buildSmoothCoastalBoulderGroup(0),
+    buildSmoothCoastalBoulderGroup(1),
+    buildSmoothCoastalBoulderGroup(2),
+  ];
   const perimeterScenery = [];
+  const addSmoothPerimeterItem = (proto, x, y, z, rotY, scale, isTree, isCoastalRock) => {
+    const node = proto.clone(true);
+    node.position.set(x, y, z);
+    node.rotation.y = rotY;
+    node.scale.setScalar(scale);
+    node.matrixAutoUpdate = false;
+    node.updateMatrix();
+    perimeterTreesGroup.add(node);
+    perimeterScenery.push({
+      node,
+      x,
+      y,
+      z,
+      rotY,
+      scale,
+      isTree,
+      isCoastalRock,
+      blocked: false,
+    });
+  };
+  for (let i = 0; i < 46; i++) {
+    const r = 112 + ((i * 19) % 108);
+    const ang = i * 2.399963 + 0.4;
+    const tx = Math.cos(ang) * r;
+    const tz = Math.sin(ang) * r;
+    if (getIslandInlandMargin(tx, tz) >= 6.5) {
+      addSmoothPerimeterItem(
+        treeProtos[i % 3],
+        tx,
+        0,
+        tz,
+        (i * 1.7) % (Math.PI * 2),
+        0.88 + (i % 4) * 0.14,
+        true,
+        false,
+      );
+    }
+
+    if (i % 2 === 0) {
+      const bAng = ang + 0.05;
+      const bx = tx + Math.cos(bAng * 7) * 2.4;
+      const bz = tz + Math.sin(bAng * 5) * 2.4;
+      if (getIslandInlandMargin(bx, bz) >= 6.0) {
+        addSmoothPerimeterItem(
+          bushProtos[i % 3],
+          bx,
+          0,
+          bz,
+          (i * 2.3) % (Math.PI * 2),
+          1,
+          false,
+          false,
+        );
+      }
+    }
+  }
+  for (let k = 0; k < 28; k++) {
+    const ang = (k / 28) * Math.PI * 2 + ((k % 3) - 1) * 0.042;
+    const shoreMargin = -3.3 + (k % 4) * 0.85;
+    const [rx, rz] = clampPointToIsland(Math.cos(ang) * 360, Math.sin(ang) * 360, shoreMargin);
+    const ry = getIslandGroundHeight(rx, rz) - 0.12;
+    addSmoothPerimeterItem(
+      rockProtos[k % 3],
+      rx,
+      ry,
+      rz,
+      (k * 2.17) % (Math.PI * 2),
+      0.88 + (k % 4) * 0.18,
+      false,
+      true,
+    );
+  }
 
   // Shared obsidian-slate voxel prototypes for the VAXUR architectural paths
   const flagstoneProtos = [0, 1, 2].map((variant) => {
@@ -3904,16 +4011,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   let ogSettledFrames = 0;
 
   const HOME_TX = 0;
-  const HOME_TZ = 2;
-  const HOME_AZ = 0.68;
-  const HOME_EL = 0.62;
-  const MIN_EL = 0.2;
+  const HOME_TZ = -2;
+  const HOME_AZ = 0.62;
+  const HOME_EL = 0.66;
+  const MIN_EL = 0.135;
   const MAX_EL = 1.24;
 
   function getHomeZoom() {
     const w = canvas.clientWidth || window.innerWidth || 1280;
     const h = Math.max(1, canvas.clientHeight || window.innerHeight || 800);
-    return w / h < 0.78 ? 0.96 : 1.18;
+    return w / h < 0.78 ? 0.82 : 1.02;
   }
 
   function getBaseFpFov() {
@@ -3945,27 +4052,27 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const initialHomeZoom = getHomeZoom();
 
   const sessionSpawnAng = Math.random() * Math.PI * 2;
-  const sessionSpawnRad = 0.7 + Math.random() * 1.1;
+  const sessionSpawnRad = 0.8 + Math.random() * 1.4;
   const [initialSpawnX, initialSpawnZ] = clampPointToIsland(
-    7.6 + Math.cos(sessionSpawnAng) * sessionSpawnRad,
-    10.4 + Math.sin(sessionSpawnAng) * sessionSpawnRad,
+    13.2 + Math.cos(sessionSpawnAng) * sessionSpawnRad,
+    13.8 + Math.sin(sessionSpawnAng) * sessionSpawnRad,
     4.0,
   );
-  const initialSpawnYaw = Math.atan2(-(0 - initialSpawnX), -(0 - initialSpawnZ));
+  const initialSpawnYaw = Math.atan2(-(0 - initialSpawnX), -(-4 - initialSpawnZ));
 
   const introSweep = {
     active: runIntroOnBoot,
     elapsed: 0,
     holdSec: 0.55,
     panDurSec: 1.9,
-    orbitDurSec: 3.4,
-    walkDurSec: 1.95,
-    fromTx: 0,
-    fromTy: 3.8,
-    fromTz: 0,
-    fromZoom: 2.65,
-    fromAz: HOME_AZ - 0.14,
-    fromEl: 0.24,
+    orbitDurSec: 3.7,
+    walkDurSec: 2.05,
+    fromTx: CITY_SIGN_POS[0],
+    fromTy: 2.38,
+    fromTz: CITY_SIGN_POS[1],
+    fromZoom: 2.95,
+    fromAz: HOME_AZ - 0.12,
+    fromEl: 0.155,
     firedPan: false,
     firedOrbit: false,
     firedWalk: false,
@@ -3973,7 +4080,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     walkX: initialSpawnX,
     walkZ: initialSpawnZ,
     walkYaw: initialSpawnYaw,
-    walkPitch: -0.04,
+    walkPitch: -0.05,
   };
 
   const cam = {
@@ -4076,12 +4183,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     cam.goalEl = cam.el;
   }
 
-  const MIN_ORTHO_ZOOM = 0.52;
-  const CLAMP_BOUND = HQ_WALK_BOUND + 5;
+  const MIN_ORTHO_ZOOM = 0.26;
+  const CLAMP_BOUND = 218;
   function getMaxPanRadius(zoom = cam.goalZoom) {
     const z = Math.max(MIN_ORTHO_ZOOM, Number(zoom) || MIN_ORTHO_ZOOM);
-    const t = Math.max(0, Math.min(1, (z - MIN_ORTHO_ZOOM) / (1.5 - MIN_ORTHO_ZOOM)));
-    return 18 + (CLAMP_BOUND - 18) * Math.pow(t, 0.85);
+    const t = Math.max(0, Math.min(1, (z - MIN_ORTHO_ZOOM) / (1.35 - MIN_ORTHO_ZOOM)));
+    return 14 + (CLAMP_BOUND - 14) * Math.pow(t, 0.85);
   }
   function clampTarget() {
     if (interiorSystem?.isInside?.()) {
@@ -4590,20 +4697,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         }
       }
       item.blocked = blocked;
+      if (item.node) {
+        item.node.visible = !blocked;
+      }
       visMask += blocked ? "0" : "1";
-      if (!blocked) visibleEntries.push(item);
     }
-
-    if (visMask !== lastPerimeterVisMask) {
-      lastPerimeterVisMask = visMask;
-      disposeStaticBatchGroup(perimeterTreesGroup);
-      const merged = mergeVoxelMeshInstances(visibleEntries, {
-        depthLayer: 0,
-        castShadow: true,
-        receiveShadow: true,
-      });
-      if (merged) perimeterTreesGroup.add(merged);
-    }
+    lastPerimeterVisMask = visMask;
   }
 
   const sharedDashGeo = new THREE.BoxGeometry(0.2, 0.026, 1.3);
@@ -5034,27 +5133,24 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     pendingCreationSpecs.clear();
     isStreamingCreations = false;
 
-    const filteredCreations = (world.creations || []).filter((c) => shouldKeepHqCreation(c));
-    currentWorld = {
-      ...world,
-      creations: filteredCreations,
-      paths: [],
-      props: [],
-      villagers: [],
-    };
-
-    pathsGroup.visible = false;
-    propsGroup.visible = false;
-    villagersGroup.visible = false;
+    currentWorld = world;
+    const contribCount =
+      typeof world.contributionCount === "number"
+        ? world.contributionCount
+        : (world.creations || []).filter((c) => !c.isSeed && !c.isCompanion).length;
+    citySignboard.setTargetCount(contribCount, ogMode || prefersReducedMotion);
+    updateBiomeShaderUniforms(world.terrainZones || []);
+    updatePerimeterTreeClearance(world);
+    rebuildPathsAndProps(world);
 
     const seenIds = new Set();
     const newSpecs = [];
-    filteredCreations.forEach((c, idx) => {
+    world.creations.forEach((c, idx) => {
       seenIds.add(c.id);
       const existing = creationEntities.get(c.id);
       if (existing) {
         existing.onInteractiveEvent = callbacks.onInteractiveEvent || null;
-        existing.rebuildBehavior(existing.data, creationsGroup);
+        existing.rebuildBehavior(c, creationsGroup);
         existing.setLiveFeedReading(liveFeedsById[c.id] || null, maxAniso);
       } else {
         newSpecs.push({ c, idx });
@@ -5068,15 +5164,69 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       }
     }
 
-    // Build all curated VAXUR HQ brutalist pavilions & focus pods synchronously for instant crisp launch
-    for (const spec of newSpecs) {
-      instantiateCreationSpec(spec);
+    if (ogMode || newSpecs.length <= 8) {
+      for (const spec of newSpecs) {
+        instantiateCreationSpec(spec);
+      }
+    } else {
+      const refX = fp.active ? fp.x : cam.tx;
+      const refZ = fp.active ? fp.z : cam.tz;
+      newSpecs.sort((a, b) => {
+        const pa = a.c.id === world.myCreationId || a.c.id === highlightedId ? 0 : 1;
+        const pb = b.c.id === world.myCreationId || b.c.id === highlightedId ? 0 : 1;
+        if (pa !== pb) return pa - pb;
+        const va = a.c.behavior?.type === "vehicle_route" ? 0 : 1;
+        const vb = b.c.behavior?.type === "vehicle_route" ? 0 : 1;
+        if (va !== vb) return va - vb;
+        const da = (a.c.x - refX) ** 2 + (a.c.z - refZ) ** 2;
+        const db = (b.c.x - refX) ** 2 + (b.c.z - refZ) ** 2;
+        return da - db;
+      });
+
+      const syncStart = performance.now();
+      let cursor = 0;
+      while (cursor < newSpecs.length) {
+        const spec = newSpecs[cursor];
+        const mustBuildNow =
+          cursor < 4 ||
+          spec.c.id === world.myCreationId ||
+          spec.c.id === highlightedId ||
+          spec.c.behavior?.type === "vehicle_route";
+        if (!mustBuildNow && performance.now() - syncStart >= 6.5) {
+          break;
+        }
+        instantiateCreationSpec(spec);
+        cursor++;
+      }
+
+      if (cursor < newSpecs.length) {
+        for (let i = cursor; i < newSpecs.length; i++) {
+          pendingCreationSpecs.set(newSpecs[i].c.id, newSpecs[i]);
+        }
+        void streamRemainingCreations(myGen);
+      }
     }
 
+    deBunchVehicleRoutes(creationEntities);
+
+    const seenVillagers = new Set();
+    world.villagers.forEach((v, idx) => {
+      seenVillagers.add(v.id);
+      const existing = villagerAgents.get(v.id);
+      if (existing) {
+        existing.updateFromServer(v);
+      } else {
+        const agent = new VillagerAgent(v, idx);
+        villagerAgents.set(v.id, agent);
+        villagersGroup.add(agent.group);
+      }
+    });
     for (const [id, ag] of villagerAgents.entries()) {
-      villagersGroup.remove(ag.group);
-      ag.dispose();
-      villagerAgents.delete(id);
+      if (!seenVillagers.has(id)) {
+        villagersGroup.remove(ag.group);
+        ag.dispose();
+        villagerAgents.delete(id);
+      }
     }
     markSceneListsDirty();
 
@@ -5533,22 +5683,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   function setLocalAppearance(nextAppearance) {
     localAppearance = sanitizeAppearance(nextAppearance);
     localAvatarRig.setAppearance(localAppearance);
-    if (localAppearance.name) {
-      localAvatarRig.setNameplate?.(localAppearance.name, localProfileRole);
-    }
     return { ...localAppearance };
-  }
-
-  let localProfileRole = "HQ";
-  function setLocalProfileMeta({ name, role, inCall } = {}) {
-    if (typeof role === "string" && role.trim()) {
-      localProfileRole = role.trim();
-    }
-    const cleanName = typeof name === "string" && name.trim() ? name.trim() : localAppearance.name || "Vaxur";
-    localAvatarRig.setNameplate?.(cleanName, localProfileRole);
-    if (typeof inCall === "boolean") {
-      localAvatarRig.setInCallState?.(inCall);
-    }
   }
 
   function getLocalAppearance() {
@@ -7560,10 +7695,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
 
     grassUniforms.uTime.value = t;
+    citySignboard.stepCount(dt, !introSweep.active || introSweep.elapsed >= 0.24);
     if (!ogMode && !prefersReducedMotion) {
-      hqPlatform.step(t, dt);
+      floatingSkyBanner.step(t);
     }
-    localAvatarRig.setNameplateVisible?.(!fp.active && !ogMode);
 
     // 1. Step all world entities (vehicles, contraptions, landmarks) & villagers FIRST
     // so passenger riding poses, doorway beacons, and remote peers lock onto exact frame-t transforms!
@@ -8644,7 +8779,6 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     startIntroAnimation,
     releaseWalkPointerLock,
     setLocalAppearance,
-    setLocalProfileMeta,
     getLocalAppearance,
     triggerLocalWave,
     triggerLocalJump,

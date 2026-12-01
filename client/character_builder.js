@@ -23,12 +23,28 @@ const BACK_MOUNTED_GEAR = new Set(["backpack", "cape", "wings", "guitar", "jetpa
 const CATEGORIES = [
   { id: "profile", label: "Perfil" },
   { id: "activity", label: "Actividad" },
-  { id: "head", label: "Head" },
-  { id: "hat", label: "Hat" },
-  { id: "face", label: "Face" },
-  { id: "outfit", label: "Outfit" },
-  { id: "gear", label: "Gear" },
+  { id: "head", label: "Cabeza" },
+  { id: "hat", label: "Sombrero" },
+  { id: "face", label: "Rostro" },
+  { id: "outfit", label: "Ropa" },
+  { id: "gear", label: "Accesorios" },
 ];
+
+const DIVISION_LABELS = Object.freeze({
+  Explorer: "HQ · General",
+  Studio: "Studio",
+  AI: "AI",
+  Innova: "Innova",
+  Numbers: "Numbers",
+});
+
+const DIVISION_ROLE_TAGS = Object.freeze({
+  Explorer: "HQ",
+  Studio: "STUDIO",
+  AI: "AI",
+  Innova: "INNOVA",
+  Numbers: "NUMBERS",
+});
 
 const SOLAR_LABELS = [
   { id: "auto", label: "Auto (Madrid)" },
@@ -137,16 +153,13 @@ export function createCharacterBuilderController({
               <div class="vx-prof-email">Sin iniciar sesión</div>
             </div>
           </div>
-          <span class="vx-prof-div-badge">ADMIN</span>
+          <span class="vx-prof-div-badge">HQ</span>
         </div>
         <canvas class="cb-preview-canvas" aria-label="Vista 3D de tu perfil"></canvas>
         <div class="vx-prof-xp-bar-wrap">
           <div class="vx-prof-xp-meta">
             <span class="vx-prof-level-tag">VAXUR // HQ</span>
-            <span class="vx-prof-xp-text">PERFIL ACTIVO</span>
-          </div>
-          <div class="vx-prof-xp-track">
-            <div class="vx-prof-xp-fill" style="width: 100%"></div>
+            <span class="vx-prof-xp-text">Arrastra para girar</span>
           </div>
         </div>
       </div>
@@ -205,9 +218,6 @@ export function createCharacterBuilderController({
   const profDisplayNameEl = dialogEl.querySelector(".vx-prof-display-name");
   const profEmailEl = dialogEl.querySelector(".vx-prof-email");
   const profDivBadgeEl = dialogEl.querySelector(".vx-prof-div-badge");
-  const profLevelTagEl = dialogEl.querySelector(".vx-prof-level-tag");
-  const profXpTextEl = dialogEl.querySelector(".vx-prof-xp-text");
-  const profXpFillEl = dialogEl.querySelector(".vx-prof-xp-fill");
 
   const onBackdropClick = (e) => {
     if (e.target === dialogEl) {
@@ -228,11 +238,9 @@ export function createCharacterBuilderController({
     const cleanName = (profileMeta.displayName || draft.name || "VAXUR Member").trim();
     if (profDisplayNameEl) profDisplayNameEl.textContent = cleanName;
     if (profEmailEl) profEmailEl.textContent = profileMeta.email || "Cuenta de Google conectada";
-    const roleBadge =
-      !profileMeta.division || profileMeta.division.toLowerCase() === "explorer"
-        ? "ADMIN"
-        : String(profileMeta.division).toUpperCase();
-    if (profDivBadgeEl) profDivBadgeEl.textContent = roleBadge;
+    if (profDivBadgeEl) {
+      profDivBadgeEl.textContent = DIVISION_ROLE_TAGS[profileMeta.division] || "HQ";
+    }
 
     if (profileMeta.photoURL && profAvatarImg) {
       profAvatarImg.src = profileMeta.photoURL;
@@ -245,10 +253,6 @@ export function createCharacterBuilderController({
         profAvatarFallback.textContent = cleanName.slice(0, 2).toUpperCase();
       }
     }
-
-    if (profLevelTagEl) profLevelTagEl.textContent = "VAXUR // HQ";
-    if (profXpTextEl) profXpTextEl.textContent = `ROL · ${roleBadge}`;
-    if (profXpFillEl) profXpFillEl.style.width = "100%";
   }
 
   // ---------------- Dedicated Mini 3D Preview Stage ----------------
@@ -300,29 +304,27 @@ export function createCharacterBuilderController({
     scene = new THREE.Scene();
     camera = new THREE.PerspectiveCamera(38, 1, 0.1, 30);
 
-    const hemi = new THREE.HemisphereLight(0xdffbf0, 0x0c241b, 1.35);
+    const hemi = new THREE.HemisphereLight(0xffffff, 0xd8e2ee, 1.45);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff6e5, 2.05);
+    const keyLight = new THREE.DirectionalLight(0xfffaf0, 1.85);
     keyLight.position.set(3.4, 5.6, 4.4);
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0x7af5cc, 0.65);
+    const fillLight = new THREE.DirectionalLight(0xdbeafe, 0.65);
     fillLight.position.set(-3.6, 2.6, 2.8);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x00e599, 0.72);
+    const rimLight = new THREE.DirectionalLight(0x94a3b8, 0.48);
     rimLight.position.set(-1.8, 3.8, -4.2);
     scene.add(rimLight);
 
-    // Obsidian-emerald VAXUR pedestal disc + emerald glow shadow disc
+    // Clean architectural light stone pedestal disc + subtle ambient shadow disc
     pedestalGeo = new THREE.CylinderGeometry(0.76, 0.82, 0.09, 32);
     pedestalMat = new THREE.MeshStandardMaterial({
-      color: "#0f221b",
-      roughness: 0.55,
-      metalness: 0.28,
-      emissive: "#04291d",
-      emissiveIntensity: 0.6,
+      color: "#e2e8f0",
+      roughness: 0.48,
+      metalness: 0.14,
     });
     const pedestal = new THREE.Mesh(pedestalGeo, pedestalMat);
     pedestal.position.y = -0.046;
@@ -344,6 +346,7 @@ export function createCharacterBuilderController({
       isLocalPlayer: false,
       scale: 0.145,
       castShadow: false,
+      enableOutline: false,
     });
     scene.add(previewRig.root);
 
@@ -356,7 +359,7 @@ export function createCharacterBuilderController({
       });
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = 1.08;
+      renderer.toneMappingExposure = 1.06;
       renderer.setClearColor(0x000000, 0);
     } catch {
       renderer = null;
@@ -468,6 +471,9 @@ export function createCharacterBuilderController({
     if (!dialogEl.open || rafId) return;
     ensurePreviewStage();
     syncCanvasSize();
+    requestAnimationFrame(() => {
+      if (dialogEl.open) syncCanvasSize();
+    });
     lastFrameMs = 0;
     rafId = requestAnimationFrame(renderPreviewFrame);
   }
@@ -619,7 +625,7 @@ export function createCharacterBuilderController({
           syncProfileHeaderDOM();
           renderControls();
         },
-        {},
+        DIVISION_LABELS,
       ),
     );
     bodyEl.appendChild(divCard);
@@ -673,7 +679,7 @@ export function createCharacterBuilderController({
       tourCard.className = "cb-group-card vx-prof-acct-row";
       const tourCopy = document.createElement("div");
       tourCopy.className = "vx-prof-acct-meta";
-      tourCopy.textContent = "Guía interactiva de VAXUR LAND";
+      tourCopy.textContent = "Guía interactiva de VAXUR HQ";
       const tourBtn = document.createElement("button");
       tourBtn.type = "button";
       tourBtn.className = "vx-prof-signout-btn";
@@ -696,7 +702,7 @@ export function createCharacterBuilderController({
       acctCopy.textContent = `Sincronizado con Google (${profileMeta.email || "cuenta activa"})`;
       const signOutBtn = document.createElement("button");
       signOutBtn.type = "button";
-      signOutBtn.className = "vx-prof-signout-btn";
+      signOutBtn.className = "vx-prof-signout-btn is-danger";
       signOutBtn.textContent = "Cerrar sesión";
       signOutBtn.addEventListener("click", () => {
         close();
@@ -951,15 +957,18 @@ export function createCharacterBuilderController({
   // ---------------- Input & Footer Listeners ----------------
 
   nameInputEl.addEventListener("input", () => {
-    const cleanVal = nameInputEl.value.slice(0, 24);
-    profileMeta.displayName = cleanVal.trim() || profileMeta.displayName;
-    draft = sanitizeAppearance({ ...draft, name: cleanVal });
+    const rawVal = nameInputEl.value.slice(0, 24);
+    const trimmed = rawVal.trim();
+    if (trimmed) {
+      profileMeta.displayName = trimmed;
+    }
+    draft = sanitizeAppearance({ ...draft, name: trimmed });
     syncProfileHeaderDOM();
     onChange?.({ ...draft });
   });
 
   nameInputEl.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
+    if (e.key === "Enter" && !e.isComposing) {
       e.preventDefault();
       void commitSave();
     }
@@ -970,7 +979,7 @@ export function createCharacterBuilderController({
   });
 
   randomizeBtnEl.addEventListener("click", () => {
-    const next = randomizeAppearance(true, nameInputEl.value);
+    const next = randomizeAppearance(true, nameInputEl.value.trim().slice(0, 24));
     draft = next;
     if (previewRig) previewRig.setAppearance(draft);
     goalPreviewYaw = -0.32;
@@ -1027,6 +1036,19 @@ export function createCharacterBuilderController({
 
   function setProfile(profile) {
     if (!profile || typeof profile !== "object") return;
+    // Never wipe user's unsaved avatar or profile edits if a background sync arrives while modal is open
+    if (dialogEl.open && !isSaving) {
+      profileMeta = {
+        ...profileMeta,
+        uid: profile.uid ?? profileMeta.uid,
+        email: profile.email ?? profileMeta.email,
+        photoURL: profile.photoURL ?? profileMeta.photoURL,
+        level: typeof profile.level === "number" ? profile.level : profileMeta.level,
+        xp: typeof profile.xp === "number" ? profile.xp : profileMeta.xp,
+      };
+      syncProfileHeaderDOM();
+      return;
+    }
     profileMeta = {
       ...profileMeta,
       uid: profile.uid ?? profileMeta.uid,
@@ -1045,9 +1067,6 @@ export function createCharacterBuilderController({
       if (previewRig) previewRig.setAppearance(draft);
     }
     syncProfileHeaderDOM();
-    if (dialogEl.open) {
-      renderControls();
-    }
   }
 
   function open(initialAppearance = null, profileOverride = null) {
