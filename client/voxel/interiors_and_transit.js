@@ -1458,6 +1458,35 @@ export function createInteriorAndTransitSystem({
     return built;
   }
 
+  function invalidateRoom(officeId = null) {
+    const targetIds = officeId ? [String(officeId)] : Array.from(roomCache.keys());
+    const wasActiveId = activeRoom?.roomId || null;
+    const wasCreation = activeCreation;
+
+    for (const rid of targetIds) {
+      const existing = roomCache.get(rid);
+      if (existing) {
+        interiorGroup.remove(existing.group);
+        existing.dispose();
+        roomCache.delete(rid);
+      }
+      if (wasActiveId === rid) {
+        activeRoom = null;
+      }
+    }
+
+    // If the user is currently standing inside the updated room, rebuild and show it seamlessly
+    if (wasActiveId && (!officeId || String(officeId) === wasActiveId) && wasCreation) {
+      const rebuilt = getOrBuildRoom(wasCreation);
+      activeRoom = rebuilt;
+      rebuilt.group.visible = true;
+      interiorGroup.visible = true;
+      if (seatState?.isInterior) {
+        seatState = null;
+      }
+    }
+  }
+
   // ── A. Procedural Voxel Building Interiors API ─────────────────────────────
   function enterBuilding(creationId, fallbackExteriorPose = null) {
     const ent = findEntityById(creationId);
@@ -2414,6 +2443,7 @@ export function createInteriorAndTransitSystem({
     getInteriorFloorHeight,
     triggerActiveRoomPulse,
     setActiveRoomCutaway,
+    invalidateRoom,
 
     // B. Rideable Transit & Vehicles
     boardVehicle,

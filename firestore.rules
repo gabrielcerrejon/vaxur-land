@@ -32,6 +32,16 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email == 'gabriel.cerrejon06@gmail.com'
+        || (
+          exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+          && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role == 'admin'
+        )
+      );
+    }
+
     function isValidHexOrToken(val, maxLen) {
       return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
@@ -595,6 +605,23 @@ service cloud.firestore {
       allow delete: if isVerified()
         && isValidId(messageId)
         && existing().fromUid == request.auth.uid;
+    }
+
+    // ---------------- Admin-Managed Campus Sections & Work Desks ----------------
+    match /campusConfig/{officeId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidOfficeId(officeId);
+      allow delete: if false;
+    }
+
+    // ---------------- Admin-Managed Platform Roles (admin / user) ----------------
+    match /userRoles/{userId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(userId)
+        && incoming().keys().hasAll(['uid', 'role', 'updatedAt'])
+        && incoming().uid == userId
+        && incoming().role in ['admin', 'user'];
+      allow delete: if isAdmin();
     }
   }
 }

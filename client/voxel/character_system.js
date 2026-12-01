@@ -751,11 +751,9 @@ function sculptHeadVox(a) {
     v.put(-1, 11, 0, hatDark);
   }
 
-  // 4. Crisp, High-Contrast Facial Features (ALWAYS sculpted last so nothing can overwrite eyes or mouth!)
+  // 4. Clean, Minimalist Facial Features (crisp eyes & eyewear, generally no mouth)
   const darkEye = "#12141c";
   const whiteEye = "#ffffff";
-  const mouthCol = skinLum < 0.34 ? "#100a0e" : "#26141a";
-  const tongueCol = "#e25d5d";
   const browBase = a.hairStyle === "none" ? shadeHex(skin, 0.52) : shadeHex(hair, 0.76);
   const [br, bg, bb] = hexToRgb(browBase);
   const browLum = (0.2126 * br + 0.7152 * bg + 0.0722 * bb) / 255;
@@ -766,29 +764,16 @@ function sculptHeadVox(a) {
         : shadeHex(browBase, 0.62)
       : browBase;
 
-  // Outer rosy cheek warmth (leaves mid-face row y = 3 crisp between eyes and mouth)
-  v.put(-4, 3, 3, skinWarm);
-  v.put(3, 3, 3, skinWarm);
-
   if (a.eyeStyle === "classic") {
-    // Expressive eyebrows (y = 6)
+    // Clean eyebrows + crisp 2x2 eyes, no mouth
     v.box(-3, 6, 3, -1, 7, 4, browCol);
     v.box(1, 6, 3, 3, 7, 4, browCol);
-    // Bold 2x2 eyes with crisp white sclera + deep pupil (x[-3..-1] and x[1..3], y[4..6])
     v.box(-3, 4, 3, -2, 6, 4, whiteEye);
     v.box(-2, 4, 3, -1, 6, 4, darkEye);
     v.box(1, 4, 3, 2, 6, 4, darkEye);
     v.box(2, 4, 3, 3, 6, 4, whiteEye);
-    // Clean, friendly curved smile with soft upturned dimple corners (y = 1..3)
-    const cornerCol = skinLum < 0.34 ? "#181015" : mixHex(skin, mouthCol, 0.72);
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.put(-3, 2, 3, cornerCol);
-    v.put(2, 2, 3, cornerCol);
-    if (skinLum < 0.34) {
-      v.box(-1, 1, 3, 1, 2, 4, tongueCol);
-    }
   } else if (a.eyeStyle === "happy") {
-    // Symmetric joyful ^ ^ arches (clear on both fair and deep espresso skin tones)
+    // Symmetric gentle ^ ^ eyes, no toothy mouth
     const happyEyeCol = skinLum < 0.34 ? "#0b0d13" : darkEye;
     if (skinLum < 0.36) {
       const lidHighlight = shadeHex(skin, 1.36);
@@ -801,24 +786,16 @@ function sculptHeadVox(a) {
     v.box(1, 5, 3, 3, 6, 4, happyEyeCol);
     v.put(0, 4, 3, mixHex(skin, happyEyeCol, 0.55));
     v.put(3, 4, 3, happyEyeCol);
-    // Big cheerful open toothy grin (y = 1..3)
-    v.box(-2, 2, 3, 2, 3, 4, whiteEye);
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.box(-1, 1, 3, 1, 2, 4, tongueCol);
   } else if (a.eyeStyle === "wink") {
-    // Winking left eye (-X) + raised brow, open 2x2 right eye (+X)
+    // Winking left eye + open right eye, no mouth
     v.box(-3, 6, 3, -1, 7, 4, browCol);
     v.box(-3, 4, 3, -1, 5, 4, darkEye);
     v.put(-3, 5, 3, darkEye);
     v.box(1, 6, 3, 3, 7, 4, browCol);
     v.box(1, 4, 3, 2, 6, 4, darkEye);
     v.box(2, 4, 3, 3, 6, 4, whiteEye);
-    // Cheeky asymmetric smirk with tooth gleam
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.put(1, 2, 3, whiteEye);
-    v.put(2, 2, 3, mouthCol);
   } else if (a.eyeStyle === "shades") {
-    // Cool 3D wrap-around sunglasses (y = 4..6, z = 4..5)
+    // Sleek 3D wrap-around sunglasses, no mouth
     v.box(-4, 5, 4, 4, 6, 5, "#15171d");
     v.box(-4, 4, 4, -1, 6, 5, "#232730");
     v.box(1, 4, 4, 4, 6, 5, "#232730");
@@ -826,12 +803,8 @@ function sculptHeadVox(a) {
     v.put(2, 5, 4, "#6fb7f0");
     v.box(-5, 5, 0, -4, 6, 5, "#15171d");
     v.box(4, 5, 0, 5, 6, 5, "#15171d");
-    // Confident cool smirk with tooth glint
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.put(1, 2, 3, whiteEye);
-    v.put(2, 2, 3, mouthCol);
   } else if (a.eyeStyle === "glasses") {
-    // Unobstructed 2x2 eyes on face + sleek 3D glasses frames around them
+    // Crisp 2x2 eyes + sleek 3D glasses frames, no mouth
     v.box(-3, 4, 3, -2, 6, 4, whiteEye);
     v.box(-2, 4, 3, -1, 6, 4, darkEye);
     v.box(1, 4, 3, 2, 6, 4, darkEye);
@@ -844,26 +817,13 @@ function sculptHeadVox(a) {
     v.box(3, 4, 4, 4, 6, 5, frameCol);
     v.box(-5, 5, 0, -4, 6, 5, frameCol);
     v.box(4, 5, 0, 5, 6, 5, frameCol);
-    // Warm friendly smile
-    const cornerCol = skinLum < 0.34 ? "#181015" : mixHex(skin, mouthCol, 0.72);
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.put(-3, 2, 3, cornerCol);
-    v.put(2, 2, 3, cornerCol);
-    if (skinLum < 0.34) {
-      v.box(-1, 1, 3, 1, 2, 4, tongueCol);
-    }
   } else if (a.eyeStyle === "visor") {
-    // Glowing cyber visor (y = 4..6, z = 4..5)
+    // Glowing cyber visor, no mouth
     v.box(-5, 4, 2, 5, 6, 5, "#232730");
     v.box(-4, 4, 4, 4, 6, 5, "#5ce6db", 1.15);
     v.box(-3, 5, 4, 2, 6, 5, "#ffffff", 1.25);
-    // Crisp cyber grin
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.box(-1, 2, 3, 1, 3, 4, whiteEye);
-    v.put(-2, 2, 3, mouthCol);
-    v.put(1, 2, 3, mouthCol);
   } else if (a.eyeStyle === "starry") {
-    // Big sparkly anime-voxel eyes + brows + excited smile
+    // Crisp starry eyes + brows, no mouth
     v.box(-3, 6, 3, -1, 7, 4, browCol);
     v.box(1, 6, 3, 3, 7, 4, browCol);
     v.box(-3, 4, 3, -1, 6, 4, "#1b1f33");
@@ -872,9 +832,6 @@ function sculptHeadVox(a) {
     v.put(-3, 4, 3, whiteEye, 0.85);
     v.put(1, 5, 3, "#f6d55c", 0.9);
     v.put(2, 4, 3, whiteEye, 0.85);
-    v.box(-2, 2, 3, 2, 3, 4, whiteEye);
-    v.box(-2, 1, 3, 2, 2, 4, mouthCol);
-    v.box(-1, 1, 3, 1, 2, 4, tongueCol);
   }
 
   return v;
@@ -1063,10 +1020,52 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let smoothRightArmRy = 0;
   let smoothRightArmRz = 0;
 
+  const partMeshes = [];
+  let offlineMode = false;
+
+  function applyMeshOfflineMaterial(mesh, isOff) {
+    if (!mesh || !mesh.isMesh) return;
+    if (!mesh.userData.baseMaterial) {
+      mesh.userData.baseMaterial = mesh.material;
+    }
+    if (isOff) {
+      if (!mesh.userData.offlineMaterial) {
+        const cloned = mesh.userData.baseMaterial.clone();
+        cloned.transparent = true;
+        cloned.opacity = 0.42;
+        cloned.depthWrite = false;
+        if (cloned.color) {
+          cloned.color = cloned.color.clone().lerp(new THREE.Color(0x94a3b8), 0.35);
+        }
+        mesh.userData.offlineMaterial = cloned;
+      }
+      mesh.material = mesh.userData.offlineMaterial;
+      mesh.castShadow = false;
+    } else {
+      mesh.material = mesh.userData.baseMaterial;
+      mesh.castShadow = Boolean(mesh.userData.baseCastShadow);
+    }
+  }
+
+  function disposePartOfflineMaterials() {
+    for (const m of partMeshes) {
+      if (m?.userData?.offlineMaterial) {
+        m.userData.offlineMaterial.dispose();
+        m.userData.offlineMaterial = null;
+      }
+    }
+    partMeshes.length = 0;
+  }
+
   function attachPartMesh(pivot, mesh, posX = 0, posY = 0, posZ = 0) {
     mesh.position.set(posX, posY, posZ);
+    mesh.userData.baseCastShadow = Boolean(mesh.castShadow);
     if (remotePeerIdTag) {
       mesh.userData.remotePeerId = remotePeerIdTag;
+    }
+    partMeshes.push(mesh);
+    if (offlineMode) {
+      applyMeshOfflineMaterial(mesh, true);
     }
     pivot.add(mesh);
     if (enableOutline) {
@@ -1082,6 +1081,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
 
   function rebuildParts(cleanApp) {
     outlineMeshes.length = 0;
+    disposePartOfflineMaterials();
     disposeObjectGeometries(torsoPivot);
     disposeObjectGeometries(headPivot);
     disposeObjectGeometries(leftArm);
@@ -1132,6 +1132,15 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       castShadow: limbCast,
     });
     attachPartMesh(rightLeg, rLegMesh, -0.25 * s, -0.1 * s, 0);
+  }
+
+  function setOffline(isOff) {
+    const next = Boolean(isOff);
+    if (next === offlineMode) return;
+    offlineMode = next;
+    for (const m of partMeshes) {
+      applyMeshOfflineMaterial(m, next);
+    }
   }
 
   function setHighlighted(active) {
@@ -1368,6 +1377,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     disposeObjectGeometries(leftArm);
     disposeObjectGeometries(rightArm);
     disposeObjectGeometries(leftLeg);
+    disposePartOfflineMaterials();
     disposeObjectGeometries(rightLeg);
   }
 
@@ -1386,6 +1396,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     getAppearance: () => ({ ...currentAppearance }),
     setAppearance,
     setFirstPersonMode,
+    setOffline,
     setHighlighted,
     setRemotePeerId,
     showSpeechBubble,
@@ -1450,13 +1461,14 @@ function createNameplateSprite(rawName, rawRole = "") {
 
   let currentVoice = { speaking: false, muted: false };
   let currentRole = formatPeerRoleTag(rawRole);
+  let currentOffline = false;
 
-  function renderLabel(nameStr, roleStr = currentRole, voiceState = currentVoice) {
+  function renderLabel(nameStr, roleStr = currentRole, voiceState = currentVoice, isOff = currentOffline) {
     const clean = sanitizeName(nameStr);
     const label = clean || "Miembro";
-    const roleTag = formatPeerRoleTag(roleStr);
-    const isSpeaking = Boolean(voiceState?.speaking);
-    const isMuted = Boolean(voiceState?.muted);
+    const roleTag = isOff ? "OFFLINE" : formatPeerRoleTag(roleStr);
+    const isSpeaking = !isOff && Boolean(voiceState?.speaking);
+    const isMuted = !isOff && Boolean(voiceState?.muted);
 
     ctx.font = labelFont;
     const textWidth = Math.ceil(ctx.measureText(label).width);
@@ -1465,9 +1477,9 @@ function createNameplateSprite(rawName, rawRole = "") {
     ctx.font = roleFont;
     const roleW = Math.ceil(ctx.measureText(roleTag).width);
 
-    const dotSpace = 20;
+    const dotSpace = 22;
     const padX = 20;
-    const pillW = Math.min(440, Math.max(120, textWidth + sepW + roleW + dotSpace + padX * 2));
+    const pillW = Math.min(460, Math.max(120, textWidth + sepW + roleW + dotSpace + padX * 2));
     const pillH = 48;
     const nextW = Math.ceil(pillW + 6);
     const nextH = pillH + 6;
@@ -1481,33 +1493,53 @@ function createNameplateSprite(rawName, rawRole = "") {
     const pillY = 3;
 
     drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
-    ctx.fillStyle = isSpeaking ? "rgba(8, 30, 22, 0.92)" : "rgba(15, 21, 24, 0.86)";
+    ctx.fillStyle = isOff
+      ? "rgba(15, 23, 34, 0.72)"
+      : isSpeaking
+        ? "rgba(8, 30, 22, 0.92)"
+        : "rgba(15, 21, 24, 0.86)";
     ctx.fill();
     ctx.lineWidth = isSpeaking ? 3 : 1.6;
-    ctx.strokeStyle = isSpeaking ? "#10b981" : "rgba(255, 255, 255, 0.22)";
+    ctx.strokeStyle = isOff
+      ? "rgba(148, 163, 184, 0.45)"
+      : isSpeaking
+        ? "#10b981"
+        : "rgba(255, 255, 255, 0.22)";
     ctx.stroke();
 
-    const dotX = pillX + padX + 4;
+    const dotX = pillX + padX + 5;
     const dotY = pillY + pillH * 0.5;
-    ctx.beginPath();
-    ctx.arc(dotX, dotY, isSpeaking ? 6.5 : 5.0, 0, Math.PI * 2);
-    ctx.fillStyle = isSpeaking ? "#34d399" : isMuted ? "#ef4444" : "#10b981";
-    ctx.fill();
+    if (isOff) {
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 6.2, 0, Math.PI * 2);
+      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = "#94a3b8";
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(dotX - 4.4, dotY - 4.4);
+      ctx.lineTo(dotX + 4.4, dotY + 4.4);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, isSpeaking ? 6.5 : 5.0, 0, Math.PI * 2);
+      ctx.fillStyle = isSpeaking ? "#34d399" : isMuted ? "#ef4444" : "#10b981";
+      ctx.fill();
+    }
 
-    let cx = dotX + 14;
+    let cx = dotX + 15;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.font = labelFont;
-    ctx.fillStyle = "#ffffff";
+    ctx.fillStyle = isOff ? "rgba(226, 232, 240, 0.84)" : "#ffffff";
     ctx.fillText(label, cx, dotY + 1);
     cx += textWidth;
 
-    ctx.fillStyle = "rgba(203, 213, 225, 0.65)";
+    ctx.fillStyle = "rgba(203, 213, 225, 0.55)";
     ctx.fillText(sepText, cx, dotY + 1);
     cx += sepW;
 
     ctx.font = roleFont;
-    ctx.fillStyle = "#34d399";
+    ctx.fillStyle = isOff ? "#94a3b8" : "#34d399";
     ctx.fillText(roleTag, cx, dotY + 1);
 
     if (dimsChanged) {
@@ -1534,14 +1566,20 @@ function createNameplateSprite(rawName, rawRole = "") {
     if (key === currentRendered && rTag === currentRole) return;
     currentRendered = key;
     currentRole = rTag;
-    renderLabel(key, currentRole, currentVoice);
+    renderLabel(key, currentRole, currentVoice, currentOffline);
   };
   sprite.userData.setVoiceState = (nextVoice) => {
     const speaking = Boolean(nextVoice?.speaking);
     const muted = Boolean(nextVoice?.muted);
     if (currentVoice.speaking === speaking && currentVoice.muted === muted) return;
     currentVoice = { speaking, muted };
-    renderLabel(currentRendered ?? rawName, currentRole, currentVoice);
+    renderLabel(currentRendered ?? rawName, currentRole, currentVoice, currentOffline);
+  };
+  sprite.userData.setOfflineState = (isOff) => {
+    const nextOff = Boolean(isOff);
+    if (nextOff === currentOffline) return;
+    currentOffline = nextOff;
+    renderLabel(currentRendered ?? rawName, currentRole, currentVoice, currentOffline);
   };
   sprite.userData.dispose = () => {
     if (tex) {
@@ -1783,9 +1821,13 @@ export class RemotePlayerManager {
       });
       rig.setRemotePeerId(id);
 
+      const isOffline = Boolean(peerData.isOffline);
+      rig.setOffline(isOffline);
+
       const division = typeof peerData.division === "string" ? peerData.division : "Explorer";
       const nameplate = createNameplateSprite(cleanName, division);
       if (nameplate) {
+        nameplate.userData?.setOfflineState?.(isOffline);
         nameplate.position.set(0, computeNameplateHeight(cleanApp, scale), 0);
         rig.root.add(nameplate);
       }
@@ -1801,6 +1843,7 @@ export class RemotePlayerManager {
         uid: typeof peerData.uid === "string" ? peerData.uid : "",
         division,
         level: Number.isFinite(peerData.level) ? Math.max(1, Math.trunc(peerData.level)) : 1,
+        isOffline,
         scale,
         name: cleanName,
         appearance: cleanApp,
@@ -1839,6 +1882,9 @@ export class RemotePlayerManager {
     }
 
     if (typeof peerData.uid === "string" && peerData.uid) peer.uid = peerData.uid;
+    if (typeof peerData.isOffline === "boolean") {
+      this.setPeerOffline(id, peerData.isOffline);
+    }
     if (typeof peerData.division === "string" && peerData.division) {
       peer.division = peerData.division;
       peer.nameplate?.userData?.setLabel?.(peer.name, peer.division);
@@ -1851,6 +1897,21 @@ export class RemotePlayerManager {
     return peer;
   }
 
+  setPeerOffline(id, isOffline) {
+    const peer = this.peers.get(String(id || ""));
+    if (!peer) return;
+    const next = Boolean(isOffline);
+    if (peer.isOffline === next) return;
+    peer.isOffline = next;
+    if (next) {
+      peer.vx = 0;
+      peer.vz = 0;
+      peer.waveTimer = 0;
+    }
+    peer.rig?.setOffline?.(next);
+    peer.nameplate?.userData?.setOfflineState?.(next);
+  }
+
   updatePeerPose(poseMsg) {
     if (!poseMsg || !poseMsg.id) return;
     const id = String(poseMsg.id);
@@ -1858,6 +1919,10 @@ export class RemotePlayerManager {
     if (!peer) {
       this.upsertPeer(poseMsg);
       return;
+    }
+
+    if (typeof poseMsg.isOffline === "boolean") {
+      this.setPeerOffline(id, poseMsg.isOffline);
     }
 
     const nextRoom = poseMsg.room || null;
@@ -1878,15 +1943,15 @@ export class RemotePlayerManager {
     peer.tz = nz;
     if (Number.isFinite(poseMsg.yaw)) peer.tyaw = Number(poseMsg.yaw);
     if (Number.isFinite(poseMsg.pitch)) peer.tpitch = Number(poseMsg.pitch);
-    peer.vx = Number.isFinite(poseMsg.vx) ? Number(poseMsg.vx) : 0;
-    peer.vz = Number.isFinite(poseMsg.vz) ? Number(poseMsg.vz) : 0;
+    peer.vx = peer.isOffline ? 0 : (Number.isFinite(poseMsg.vx) ? Number(poseMsg.vx) : 0);
+    peer.vz = peer.isOffline ? 0 : (Number.isFinite(poseMsg.vz) ? Number(poseMsg.vz) : 0);
     if (typeof poseMsg.anim === "string") peer.anim = poseMsg.anim;
     peer.ride = nextRide;
     peer.seat = Number.isInteger(poseMsg.seat) ? poseMsg.seat : 0;
     peer.room = nextRoom;
     peer.packetAge = 0;
 
-    if (peer.anim === "wave" && peer.waveTimer <= 0.1) {
+    if (!peer.isOffline && peer.anim === "wave" && peer.waveTimer <= 0.1) {
       peer.waveTimer = 0.35;
     }
   }
@@ -1908,6 +1973,7 @@ export class RemotePlayerManager {
     if (typeof meta?.uid === "string" && meta.uid) peer.uid = meta.uid;
     if (typeof meta?.division === "string" && meta.division) peer.division = meta.division;
     if (Number.isFinite(meta?.level)) peer.level = Math.max(1, Math.trunc(meta.level));
+    if (typeof meta?.isOffline === "boolean") this.setPeerOffline(id, meta.isOffline);
 
     if (typeof nextName === "string") {
       peer.name = sanitizeName(nextName);
@@ -1975,9 +2041,10 @@ export class RemotePlayerManager {
     return {
       id: peer.id,
       uid: peer.uid || "",
-      name: peer.name || "Explorer",
+      name: peer.name || "Miembro HQ",
       division: peer.division || "Explorer",
       level: peer.level || 1,
+      isOffline: Boolean(peer.isOffline),
       room: peer.room || null,
       mode: peer.mode,
       x: peer.curX,
@@ -2017,7 +2084,7 @@ export class RemotePlayerManager {
     const id = String(isObj ? idOrObj.id : idOrObj || "");
     const kind = isObj ? idOrObj.kind : kindArg;
     const peer = this.peers.get(id);
-    if (!peer) return;
+    if (!peer || peer.isOffline) return;
 
     if (kind === "wave") {
       peer.waveTimer = 2.2;
@@ -2071,7 +2138,7 @@ export class RemotePlayerManager {
 
     for (const peer of this.peers.values()) {
       peer.packetAge = Math.min(2.0, peer.packetAge + safeDt);
-      peer.waveTimer = Math.max(0, peer.waveTimer - safeDt);
+      peer.waveTimer = peer.isOffline ? 0 : Math.max(0, peer.waveTimer - safeDt);
       peer.speechBubble?.userData?.step?.(safeDt);
 
       if (peer.emoteJumpY > 0 || peer.emoteJumpVy > 0) {
@@ -2094,8 +2161,8 @@ export class RemotePlayerManager {
         if (!vis) continue;
       }
 
-      // 1. Riding an island transit vehicle
-      if (!peer.room && peer.ride && typeof resolveRidePose === "function") {
+      // 1. Riding an island transit vehicle (online peers only; offline stays fixed at last position)
+      if (!peer.isOffline && !peer.room && peer.ride && typeof resolveRidePose === "function") {
         const rPose = resolveRidePose(peer.ride, peer.seat || 0);
         if (rPose && Number.isFinite(rPose.x) && Number.isFinite(rPose.z)) {
           const ry = Number.isFinite(rPose.y) ? rPose.y : 0.45;
@@ -2127,13 +2194,12 @@ export class RemotePlayerManager {
       }
 
       // 2. Short dead-reckoning velocity projection (<= 0.14s) + exponential smoothing
-      const projSec = Math.min(0.14, peer.packetAge) * Math.exp(-peer.packetAge * 2.4);
+      const projSec = peer.isOffline ? 0 : Math.min(0.14, peer.packetAge) * Math.exp(-peer.packetAge * 2.4);
       let goalX = peer.tx + peer.vx * projSec;
       let goalY = peer.ty;
       let goalZ = peer.tz + peer.vz * projSec;
 
       if (peer.room) {
-        // Support both room-local [-5..5, 0, -5..5] and already-offset interior world coords
         if (Math.abs(goalY - io.y) > 40) {
           goalX += io.x;
           goalY += io.y;
@@ -2168,33 +2234,37 @@ export class RemotePlayerManager {
         peer.curPitch += (peer.tpitch - peer.curPitch) * rotAlpha;
       }
 
-      const movedSpeed = Math.hypot(peer.curX - prevX, peer.curZ - prevZ) / safeDt;
-      const netSpeed = Math.hypot(peer.vx, peer.vz);
-      const effSpeed = peer.mode === "aerial" ? 0 : Math.max(movedSpeed * 0.7 + netSpeed * 0.3, 0);
+      const movedSpeed = peer.isOffline ? 0 : Math.hypot(peer.curX - prevX, peer.curZ - prevZ) / safeDt;
+      const netSpeed = peer.isOffline ? 0 : Math.hypot(peer.vx, peer.vz);
+      const effSpeed = peer.isOffline || peer.mode === "aerial" ? 0 : Math.max(movedSpeed * 0.7 + netSpeed * 0.3, 0);
 
-      let effAnim = peer.mode === "aerial" ? "idle" : peer.anim;
-      if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
-        effAnim = "jump";
-      } else if (
-        effAnim !== "sit" &&
-        effAnim !== "ride" &&
-        effAnim !== "jump" &&
-        effAnim !== "crouch"
-      ) {
-        if (effSpeed > 7.2) effAnim = "run";
-        else if (effSpeed > 0.35) effAnim = "walk";
-        else if (effAnim === "walk" || effAnim === "run") effAnim = "idle";
+      let effAnim = peer.isOffline
+        ? (peer.anim === "sit" ? "sit" : "idle")
+        : (peer.mode === "aerial" ? "idle" : peer.anim);
+      if (!peer.isOffline) {
+        if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
+          effAnim = "jump";
+        } else if (
+          effAnim !== "sit" &&
+          effAnim !== "ride" &&
+          effAnim !== "jump" &&
+          effAnim !== "crouch"
+        ) {
+          if (effSpeed > 7.2) effAnim = "run";
+          else if (effSpeed > 0.35) effAnim = "walk";
+          else if (effAnim === "walk" || effAnim === "run") effAnim = "idle";
+        }
       }
 
-      peer.rig.root.position.set(peer.curX, peer.curY + peer.emoteJumpY, peer.curZ);
+      peer.rig.root.position.set(peer.curX, peer.curY + (peer.isOffline ? 0 : peer.emoteJumpY), peer.curZ);
       peer.rig.applyPose({
         dt: safeDt,
-        t: t + peer.phaseOffset,
+        t: peer.isOffline ? 0 : t + peer.phaseOffset,
         yaw: peer.curYaw,
         pitch: peer.curPitch,
         speed: effSpeed,
         anim: effAnim,
-        jumpY: Math.max(0, peer.emoteJumpY),
+        jumpY: peer.isOffline ? 0 : Math.max(0, peer.emoteJumpY),
         waveTimer: peer.waveTimer,
         isFirstPerson: false,
       });

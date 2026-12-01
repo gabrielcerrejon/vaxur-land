@@ -381,23 +381,24 @@ export function createMultiplayerClient(options = {}) {
   function applyFirestorePeersSnapshot(peers) {
     if (disposed || !firestoreModeActive) return;
     const now = Date.now();
-    const activeIds = new Set();
-    const freshPeers = [];
+    const seenIds = new Set();
+    const allPeers = [];
+    let onlineCountNum = 1; // local user
 
     for (const raw of peers) {
       if (!raw || !raw.id || raw.id === authUid) continue;
-      if (now - Number(raw.updatedAtMs || 0) > FIRESTORE_STALE_PEER_MS) continue;
-      activeIds.add(raw.id);
-      freshPeers.push(raw);
+      const isOffline = now - Number(raw.updatedAtMs || 0) > FIRESTORE_STALE_PEER_MS;
+      const normalized = { ...raw, isOffline };
+      seenIds.add(raw.id);
+      allPeers.push(normalized);
+      if (!isOffline) onlineCountNum += 1;
     }
-
-    const nextCount = freshPeers.length + 1;
 
     if (!firestoreWelcomeSent) {
       firestoreWelcomeSent = true;
       selfId = authUid;
       firestorePeers.clear();
-      for (const p of freshPeers) {
+      for (const p of allPeers) {
         firestorePeers.set(p.id, {
           ...p,
           _lastChatAtMs: Number(p.chatAtMs) || 0,
@@ -405,26 +406,43 @@ export function createMultiplayerClient(options = {}) {
           _appSig: JSON.stringify(p.appearance || {}) + "|" + (p.name || ""),
         });
       }
-      setOnlineCount(nextCount);
+      setOnlineCount(onlineCountNum);
       onWelcome?.({
         type: "mp_welcome",
         selfId,
-        onlineCount: nextCount,
-        players: freshPeers,
+        onlineCount: onlineCountNum,
+        players: allPeers,
       });
       return;
     }
 
-    setOnlineCount(nextCount);
+    setOnlineCount(onlineCountNum);
 
-    for (const prevId of [...firestorePeers.keys()]) {
-      if (!activeIds.has(prevId)) {
-        firestorePeers.delete(prevId);
-        onPeerLeave?.(prevId, { type: "mp_leave", id: prevId, onlineCount: nextCount });
+    // If a doc was explicitly deleted from Firestore, mark offline rather than vanishing
+    for (const [prevId, prevPeer] of firestorePeers.entries()) {
+      if (!seenIds.has(prevId) && !prevPeer.isOffline) {
+        prevPeer.isOffline = true;
+        onPeerPose?.({
+          type: "mp_pose",
+          id: prevId,
+          isOffline: true,
+          mode: prevPeer.mode,
+          x: prevPeer.x,
+          y: prevPeer.y,
+          z: prevPeer.z,
+          yaw: prevPeer.yaw,
+          pitch: prevPeer.pitch,
+          vx: 0,
+          vz: 0,
+          anim: prevPeer.anim === "sit" ? "sit" : "idle",
+          ride: null,
+          seat: 0,
+          room: prevPeer.room,
+        });
       }
     }
 
-    for (const p of freshPeers) {
+    for (const p of allPeers) {
       const prev = firestorePeers.get(p.id);
       const appSig = JSON.stringify(p.appearance || {}) + "|" + (p.name || "");
       const chatAtMs = Number(p.chatAtMs) || 0;
@@ -437,8 +455,8 @@ export function createMultiplayerClient(options = {}) {
           _lastEmoteAtMs: emoteAtMs,
           _appSig: appSig,
         });
-        onPeerJoin?.(p, { type: "mp_join", onlineCount: nextCount, player: p });
-        if (chatAtMs > 0 && now - chatAtMs < 6_500 && p.chatText) {
+        onPeerJoin?.(p, { type: "mp_join", onlineCount: onlineCountNum, player: p });
+        if (!p.isOffline && chatAtMs > 0 && now - chatAtMs < 6_500 && p.chatText) {
           onPeerChat?.({
             id: p.id,
             uid: p.uid,
@@ -451,13 +469,19 @@ export function createMultiplayerClient(options = {}) {
         continue;
       }
 
-      if (appSig !== prev._appSig || p.division !== prev.division || p.level !== prev.level) {
+      if (
+        appSig !== prev._appSig ||
+        p.division !== prev.division ||
+        p.level !== prev.level ||
+        p.isOffline !== prev.isOffline
+      ) {
         onPeerProfile?.({
           id: p.id,
           uid: p.uid,
           name: p.name,
           division: p.division,
           level: p.level,
+          isOffline: p.isOffline,
           appearance: p.appearance,
         });
       }
@@ -472,31 +496,33 @@ export function createMultiplayerClient(options = {}) {
         p.mode !== prev.mode ||
         p.room !== prev.room ||
         p.ride !== prev.ride ||
-        p.seat !== prev.seat
+        p.seat !== prev.seat ||
+        p.isOffline !== prev.isOffline
       ) {
         onPeerPose?.({
           type: "mp_pose",
           id: p.id,
+          isOffline: p.isOffline,
           mode: p.mode,
           x: p.x,
           y: p.y,
           z: p.z,
           yaw: p.yaw,
           pitch: p.pitch,
-          vx: p.vx,
-          vz: p.vz,
-          anim: p.anim,
-          ride: p.ride,
+          vx: p.isOffline ? 0 : p.vx,
+          vz: p.isOffline ? 0 : p.vz,
+          anim: p.isOffline ? (p.anim === "sit" ? "sit" : "idle") : p.anim,
+          ride: p.isOffline ? null : p.ride,
           seat: p.seat,
           room: p.room,
         });
       }
 
-      if (emoteAtMs > prev._lastEmoteAtMs && p.emoteKind) {
+      if (!p.isOffline && emoteAtMs > prev._lastEmoteAtMs && p.emoteKind) {
         onPeerEmote?.({ id: p.id, kind: p.emoteKind });
       }
 
-      if (chatAtMs > prev._lastChatAtMs && p.chatText) {
+      if (!p.isOffline && chatAtMs > prev._lastChatAtMs && p.chatText) {
         onPeerChat?.({
           id: p.id,
           uid: p.uid,
@@ -508,6 +534,7 @@ export function createMultiplayerClient(options = {}) {
       }
 
       if (
+        !p.isOffline &&
         p.room &&
         p.room === firestoreVoiceRoom &&
         (p.voiceMuted !== prev.voiceMuted ||
@@ -533,8 +560,8 @@ export function createMultiplayerClient(options = {}) {
     }
   }
 
-  function stopFirestoreTransport(clearDoc = false) {
-    const prevUid = authUid;
+  function stopFirestoreTransport() {
+    // Preserve last livePresence document in Firestore so offline users remain visible as translucent ghosts!
     firestoreModeActive = false;
     firestoreWelcomeSent = false;
     if (firestorePresenceUnsub) {
@@ -555,9 +582,6 @@ export function createMultiplayerClient(options = {}) {
       firestoreReaperTimer = null;
     }
     firestorePeers.clear();
-    if (clearDoc && prevUid) {
-      void clearLiveMapPresence(prevUid);
-    }
   }
 
   function startFirestoreTransport() {
@@ -595,19 +619,34 @@ export function createMultiplayerClient(options = {}) {
       if (!firestoreModeActive || disposed) return;
       const now = Date.now();
       let changed = false;
+      let onlineNum = 1;
       for (const [id, peer] of firestorePeers.entries()) {
-        if (now - Number(peer.updatedAtMs || 0) > FIRESTORE_STALE_PEER_MS) {
-          firestorePeers.delete(id);
+        const shouldBeOffline = now - Number(peer.updatedAtMs || 0) > FIRESTORE_STALE_PEER_MS;
+        if (!shouldBeOffline) onlineNum += 1;
+        if (shouldBeOffline && !peer.isOffline) {
+          peer.isOffline = true;
           changed = true;
-          onPeerLeave?.(id, {
-            type: "mp_leave",
+          onPeerPose?.({
+            type: "mp_pose",
             id,
-            onlineCount: Math.max(1, firestorePeers.size + 1),
+            isOffline: true,
+            mode: peer.mode,
+            x: peer.x,
+            y: peer.y,
+            z: peer.z,
+            yaw: peer.yaw,
+            pitch: peer.pitch,
+            vx: 0,
+            vz: 0,
+            anim: peer.anim === "sit" ? "sit" : "idle",
+            ride: null,
+            seat: 0,
+            room: peer.room,
           });
         }
       }
       if (changed) {
-        setOnlineCount(Math.max(1, firestorePeers.size + 1));
+        setOnlineCount(onlineNum);
       }
     }, 5_000);
   }

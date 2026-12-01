@@ -4,18 +4,27 @@ import { createMultiplayerClient } from "./multiplayer_client.js";
 import { createVaxurStationController } from "./vaxur_stations.js";
 import { createOfficeVoiceManager } from "./voice_chat.js";
 import { createWorkspaceUI } from "./workspace_ui.js";
+import { createAdminPanelController } from "./admin_panel.js";
+import {
+  CAMPUS_SECTIONS,
+  startCampusConfigSync,
+  subscribeCampusConfig,
+} from "./campus_config.js";
 import {
   createOnboardingAndTourController,
   hasCompletedOnboarding,
 } from "./onboarding_tour.js";
 import {
   grantExplorerXp,
+  isAdminUser,
   saveUserProfile,
   sendRoomChatMessage,
+  setUserRoleAsAdmin,
   signInWithGoogle,
   signOutUser,
   subscribeAuthState,
   subscribeRoomChatMessages,
+  subscribeUserRoles,
   updateLivePresence,
 } from "./firebase_profile.js";
 
@@ -63,6 +72,8 @@ const camPanBtn = document.getElementById("cam-pan-btn");
 const camWalkBtn = document.getElementById("cam-walk-btn");
 const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
+const adminBtn = document.getElementById("admin-btn");
+const adminViewEl = document.getElementById("vaxur-admin-view");
 const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
@@ -103,6 +114,59 @@ const VAXUR_PILLAR_IDS = new Set([
   "c-vaxur-innova",
   "c-vaxur-numbers",
 ]);
+
+const PILLAR_SLUG_BY_ID = {
+  "c-vaxur-studio": "studio",
+  "c-vaxur-ai": "ai",
+  "c-vaxur-innova": "innova",
+  "c-vaxur-numbers": "numbers",
+};
+
+const PILLAR_ID_BY_SLUG = {
+  studio: "c-vaxur-studio",
+  ai: "c-vaxur-ai",
+  innova: "c-vaxur-innova",
+  numbers: "c-vaxur-numbers",
+};
+
+// Clean VAXUR HQ exterior: Central Fountain + 4 Main HQ Pillars + 8 Future Plots + Campus Bus + Flying Ship/Castle ONLY
+const ALLOWED_EXTERIOR_CREATION_IDS = new Set([
+  "c-vaxur-central-fountain",
+  "c-vaxur-studio",
+  "c-vaxur-ai",
+  "c-vaxur-innova",
+  "c-vaxur-numbers",
+  "c-vaxur-project-plot-01",
+  "c-vaxur-project-plot-02",
+  "c-vaxur-project-plot-03",
+  "c-vaxur-project-plot-04",
+  "c-vaxur-project-plot-05",
+  "c-vaxur-project-plot-06",
+  "c-vaxur-project-plot-07",
+  "c-vaxur-project-plot-08",
+  "comp-3227ab04", // Campus Bus / Shuttle
+  "c-mvsrthgc-5fc49b", // Flying Ship / Castle (Orbital Cloud Datacentre)
+]);
+
+function filterAllowedCampusWorld(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return snapshot;
+  const creations = Array.isArray(snapshot.creations)
+    ? snapshot.creations.filter((c) => c && ALLOWED_EXTERIOR_CREATION_IDS.has(c.id))
+    : [];
+  // Keep only subtle landscape props (remove outer island decorative buildings/objects)
+  const props = Array.isArray(snapshot.props)
+    ? snapshot.props.filter((p) => {
+        const k = String(p?.kind || "").toLowerCase();
+        return k === "tree" || k === "pine" || k === "bush" || k === "flower" || k === "rock" || k === "lamp";
+      })
+    : [];
+  return {
+    ...snapshot,
+    creations,
+    props,
+  };
+}
+
 const SOLAR_CYCLE_ORDER = ["auto", "dawn", "day", "sunset", "night"];
 let currentSolarOverride = "auto";
 
@@ -260,6 +324,7 @@ function stopJobTracking() {
 let engine = null;
 let characterBuilder = null;
 let stationController = null;
+let adminPanel = null;
 let mpClient = null;
 let voiceManager = null;
 let workspaceUI = null;
@@ -272,7 +337,36 @@ let joyPointerId = null;
 
 let currentUser = null;
 let currentProfile = null;
+let userRolesMap = {};
+let unsubUserRoles = null;
+let suppressRoutePush = false;
+let initialRouteHydrated = false;
 const visitedRoomsForXp = new Set();
+
+function isCurrentUserAdmin() {
+  return isAdminUser(currentUser, currentProfile, userRolesMap);
+}
+
+function syncAdminButtonVisibility() {
+  if (!adminBtn) return;
+  adminBtn.hidden = isOgCapture || !isCurrentUserAdmin();
+}
+
+function pushCampusRoute(path, { replace = false } = {}) {
+  if (isOgCapture || suppressRoutePush || typeof window === "undefined") return;
+  const clean = typeof path === "string" && path.startsWith("/") ? path : "/";
+  const current = window.location.pathname || "/";
+  if (current === clean) return;
+  try {
+    if (replace) {
+      window.history.replaceState({ vaxurPath: clean }, "", clean);
+    } else {
+      window.history.pushState({ vaxurPath: clean }, "", clean);
+    }
+  } catch {
+    // Sandboxed frames may block pushState
+  }
+}
 
 function syncAvatarSwatchDot(app) {
   if (!avatarSwatchDot || !app || typeof app !== "object") return;
@@ -304,7 +398,9 @@ function syncProfileButtonUI(profile) {
   }
   if (profileBtnRole) {
     if (profile) {
-      profileBtnRole.textContent = formatDivisionRole(profile.division);
+      profileBtnRole.textContent = isCurrentUserAdmin()
+        ? "ADMIN"
+        : formatDivisionRole(profile.division);
       profileBtnRole.hidden = false;
       if (profileBtnSep) profileBtnSep.hidden = false;
     } else {
@@ -312,6 +408,7 @@ function syncProfileButtonUI(profile) {
       if (profileBtnSep) profileBtnSep.hidden = true;
     }
   }
+  syncAdminButtonVisibility();
 }
 
 function syncWalkPerspectiveUI() {
@@ -475,9 +572,13 @@ engine = createMeadowWorldEngine(
         return;
       }
       hoverName.textContent = peer.name || "Miembro HQ";
-      hoverFeed.textContent = `${formatDivisionRole(peer.division)} · Equipo VAXUR HQ`;
+      hoverFeed.textContent = peer.isOffline
+        ? `OFFLINE · ${formatDivisionRole(peer.division)} · Última posición`
+        : `${formatDivisionRole(peer.division)} · Equipo VAXUR HQ`;
       hoverFeed.hidden = false;
-      hoverStatus.textContent = "Clic para ver ficha o conectar";
+      hoverStatus.textContent = peer.isOffline
+        ? "Desconectado aquí · Clic para ver ficha o enviar mensaje"
+        : "Clic para ver ficha o conectar";
       hoverCard.style.left = `${clientX}px`;
       hoverCard.style.top = `${clientY}px`;
       hoverCard.hidden = false;
@@ -547,7 +648,7 @@ engine = createMeadowWorldEngine(
       chosenSpot = { x, z };
       uiState = "composing";
       syncDockUI();
-      if (window.innerWidth > 640) {
+      if (window.innerWidth > 640 && promptInput) {
         promptInput.focus({ preventScroll: true });
       }
     },
@@ -630,6 +731,10 @@ engine = createMeadowWorldEngine(
           uiState = "idle";
           syncDockUI();
         }
+        const slug = PILLAR_SLUG_BY_ID[roomInfo.roomId];
+        if (slug && !adminPanel?.isOpen?.()) {
+          pushCampusRoute(`/${slug}`);
+        }
         if (roomInfo.roomId && !visitedRoomsForXp.has(roomInfo.roomId)) {
           visitedRoomsForXp.add(roomInfo.roomId);
           void rewardExplorationXp(25, roomInfo.name || "Exploración");
@@ -646,7 +751,10 @@ engine = createMeadowWorldEngine(
       } else {
         delete document.body.dataset.inInterior;
         syncWalkJoystickVisibility();
-        stationController?.close();
+        stationController?.close?.({ silentRoute: true });
+        if (!adminPanel?.isOpen?.()) {
+          pushCampusRoute("/");
+        }
         voiceManager?.leaveRoom?.(false);
         void workspaceUI?.handleSeatChange?.(null);
         workspaceUI?.setOfficeContext?.(null);
@@ -667,6 +775,13 @@ engine = createMeadowWorldEngine(
     },
     onSeatChange(seatPose) {
       void workspaceUI?.handleSeatChange?.(seatPose);
+      if (seatPose?.routePath && !adminPanel?.isOpen?.()) {
+        pushCampusRoute(seatPose.routePath);
+      } else if (!seatPose && !adminPanel?.isOpen?.()) {
+        const roomId = engine?.getCurrentRoomId?.();
+        const slug = roomId ? PILLAR_SLUG_BY_ID[roomId] : null;
+        pushCampusRoute(slug ? `/${slug}` : "/");
+      }
     },
     onTrafficIncident(incident) {
       void reportTrafficIncidentToObserver(incident);
@@ -807,6 +922,10 @@ workspaceUI = createWorkspaceUI({
   onFriendsStateChange() {
     if (selectedRemotePeer) renderPlayerInteractionCard();
   },
+  onDirectoryChange() {
+    adminPanel?.refresh?.();
+    if (selectedRemotePeer) renderPlayerInteractionCard();
+  },
   onToast(msg) {
     showToast(msg, 3000);
   },
@@ -829,30 +948,140 @@ stationController = createVaxurStationController({
     resetWalkJoystick();
     engine?.enterBuildingById?.(buildingId);
   },
-  onBuildAtSpot(x, z, plotCreation) {
-    hoverCard.hidden = true;
-    if (engine?.isFirstPerson?.()) {
-      engine.setDragMode("pan");
-    }
-    if (plotCreation?.id) {
-      engine?.focusCreationById?.(plotCreation.id);
-    }
-    if (myCreationId) {
-      uiState = "placed";
-      syncDockUI();
-      showToast("Ya tienes un proyecto activo en VAXUR HQ.", 3600);
-      return;
-    }
-    chosenSpot = { x: Number(x) || 0, z: Number(z) || 0 };
-    uiState = "composing";
-    syncDockUI();
-    if (window.innerWidth > 640) {
-      promptInput.focus({ preventScroll: true });
+  onRouteChange(routePath) {
+    if (adminPanel?.isOpen?.()) return;
+    if (routePath) {
+      pushCampusRoute(routePath);
+    } else {
+      const roomId = engine?.getCurrentRoomId?.();
+      const slug = roomId ? PILLAR_SLUG_BY_ID[roomId] : null;
+      pushCampusRoute(slug ? `/${slug}` : "/");
     }
   },
   onClose() {
     hoverCard.hidden = true;
   },
+});
+
+adminPanel = createAdminPanelController({
+  rootEl: adminViewEl,
+  isAdminFn: () => isCurrentUserAdmin(),
+  getMyUid: () => currentUser?.uid || "",
+  getUsersDirectory: () => workspaceUI?.getDirectoryProfiles?.() || [],
+  getUserRolesMap: () => userRolesMap,
+  async onSetUserRole(uid, nextRole) {
+    const res = await setUserRoleAsAdmin(uid, nextRole, currentUser?.uid || "");
+    if (res?.ok) {
+      userRolesMap = { ...userRolesMap, [uid]: nextRole };
+      syncProfileButtonUI(currentProfile);
+      adminPanel?.refresh?.();
+    }
+    return res;
+  },
+  onCampusConfigChanged(officeId) {
+    if (officeId) {
+      engine?.invalidateInteriorRoom?.(officeId);
+    }
+  },
+  onOpenSectionIn3D(officeId) {
+    if (!officeId) return;
+    hoverCard.hidden = true;
+    resetWalkJoystick();
+    engine?.enterBuildingById?.(officeId);
+  },
+  onNavigateRoute(path) {
+    pushCampusRoute(path);
+  },
+  onExitAdmin() {
+    const roomId = engine?.getCurrentRoomId?.();
+    const slug = roomId ? PILLAR_SLUG_BY_ID[roomId] : null;
+    pushCampusRoute(slug ? `/${slug}` : "/");
+  },
+  showToast: (msg, ms = 3000) => showToast(msg, ms),
+});
+
+startCampusConfigSync();
+subscribeCampusConfig((_all, changedOfficeId) => {
+  if (changedOfficeId) {
+    engine?.invalidateInteriorRoom?.(changedOfficeId);
+  }
+});
+
+adminBtn?.addEventListener("click", () => {
+  if (isOgCapture) return;
+  if (!isCurrentUserAdmin()) {
+    showToast("Acceso reservado a administradores de VAXUR HQ", 2800);
+    return;
+  }
+  adminBtn.blur();
+  hoverCard.hidden = true;
+  resetWalkJoystick();
+  closePlayerInteractionCard();
+  engine?.releaseWalkPointerLock?.();
+  stationController?.close?.({ silentRoute: true });
+  adminPanel?.open?.({ tab: "users", pushUrl: true });
+});
+
+function applyRouteFromLocation(rawPath = window.location.pathname) {
+  if (isOgCapture || !currentUser || !currentProfile) return;
+  const normalized = String(rawPath || "/").replace(/\/+$/, "") || "/";
+  const parts = normalized.split("/").filter(Boolean);
+  suppressRoutePush = true;
+  try {
+    if (parts[0] === "admin") {
+      stationController?.close?.({ silentRoute: true });
+      if (isCurrentUserAdmin()) {
+        const tab = parts[1] === "campus" ? "campus" : "users";
+        const sectionSlug = parts[1] === "campus" ? parts[2] || null : null;
+        adminPanel?.open?.({ tab, sectionSlug, pushUrl: false });
+      } else {
+        showToast("Acceso restringido al panel de administración", 2800);
+        adminPanel?.close?.({ pushUrl: false });
+        pushCampusRoute("/", { replace: true });
+      }
+      return;
+    }
+
+    adminPanel?.close?.({ pushUrl: false });
+
+    if (parts.length === 0) {
+      stationController?.close?.({ silentRoute: true });
+      if (engine?.isInsideBuilding?.()) {
+        engine.exitCurrentBuilding?.();
+      }
+      return;
+    }
+
+    if (parts[0] === "fountain") {
+      stationController?.openFountainPortal?.({ silentRoute: true });
+      return;
+    }
+
+    if (parts[0] === "parcela" && parts[1]) {
+      const plotId = `c-vaxur-project-plot-${parts[1]}`;
+      const plot = worldData?.creations?.find((c) => c.id === plotId);
+      if (plot) {
+        stationController?.openProjectPlot?.(plot, { silentRoute: true });
+      }
+      return;
+    }
+
+    const pillarId = PILLAR_ID_BY_SLUG[parts[0]];
+    if (pillarId) {
+      if (parts[1]) {
+        const candidateStationId = `${parts[0]}-${parts[1]}`;
+        stationController?.open?.(pillarId, candidateStationId, { silentRoute: true });
+      } else {
+        stationController?.openPillarPortal?.(pillarId, { silentRoute: true });
+      }
+    }
+  } finally {
+    suppressRoutePush = false;
+  }
+}
+
+window.addEventListener("popstate", () => {
+  applyRouteFromLocation(window.location.pathname);
 });
 
 avatarDialog?.addEventListener("close", () => {
@@ -1006,10 +1235,12 @@ function renderPlayerInteractionCard() {
   if (!playerCardEl || !selectedRemotePeer) return;
   const peer = selectedRemotePeer;
   const targetUid = peer.uid || "";
+  const isOffline = Boolean(peer.isOffline);
   const rel = targetUid ? workspaceUI?.getRelationshipWithUid?.(targetUid) : "none";
   const dirInfo = targetUid ? workspaceUI?.getDirectoryProfile?.(targetUid) : null;
-  const roomId = peer.room || dirInfo?.currentRoomId || "";
+  const roomId = peer.room || dirInfo?.currentRoomId || dirInfo?.lastRoomId || "";
   const locText = roomId ? `En ${OFFICE_NAMES[roomId] || roomId}` : "En el campus exterior";
+  const lastTask = dirInfo?.activeTaskTitle || dirInfo?.lastTaskTitle || "";
 
   let friendBtnHtml = "";
   if (rel === "friend") {
@@ -1033,22 +1264,31 @@ function renderPlayerInteractionCard() {
       ? `<button type="button" class="vx-player-card-btn" data-pc-action="join-room" data-room-id="${escapeChatHtml(roomId)}">Ir a su sala</button>`
       : "";
 
+  const statusPillHtml = isOffline
+    ? `<span class="vx-pc-offline-pill" title="Desconectado en esta posición">⊘ OFFLINE</span>`
+    : `<span class="vx-pc-online-pill">● EN LÍNEA</span>`;
+
+  const taskLineHtml = lastTask
+    ? `<div class="vx-player-card-task">${isOffline ? "Última actividad:" : "Trabajando en:"} ${escapeChatHtml(lastTask)}</div>`
+    : "";
+
   const initial = (peer.name || "V").slice(0, 1).toUpperCase();
   playerCardEl.innerHTML = `
     <div class="vx-player-card-head">
       <div class="vx-player-card-id">
-        <span class="vx-player-card-avatar">${escapeChatHtml(initial)}</span>
+        <span class="vx-player-card-avatar ${isOffline ? "is-offline" : ""}">${escapeChatHtml(initial)}</span>
         <div class="vx-player-card-meta">
-          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Miembro HQ")}</div>
-          <div class="vx-player-card-sub">${escapeChatHtml(formatDivisionRole(peer.division))} • ${escapeChatHtml(locText)}</div>
+          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Miembro HQ")} ${statusPillHtml}</div>
+          <div class="vx-player-card-sub">${escapeChatHtml(formatDivisionRole(peer.division))} • ${escapeChatHtml(isOffline ? `Última posición · ${locText}` : locText)}</div>
         </div>
       </div>
       <button type="button" class="vx-icon-close" data-pc-action="close" aria-label="Cerrar">×</button>
     </div>
+    ${taskLineHtml}
     <div class="vx-player-card-actions">
       ${friendBtnHtml}
       ${dmBtnHtml}
-      <button type="button" class="vx-player-card-btn" data-pc-action="wave">Saludar 👋</button>
+      ${isOffline ? "" : `<button type="button" class="vx-player-card-btn" data-pc-action="wave">Saludar 👋</button>`}
       ${joinRoomBtnHtml}
     </div>
   `;
@@ -1148,7 +1388,12 @@ window.addEventListener("keydown", (e) => {
   }
   const activeTag = document.activeElement?.tagName?.toUpperCase() || "";
   if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
-  if (document.body?.dataset?.loginGate === "1" || document.body?.dataset?.stationOpen === "1") return;
+  if (
+    document.body?.dataset?.loginGate === "1" ||
+    document.body?.dataset?.stationOpen === "1" ||
+    document.body?.dataset?.adminOpen === "1"
+  )
+    return;
   if (document.querySelector("dialog[open]")) return;
   if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "t" || e.key === "T")) {
     if (chatWrapEl && !chatWrapEl.hidden && chatInputEl) {
@@ -1256,6 +1501,7 @@ if (isOgCapture) {
 
     if (!user || !profile) {
       playedWorldEntryIntro = false;
+      initialRouteHydrated = false;
       if (presenceHeartbeatTimer) {
         clearInterval(presenceHeartbeatTimer);
         presenceHeartbeatTimer = null;
@@ -1264,10 +1510,16 @@ if (isOgCapture) {
         unsubRoomChat();
         unsubRoomChat = null;
       }
+      if (unsubUserRoles) {
+        unsubUserRoles();
+        unsubUserRoles = null;
+      }
+      userRolesMap = {};
       roomChatMessages = [];
       localFallbackChatMessages = [];
       if (chatWrapEl) chatWrapEl.hidden = true;
       closePlayerInteractionCard();
+      adminPanel?.close?.({ pushUrl: false });
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
       syncProfileButtonUI(null);
@@ -1287,6 +1539,16 @@ if (isOgCapture) {
       const info = engine?.setTimePhaseOverride?.(profile.solarPref);
       if (info) syncMadridTimeBadge(info);
     }
+
+    if (unsubUserRoles) {
+      unsubUserRoles();
+      unsubUserRoles = null;
+    }
+    unsubUserRoles = subscribeUserRoles((roles) => {
+      userRolesMap = roles || {};
+      syncProfileButtonUI(currentProfile);
+      adminPanel?.refresh?.();
+    });
 
     characterBuilder?.setProfile?.(profile);
     syncProfileButtonUI(profile);
@@ -1316,6 +1578,12 @@ if (isOgCapture) {
       if (!playedWorldEntryIntro) {
         playedWorldEntryIntro = true;
         engine?.startIntroAnimation?.();
+      }
+      if (!initialRouteHydrated) {
+        initialRouteHydrated = true;
+        if (window.location.pathname && window.location.pathname !== "/") {
+          applyRouteFromLocation(window.location.pathname);
+        }
       }
       if (error) {
         showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
@@ -1493,178 +1761,36 @@ if (walkJoystick) {
 
 function syncDockUI() {
   if (isOgCapture) return;
-
-  addBtn.hidden = true;
-  pickSpotPill.hidden = true;
-  bottomBuilder.hidden = true;
-  buildingPill.hidden = true;
-  readyGotoBtn.hidden = true;
-  locateMineBtn.hidden = true;
-
-  if (myCreationId && uiState !== "ready") {
-    uiState = "placed";
-  }
-
-  switch (uiState) {
-    case "picking":
-      pickSpotPill.hidden = false;
-      engine.setSpotPickerState({
-        mode: "picking",
-        ...(chosenSpot ? { x: chosenSpot.x, z: chosenSpot.z } : {}),
-      });
-      break;
-    case "composing":
-      bottomBuilder.hidden = false;
-      engine.setPreviewPrompt(promptInput.value);
-      engine.setSpotPickerState({
-        mode: "staked",
-        x: chosenSpot?.x ?? 16,
-        z: chosenSpot?.z ?? 10,
-      });
-      break;
-    case "building":
-      buildingPill.hidden = false;
-      renderActiveJobLabel();
-      engine.setSpotPickerState({
-        mode: "building",
-        x: chosenSpot?.x ?? 16,
-        z: chosenSpot?.z ?? 10,
-      });
-      break;
-    case "ready": {
-      readyGotoBtn.hidden = false;
-      const name = readyCreation?.name || "your creation";
-      readyGotoLabel.textContent = `Ready · Go to ${name}`;
-      engine.setSpotPickerState({ mode: "hidden" });
-      break;
-    }
-    case "placed": {
-      locateMineBtn.hidden = false;
-      const mine = worldData?.creations?.find((c) => c.id === myCreationId);
-      locateMineLabel.textContent = mine ? `Locate · ${mine.name}` : "Locate yours";
-      engine.setSpotPickerState({ mode: "hidden" });
-      break;
-    }
-    default:
-      addBtn.hidden = false;
-      engine.setSpotPickerState({ mode: "hidden" });
-      break;
-  }
+  if (addBtn) addBtn.hidden = true;
+  if (pickSpotPill) pickSpotPill.hidden = true;
+  if (bottomBuilder) bottomBuilder.hidden = true;
+  if (buildingPill) buildingPill.hidden = true;
+  if (readyGotoBtn) readyGotoBtn.hidden = true;
+  if (locateMineBtn) locateMineBtn.hidden = true;
+  engine?.setSpotPickerState?.({ mode: "hidden" });
 }
 
-async function pollActiveJob() {
-  if (!activeJob || jobPollInFlight) return;
-  jobPollInFlight = true;
-  try {
-    const res = await fetch(`/api/job?id=${encodeURIComponent(activeJob.jobId)}`, {
-      headers: buildVisitorHeaders(),
-    });
-    if (!res.ok) return;
-    const data = await parseJsonResponse(res);
-    if (!data) return;
-    if (data?.visitorToken) storeVisitorToken(data.visitorToken);
-    if (!data.ok || !data.job) return;
-
-    const job = data.job;
-    if (job.status === "done") {
-      stopJobTracking();
-      sculptBtn.disabled = false;
-      if (data.world) {
-        worldData = data.world;
-        engine.applyWorldSnapshot(worldData);
-      }
-      if (data.feeds) {
-        engine.applyLiveFeeds(data.feeds);
-      }
-      myCreationId = job.creationId || data.world?.myCreationId || myCreationId;
-      readyCreation =
-        job.creation || worldData?.creations?.find((c) => c.id === myCreationId) || null;
-      uiState = "ready";
-      syncDockUI();
-      return;
-    }
-
-    if (job.status === "failed") {
-      stopJobTracking();
-      sculptBtn.disabled = false;
-      if (job.creationId) {
-        myCreationId = job.creationId;
-        uiState = "placed";
-        syncDockUI();
-        return;
-      }
-      uiState = "composing";
-      syncDockUI();
-      showFormError(job.error || "Could not build that right now — try again.");
-      return;
-    }
-
-    activeJob = { ...job };
-    renderActiveJobLabel();
-  } catch {
-    // ignore transient poll hiccups; next tick or WS broadcast will recover
-  } finally {
-    jobPollInFlight = false;
-  }
+function showFormError(msg) {
+  if (!formError) return;
+  formError.textContent = msg;
+  formError.hidden = false;
 }
 
-function startTrackingJob(jobInfo) {
-  stopJobTracking();
-  activeJob = { ...jobInfo };
-  uiState = "building";
-  syncDockUI();
-
-  jobPollInterval = setInterval(() => {
-    if (uiState === "building" && activeJob) {
-      pollActiveJob();
-    }
-  }, 2500);
+function hideError() {
+  if (!formError) return;
+  formError.hidden = true;
 }
-
-// Dynamically resize the 3D staked plot on the island as the visitor describes tiny vs colossal subjects!
-promptInput.addEventListener("input", () => {
-  engine.setPreviewPrompt(promptInput.value);
-});
-
-// 1. Click "+ Add" -> pick where on the island it will go
-addBtn.addEventListener("click", () => {
-  if (engine.isFirstPerson()) {
-    engine.setDragMode("pan");
-  }
-  if (myCreationId) {
-    uiState = "placed";
-    syncDockUI();
-    return;
-  }
-  hoverCard.hidden = true;
-  engine.setPreviewPrompt(promptInput.value);
-  uiState = "picking";
-  syncDockUI();
-});
-
-cancelPickBtn.addEventListener("click", () => {
-  chosenSpot = null;
-  uiState = "idle";
-  syncDockUI();
-});
-
-moveSpotBtn.addEventListener("click", () => {
-  uiState = "picking";
-  syncDockUI();
-});
-
-closeBuilderBtn.addEventListener("click", () => {
-  hideError();
-  chosenSpot = null;
-  uiState = "idle";
-  syncDockUI();
-});
 
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    if (adminPanel?.isOpen?.()) {
+      e.preventDefault();
+      adminPanel.close({ pushUrl: true });
+      return;
+    }
     if (stationController?.isOpen?.()) {
       e.preventDefault();
-      stationController.close();
+      stationController.goBack();
       return;
     }
     if (
@@ -1675,13 +1801,7 @@ window.addEventListener("keydown", (e) => {
     ) {
       return;
     }
-    if (uiState === "picking" || uiState === "composing") {
-      e.preventDefault();
-      hideError();
-      chosenSpot = null;
-      uiState = "idle";
-      syncDockUI();
-    } else if (engine.isFirstPerson()) {
+    if (engine.isFirstPerson()) {
       e.preventDefault();
       hoverCard.hidden = true;
       engine.setDragMode("pan");
@@ -1691,223 +1811,6 @@ window.addEventListener("keydown", (e) => {
 
 worldCanvas.addEventListener("pointerleave", () => {
   hoverCard.hidden = true;
-});
-
-readyGotoBtn.addEventListener("click", () => {
-  if (!myCreationId) return;
-  hoverCard.hidden = true;
-  uiState = "placed";
-  syncDockUI();
-  engine.focusCreationById(myCreationId);
-  const mine = worldData?.creations?.find((c) => c.id === myCreationId) || readyCreation;
-  if (mine) {
-    const desc = mine.description || mine.behavior?.statusLine || "";
-    showToast(desc ? `${mine.name} — ${desc}` : mine.name, 4600);
-  }
-});
-
-locateMineBtn.addEventListener("click", () => {
-  if (!myCreationId) return;
-  hoverCard.hidden = true;
-  engine.focusCreationById(myCreationId);
-  const mine = worldData?.creations?.find((c) => c.id === myCreationId);
-  if (mine) {
-    const desc = mine.description || mine.behavior?.statusLine || "";
-    showToast(desc ? `${mine.name} — ${desc}` : mine.name);
-  }
-});
-
-async function resizeImageFile(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error("Could not read image file"));
-    reader.onload = () => {
-      const img = new Image();
-      img.onerror = () => reject(new Error("Unsupported image format"));
-      img.onload = () => {
-        const maxSide = 960;
-        let { width, height } = img;
-        if (width > maxSide || height > maxSide) {
-          if (width >= height) {
-            height = Math.round((height * maxSide) / width);
-            width = maxSide;
-          } else {
-            width = Math.round((width * maxSide) / height);
-            height = maxSide;
-          }
-        }
-        const c = document.createElement("canvas");
-        c.width = Math.max(1, width);
-        c.height = Math.max(1, height);
-        const ctx = c.getContext("2d");
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, c.width, c.height);
-        ctx.drawImage(img, 0, 0, c.width, c.height);
-        resolve(c.toDataURL("image/jpeg", 0.86));
-      };
-      img.src = String(reader.result);
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
-function showFormError(msg) {
-  formError.textContent = msg;
-  formError.hidden = false;
-}
-
-function hideError() {
-  formError.hidden = true;
-}
-
-async function handleSelectedFile(file) {
-  if (!file || !file.type.startsWith("image/")) {
-    showFormError("Choose a PNG, JPG, or WebP image.");
-    return;
-  }
-  hideError();
-  try {
-    selectedImageDataUrl = await resizeImageFile(file);
-    dropPreviewImg.src = selectedImageDataUrl;
-    dropEmpty.hidden = true;
-    dropPreviewWrap.hidden = false;
-  } catch (err) {
-    showFormError(err.message || "Could not process that image.");
-  }
-}
-
-imageInput.addEventListener("change", () => {
-  const file = imageInput.files?.[0];
-  if (file) handleSelectedFile(file);
-});
-
-clearImageBtn.addEventListener("click", (e) => {
-  e.preventDefault();
-  e.stopPropagation();
-  selectedImageDataUrl = null;
-  imageInput.value = "";
-  dropPreviewImg.removeAttribute("src");
-  dropPreviewWrap.hidden = true;
-  dropEmpty.hidden = false;
-});
-
-dropZone.addEventListener("dragover", (e) => {
-  e.preventDefault();
-  dropZone.classList.add("dragover");
-});
-dropZone.addEventListener("dragleave", () => {
-  dropZone.classList.remove("dragover");
-});
-dropZone.addEventListener("drop", (e) => {
-  e.preventDefault();
-  dropZone.classList.remove("dragover");
-  const file = e.dataTransfer?.files?.[0];
-  if (file) handleSelectedFile(file);
-});
-
-window.addEventListener("paste", (e) => {
-  if (uiState !== "composing") return;
-  const items = e.clipboardData?.items || [];
-  for (const item of items) {
-    if (item.type.startsWith("image/")) {
-      const f = item.getAsFile();
-      if (f) handleSelectedFile(f);
-      break;
-    }
-  }
-});
-
-// Enqueue build into the multi-user workshop queue -> close builder immediately so visitor can explore while watching live build stages!
-sculptBtn.addEventListener("click", async () => {
-  if (uiState === "building") return;
-  hideError();
-  if (isStaticHostingMode) {
-    showFormError("La creación con IA requiere servidor backend; en hosting estático puedes explorar, usar chat/voz y añadir amigos.");
-    return;
-  }
-  const prompt = promptInput.value.trim();
-  if (!prompt && !selectedImageDataUrl) {
-    showFormError("Add a photo or short description first.");
-    return;
-  }
-
-  engine.setPreviewPrompt(prompt);
-  const spotX = chosenSpot?.x ?? null;
-  const spotZ = chosenSpot?.z ?? null;
-
-  uiState = "building";
-  sculptBtn.disabled = true;
-  buildingPillLabel.textContent = "Approving query…";
-  if (buildingPillSub) {
-    buildingPillSub.textContent = "Being built with Gemini 4 Hydrogen";
-  }
-  syncDockUI();
-
-  try {
-    const res = await fetch("/api/build", {
-      method: "POST",
-      headers: buildVisitorHeaders({
-        "content-type": "application/json",
-        "x-meadow-client": "1",
-      }),
-      body: JSON.stringify({
-        prompt,
-        imageDataUrl: selectedImageDataUrl || undefined,
-        x: spotX,
-        z: spotZ,
-      }),
-    });
-    const data = await parseJsonResponse(res);
-    if (!data) {
-      sculptBtn.disabled = false;
-      uiState = "composing";
-      syncDockUI();
-      showFormError("Server is reconnecting — please try again in a moment.");
-      return;
-    }
-    if (data?.visitorToken) storeVisitorToken(data.visitorToken);
-
-    if (!res.ok || !data.ok) {
-      sculptBtn.disabled = false;
-      if (data.alreadyPlaced && data.myCreationId) {
-        myCreationId = data.myCreationId;
-        uiState = "placed";
-        syncDockUI();
-        return;
-      }
-      uiState = "composing";
-      syncDockUI();
-      showFormError(data.error || "Could not build that right now — try again.");
-      return;
-    }
-
-    if (data.job) {
-      startTrackingJob(data.job);
-      return;
-    }
-
-    // Direct synchronous fallback if ever returned
-    sculptBtn.disabled = false;
-    worldData = data.world;
-    myCreationId = data.creation.id;
-    readyCreation = data.creation;
-    if (data.feeds) engine.applyLiveFeeds(data.feeds);
-    engine.applyWorldSnapshot(worldData);
-    uiState = "ready";
-    syncDockUI();
-  } catch {
-    sculptBtn.disabled = false;
-    uiState = "composing";
-    syncDockUI();
-    showFormError("Network hiccup while building — try again.");
-  }
-});
-
-promptInput.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
-    e.preventDefault();
-    sculptBtn.click();
-  }
 });
 
 async function refreshLiveFeeds() {
@@ -1935,7 +1838,7 @@ async function refreshLiveFeeds() {
 }
 
 async function refreshDailyEligibility() {
-  if (isStaticHostingMode || isOgCapture || uiState === "building" || uiState === "ready") return;
+  if (isStaticHostingMode || isOgCapture) return;
   try {
     const res = await fetch("/api/world", {
       headers: buildVisitorHeaders(),
@@ -1948,15 +1851,8 @@ async function refreshDailyEligibility() {
     const latest = await parseJsonResponse(res);
     if (!latest || !Array.isArray(latest.creations)) return;
     if (latest?.visitorToken) storeVisitorToken(latest.visitorToken);
-    worldData = latest;
-    myCreationId = latest.myCreationId || null;
+    worldData = filterAllowedCampusWorld(latest);
     engine.applyWorldSnapshot(worldData);
-    if (latest.myActiveJob && !myCreationId) {
-      startTrackingJob(latest.myActiveJob);
-    } else if (!myCreationId && uiState === "placed") {
-      uiState = "idle";
-      syncDockUI();
-    }
   } catch {
     // ignore transient network errors
   }
@@ -1964,61 +1860,19 @@ async function refreshDailyEligibility() {
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
-    if (uiState === "building" && activeJob) {
-      pollActiveJob();
-    } else {
-      refreshDailyEligibility();
-    }
+    refreshDailyEligibility();
   }
 });
 
 function handleWorldMessage(msg) {
   if (!msg || typeof msg !== "object") return;
-  if (msg.type === "queue_tick" && activeJob && uiState === "building") {
-    const qIdx = Array.isArray(msg.queuedIds) ? msg.queuedIds.indexOf(activeJob.jobId) : -1;
-    const activeEntry = Array.isArray(msg.sculpting)
-      ? msg.sculpting.find((s) => s.jobId === activeJob.jobId)
-      : null;
-    if (qIdx >= 0) {
-      activeJob.status = "queued";
-      activeJob.phase = "queued";
-      activeJob.position = qIdx + 1;
-      renderActiveJobLabel();
-    } else if (activeEntry) {
-      activeJob.status = "sculpting";
-      if (activeEntry.phase) {
-        activeJob.phase = activeEntry.phase;
-      } else if (activeJob.phase === "queued") {
-        activeJob.phase = "sculpting";
-      }
-      activeJob.position = 0;
-      renderActiveJobLabel();
-    }
-    pollActiveJob();
-    return;
-  }
-
   if ((msg.type === "creation_placed" || msg.type === "world_updated") && msg.world) {
-    worldData = {
+    worldData = filterAllowedCampusWorld({
       ...msg.world,
       myCreationId,
-    };
+    });
     engine.applyWorldSnapshot(worldData);
-    if (uiState === "building" && activeJob) {
-      pollActiveJob();
-    } else if (uiState === "placed" || uiState === "ready") {
-      syncDockUI();
-    }
     refreshLiveFeeds();
-
-    if (
-      msg.type === "creation_placed" &&
-      msg.creation &&
-      msg.creation.id !== myCreationId &&
-      uiState !== "building"
-    ) {
-      showToast(`Se ha añadido "${msg.creation.name}" a VAXUR HQ`, 4200);
-    }
   }
 }
 
@@ -2056,7 +1910,8 @@ if (!isOgCapture) {
       appendChatMessage(chatMsg.name || "Miembro HQ", chatMsg.text);
     },
     onPeerLeave(id, msg) {
-      engine?.removeRemotePlayer?.(id);
+      // Keep disconnected teammates visible as translucent offline ghosts at their last position
+      engine?.setRemotePlayerOffline?.(id, true);
       voiceManager?.handlePeerLeave?.(id);
       if (typeof msg?.onlineCount === "number") {
         updateOnlinePill(msg.onlineCount);
@@ -2078,10 +1933,10 @@ function markOfflineOnLeave() {
   void workspaceUI?.finalizeActiveSession?.();
   voiceManager?.dispose?.();
   if (currentProfile) {
+    // Preserve lastRoomId / lastDeskId while marking offline so teammates see where you were last positioned
     void updateLivePresence(currentProfile, {
       online: false,
-      currentRoomId: "",
-      currentDeskId: "",
+      currentRoomId: engine?.getCurrentRoomId?.() || "",
     });
   }
 }
@@ -2096,6 +1951,7 @@ document.addEventListener("visibilitychange", () => {
   } else {
     void updateLivePresence(currentProfile, {
       online: false,
+      currentRoomId: engine?.getCurrentRoomId?.() || "",
     });
   }
 });
@@ -2155,19 +2011,14 @@ async function fetchInitialWorldWithRetry() {
 async function initWorld() {
   const loaded = await fetchInitialWorldWithRetry();
   if (loaded) {
-    worldData = loaded;
+    worldData = filterAllowedCampusWorld(loaded);
     if (worldData?.visitorToken) storeVisitorToken(worldData.visitorToken);
-    myCreationId = worldData.myCreationId || myCreationId || null;
     engine.applyWorldSnapshot(worldData);
     if (!isOgCapture) {
-      if (myCreationId) {
-        uiState = "placed";
-        syncDockUI();
-      } else if (worldData.myActiveJob) {
-        startTrackingJob(worldData.myActiveJob);
-      } else {
-        uiState = "idle";
-        syncDockUI();
+      uiState = "idle";
+      syncDockUI();
+      if (currentUser && currentProfile && window.location.pathname?.startsWith("/parcela/")) {
+        applyRouteFromLocation(window.location.pathname);
       }
     }
   }

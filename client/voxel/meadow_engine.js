@@ -1002,14 +1002,14 @@ function createFloatingSkyBanner() {
   }
 
   // Official VAXUR "X" Emblem: 4 parallel silver-obsidian diagonal bars ascending bottom-left -> top-right,
-  // crossed by 1 bold luminous emerald crystal bar descending top-left -> bottom-right (equissinfondo.png)
+  // crossed by 1 perfectly symmetric glowing emerald crystal bar descending top-left -> bottom-right
   function buildOfficialVaxurXEmblem() {
     const v = new Vox(1888);
-    // 4 crisp parallel diagonal bars ascending from (-x, -y) to (+x, +y)
+    // 4 crisp parallel diagonal bars ascending symmetrically from -7 to +7
     const barOffsets = [-4.2, -1.4, 1.4, 4.2];
     for (let b = 0; b < barOffsets.length; b++) {
       const xShift = barOffsets[b];
-      for (let step = -7; step <= 7; step += 0.5) {
+      for (let step = -7.0; step <= 7.001; step += 0.25) {
         const vx = Math.round(xShift + step * 0.62);
         const vy = Math.round(step);
         const barCol = b === 0 || b === 3 ? "#dbeae3" : "#9cb8ac";
@@ -1017,9 +1017,9 @@ function createFloatingSkyBanner() {
         v.put(vx, vy, 0, barCol, 0.35);
       }
     }
-    // 1 bold translucent-look glowing emerald crystal diagonal bar descending from top-left (-x,+y) to bottom-right (+x,-y)
-    for (let step = -8; step <= 8; step += 0.45) {
-      const cx = -step * 0.68;
+    // 1 bold symmetric glowing emerald crystal diagonal bar centered at z=0..1 (equal upper & lower arms)
+    for (let step = -7.5; step <= 7.501; step += 0.25) {
+      const cx = -step * 0.66;
       const cy = step;
       for (let dx = -1; dx <= 1; dx++) {
         const vx = Math.round(cx + dx);
@@ -1027,8 +1027,8 @@ function createFloatingSkyBanner() {
         const isEdge = Math.abs(dx) === 1;
         const col = isEdge ? "#6ee7b7" : "#00e599";
         const em = isEdge ? 1.05 : 1.35;
-        v.put(vx, vy, 1, col, em);
-        v.put(vx, vy, 2, isEdge ? "#b8ffe5" : "#10b981", em * 0.9);
+        v.put(vx, vy, 0, col, em);
+        v.put(vx, vy, 1, isEdge ? "#b8ffe5" : "#10b981", em * 0.95);
       }
     }
     const mesh = buildVoxelMesh(v, {
@@ -1045,7 +1045,7 @@ function createFloatingSkyBanner() {
   const mainRow = [
     { kind: "letter", ch: "V", x: -16.2, y: 1.8, z: 0 },
     { kind: "letter", ch: "A", x: -8.6, y: 1.8, z: 0 },
-    { kind: "emblem", ch: "X", x: 0.0, y: 2.0, z: 0.6 },
+    { kind: "emblem", ch: "X", x: 0.0, y: 1.8, z: 0 },
     { kind: "letter", ch: "U", x: 8.6, y: 1.8, z: 0 },
     { kind: "letter", ch: "R", x: 16.2, y: 1.8, z: 0 },
   ];
@@ -8787,6 +8787,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     upsertRemotePlayer,
     updateRemotePlayerPose,
     updateRemotePlayerProfile,
+    setRemotePlayerOffline: (id, isOff = true) => remotePlayers.setPeerOffline?.(id, isOff),
     setRemotePlayerVoiceState: (id, state) => remotePlayers.setPeerVoiceState?.(id, state),
     showLocalChatBubble: (text) => localAvatarRig.showSpeechBubble?.(text),
     showRemotePlayerChatBubble: (id, text) => remotePlayers.showPeerChat?.(id, text),
@@ -8798,6 +8799,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getActiveInteractionPrompt,
     enterBuildingById,
     exitCurrentBuilding,
+    invalidateInteriorRoom: (officeId) => interiorSystem.invalidateRoom?.(officeId),
     standUpCurrentSeat: () => {
       if (!interiorSystem.isSitting()) return false;
       const res = interiorSystem.standUp();

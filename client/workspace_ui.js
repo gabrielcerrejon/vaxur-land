@@ -62,6 +62,7 @@ export function createWorkspaceUI({
   onStandUp,
   onActiveTaskChange,
   onFriendsStateChange,
+  onDirectoryChange,
   onToast,
 } = {}) {
   // ── Shared Live State ──────────────────────────────────────────────────────
@@ -1004,6 +1005,22 @@ export function createWorkspaceUI({
       `;
     }
 
+    const deskAreaBannerHtml = currentSeat.isUnderConstruction
+      ? `<div class="vx-desk-wip-banner">
+           <span class="vx-desk-wip-dot" aria-hidden="true"></span>
+           <div>
+             <strong>Puesto en obras</strong>
+             <p>Este pupitre todavía no tiene un apartado de trabajo asignado. Un administrador puede asignarlo desde <code>/admin/campus</code>.</p>
+           </div>
+         </div>`
+      : currentSeat.assignedTopic
+        ? `<div class="vx-desk-topic-strip">
+             <span class="vx-desk-topic-pill">Área asignada</span>
+             <strong>${escapeHtml(currentSeat.assignedTopic)}</strong>
+             ${currentSeat.routePath ? `<code class="vx-desk-route-code">${escapeHtml(currentSeat.routePath)}</code>` : ""}
+           </div>`
+        : "";
+
     deskPanelEl.innerHTML = `
       <div class="vx-desk-head">
         <div>
@@ -1012,6 +1029,7 @@ export function createWorkspaceUI({
         </div>
         <button type="button" class="vx-mini-btn" data-desk-stand>Levantarse (E)</button>
       </div>
+      ${deskAreaBannerHtml}
       ${activeBannerHtml}
       <div class="vx-drawer-tabs">
         <button type="button" class="vx-drawer-tab ${deskTab === "firestore" ? "is-active" : ""}" data-desk-tab="firestore">Despacho (${officeTasks.length})</button>
@@ -1132,6 +1150,7 @@ export function createWorkspaceUI({
       directoryProfiles = rows;
       renderFriendsDrawer();
       onFriendsStateChange?.();
+      onDirectoryChange?.(directoryProfiles);
     });
     unsubFriends = subscribeFriendsAndRequests(myUid, (state) => {
       friendsState = state;
@@ -1176,6 +1195,9 @@ export function createWorkspaceUI({
       officeId: seatPose.officeId || currentOfficeId || "c-vaxur-studio",
       deskLabel: seatPose.deskLabel || "Escritorio",
       sectorLabel: seatPose.sectorLabel || "Despacho VAXUR",
+      assignedTopic: seatPose.assignedTopic || "",
+      routePath: seatPose.routePath || "",
+      isUnderConstruction: Boolean(seatPose.isUnderConstruction),
     };
     setOfficeContext(currentSeat.officeId);
 
@@ -1219,6 +1241,10 @@ export function createWorkspaceUI({
   function getDirectoryProfile(uid) {
     if (!uid) return null;
     return directoryProfiles.find((p) => p.uid === uid) || null;
+  }
+
+  function getDirectoryProfiles() {
+    return directoryProfiles.slice();
   }
 
   function getRelationshipWithUid(targetUid) {
@@ -1319,6 +1345,7 @@ export function createWorkspaceUI({
     finalizeActiveSession,
     getCurrentWorkSummary,
     getDirectoryProfile,
+    getDirectoryProfiles,
     getRelationshipWithUid,
     sendFriendRequestToTarget,
     acceptFriendRequestFromUid,

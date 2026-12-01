@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { Vox, buildVoxelMesh } from "./vox.js";
+import { getCampusSectionConfig } from "../campus_config.js";
 
 export const VAXUR_PILLAR_IDS = new Set([
   "c-vaxur-studio",
@@ -129,12 +130,21 @@ function addWorkDesk({
   facing = "-z",
   accentCol = "#00e599",
   screenCol = "#00e599",
+  isUnderConstruction = false,
+  assignedTopic = "",
+  routePath = "",
   playChime,
 }) {
   const s = ROOM_VOX_SCALE;
-  const deskBody = "#121a17";
-  const deskTop = "#1c2823";
+  const deskBody = isUnderConstruction ? "#262118" : "#121a17";
+  const deskTop = isUnderConstruction ? "#332b1e" : "#1c2823";
   const chairCol = "#0e1512";
+  const effAccent = isUnderConstruction ? "#f59e0b" : accentCol;
+  const effScreen = isUnderConstruction ? "#d97706" : screenCol;
+  const signTitle = isUnderConstruction ? `${deskLabel} · EN OBRAS` : deskLabel;
+  const signSubtitle = isUnderConstruction
+    ? "Sin área asignada · Configurar en Admin"
+    : assignedTopic || sectorLabel;
 
   const isHorizontal = facing === "-z" || facing === "+z";
   const fx = gx * 2;
@@ -151,17 +161,22 @@ function addWorkDesk({
     vox.box(gx - 5, 0, gz - 2, gx - 4, 4, gz + 2, deskBody);
     vox.box(gx + 4, 0, gz - 2, gx + 5, 4, gz + 2, deskBody);
     vox.box(gx - 5, 4, gz - 2, gx + 5, 5, gz + 2, deskTop);
-    vox.box(gx - 5, 4, gz + (facing === "-z" ? 2 : -2), gx + 5, 5, gz + (facing === "-z" ? 2 : -2), accentCol, 0.72);
+    vox.box(gx - 5, 4, gz + (facing === "-z" ? 2 : -2), gx + 5, 5, gz + (facing === "-z" ? 2 : -2), effAccent, isUnderConstruction ? 0.9 : 0.72);
 
     const screenOff = facing === "-z" ? -2 : 2;
     const keyOff = facing === "-z" ? 1 : -1;
-    // Dual ultrawide monitors on fine voxel grid
+    // Dual ultrawide monitors on fine voxel grid (or amber construction beacon when unassigned)
     fineVox.box(fx - 7, 10, fz + screenOff, fx - 1, 16, fz + screenOff + 1, "#0d1311");
-    fineVox.box(fx - 6, 11, fz + screenOff + (facing === "-z" ? 1 : -1), fx - 2, 15, fz + screenOff + (facing === "-z" ? 1 : -1), screenCol, 1.05);
+    fineVox.box(fx - 6, 11, fz + screenOff + (facing === "-z" ? 1 : -1), fx - 2, 15, fz + screenOff + (facing === "-z" ? 1 : -1), effScreen, isUnderConstruction ? 0.55 : 1.05);
     fineVox.box(fx + 1, 10, fz + screenOff, fx + 7, 16, fz + screenOff + 1, "#0d1311");
-    fineVox.box(fx + 2, 11, fz + screenOff + (facing === "-z" ? 1 : -1), fx + 6, 15, fz + screenOff + (facing === "-z" ? 1 : -1), accentCol, 0.95);
+    fineVox.box(fx + 2, 11, fz + screenOff + (facing === "-z" ? 1 : -1), fx + 6, 15, fz + screenOff + (facing === "-z" ? 1 : -1), effAccent, isUnderConstruction ? 0.55 : 0.95);
     // Keyboard & trackpad
-    fineVox.box(fx - 3, 10, fz + keyOff, fx + 3, 11, fz + keyOff + 1, "#2a3530");
+    fineVox.box(fx - 3, 10, fz + keyOff, fx + 3, 11, fz + keyOff + 1, isUnderConstruction ? "#4b3e28" : "#2a3530");
+    if (isUnderConstruction) {
+      // Subtle amber-dark construction cones on desk corners
+      fineVox.box(fx - 9, 10, fz, fx - 8, 13, fz + 1, "#f59e0b", 0.85);
+      fineVox.box(fx + 8, 10, fz, fx + 9, 13, fz + 1, "#f59e0b", 0.85);
+    }
 
     const side = facing === "-z" ? 1 : -1;
     chairGx = gx;
@@ -174,7 +189,7 @@ function addWorkDesk({
     vox.box(chairGx - 1, 0, chairGz - 1, chairGx + 1, 2, chairGz + 1, chairCol);
     vox.box(chairGx - 2, 2, chairGz - 2, chairGx + 2, 3, chairGz + 2, "#192520");
     vox.box(chairGx - 2, 3, chairGz + side * 2, chairGx + 2, 7, chairGz + side * 2, "#141e1a");
-    vox.box(chairGx - 1, 6, chairGz + side * 2, chairGx + 1, 7, chairGz + side * 2, accentCol, 0.65);
+    vox.box(chairGx - 1, 6, chairGz + side * 2, chairGx + 1, 7, chairGz + side * 2, effAccent, 0.65);
 
     boxObstacles.push({
       minX: (gx - 5.2) * s,
@@ -184,28 +199,37 @@ function addWorkDesk({
     });
 
     addSign(
-      { title: deskLabel, subtitle: sectorLabel, accent: accentCol, bg: "#09110e" },
+      {
+        title: signTitle,
+        subtitle: signSubtitle,
+        accent: effAccent,
+        bg: isUnderConstruction ? "#1c1509" : "#09110e",
+      },
       gx * s,
-      1.68,
+      1.72,
       (gz + (facing === "-z" ? -2.2 : 2.2)) * s,
       facing === "-z" ? 0 : Math.PI,
-      1.45,
-      0.4,
+      1.62,
+      0.44,
     );
   } else {
     // Desk slab rotated 90deg: 4 wide (-2..2) x 10 deep (-5..5)
     vox.box(gx - 2, 0, gz - 5, gx + 2, 4, gz - 4, deskBody);
     vox.box(gx - 2, 0, gz + 4, gx + 2, 4, gz + 5, deskBody);
     vox.box(gx - 2, 4, gz - 5, gx + 2, 5, gz + 5, deskTop);
-    vox.box(gx + (facing === "-x" ? 2 : -2), 4, gz - 5, gx + (facing === "-x" ? 2 : -2), 5, gz + 5, accentCol, 0.72);
+    vox.box(gx + (facing === "-x" ? 2 : -2), 4, gz - 5, gx + (facing === "-x" ? 2 : -2), 5, gz + 5, effAccent, isUnderConstruction ? 0.9 : 0.72);
 
     const screenOff = facing === "-x" ? -2 : 2;
     const keyOff = facing === "-x" ? 1 : -1;
     fineVox.box(fx + screenOff, 10, fz - 7, fx + screenOff + 1, 16, fz - 1, "#0d1311");
-    fineVox.box(fx + screenOff + (facing === "-x" ? 1 : -1), 11, fz - 6, fx + screenOff + (facing === "-x" ? 1 : -1), 15, fz - 2, screenCol, 1.05);
+    fineVox.box(fx + screenOff + (facing === "-x" ? 1 : -1), 11, fz - 6, fx + screenOff + (facing === "-x" ? 1 : -1), 15, fz - 2, effScreen, isUnderConstruction ? 0.55 : 1.05);
     fineVox.box(fx + screenOff, 10, fz + 1, fx + screenOff + 1, 16, fz + 7, "#0d1311");
-    fineVox.box(fx + screenOff + (facing === "-x" ? 1 : -1), 11, fz + 2, fx + screenOff + (facing === "-x" ? 1 : -1), 15, fz + 6, accentCol, 0.95);
-    fineVox.box(fx + keyOff, 10, fz - 3, fx + keyOff + 1, 11, fz + 3, "#2a3530");
+    fineVox.box(fx + screenOff + (facing === "-x" ? 1 : -1), 11, fz + 2, fx + screenOff + (facing === "-x" ? 1 : -1), 15, fz + 6, effAccent, isUnderConstruction ? 0.55 : 0.95);
+    fineVox.box(fx + keyOff, 10, fz - 3, fx + keyOff + 1, 11, fz + 3, isUnderConstruction ? "#4b3e28" : "#2a3530");
+    if (isUnderConstruction) {
+      fineVox.box(fx, 10, fz - 9, fx + 1, 13, fz - 8, "#f59e0b", 0.85);
+      fineVox.box(fx, 10, fz + 8, fx + 1, 13, fz + 9, "#f59e0b", 0.85);
+    }
 
     const side = facing === "-x" ? 1 : -1;
     chairGx = gx + side * 5;
@@ -217,7 +241,7 @@ function addWorkDesk({
     vox.box(chairGx - 1, 0, chairGz - 1, chairGx + 1, 2, chairGz + 1, chairCol);
     vox.box(chairGx - 2, 2, chairGz - 2, chairGx + 2, 3, chairGz + 2, "#192520");
     vox.box(chairGx + side * 2, 3, chairGz - 2, chairGx + side * 2, 7, chairGz + 2, "#141e1a");
-    vox.box(chairGx + side * 2, 6, chairGz - 1, chairGx + side * 2, 7, chairGz + 1, accentCol, 0.65);
+    vox.box(chairGx + side * 2, 6, chairGz - 1, chairGx + side * 2, 7, chairGz + 1, effAccent, 0.65);
 
     boxObstacles.push({
       minX: (gx - 2.3) * s,
@@ -227,20 +251,27 @@ function addWorkDesk({
     });
 
     addSign(
-      { title: deskLabel, subtitle: sectorLabel, accent: accentCol, bg: "#09110e" },
+      {
+        title: signTitle,
+        subtitle: signSubtitle,
+        accent: effAccent,
+        bg: isUnderConstruction ? "#1c1509" : "#09110e",
+      },
       (gx + (facing === "-x" ? -2.2 : 2.2)) * s,
-      1.68,
+      1.72,
       gz * s,
       facing === "-x" ? Math.PI / 2 : -Math.PI / 2,
-      1.45,
-      0.4,
+      1.62,
+      0.44,
     );
   }
 
   hotspots.push({
     id: deskId,
     kind: "sit",
-    label: `Trabajar en ${deskLabel}`,
+    label: isUnderConstruction
+      ? `${deskLabel} · En obras`
+      : `Trabajar en ${deskLabel}${assignedTopic ? ` (${assignedTopic})` : ""}`,
     x: chairGx * s,
     y: 0.95,
     z: chairGz * s,
@@ -249,7 +280,10 @@ function addWorkDesk({
       deskId,
       officeId,
       deskLabel,
-      sectorLabel,
+      sectorLabel: assignedTopic || sectorLabel,
+      assignedTopic,
+      routePath,
+      isUnderConstruction,
       x: chairGx * s,
       y: 0.24,
       z: chairGz * s,
@@ -938,9 +972,44 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     }
   }
 
-  // ── 4. Build 6 Collaborative GitHub/Linear Executive Work Desks ───────────
-  const officeDesks = deskSpecsByOffice[id] || deskSpecsByOffice["c-vaxur-studio"];
-  for (const dk of officeDesks) {
+  // ── 4. Build Dynamic Admin-Configured Work Desks (1..12 pupitres; unassigned = En obras) ──
+  const DESK_SLOTS_12 = [
+    { gx: -40, gz: -40, facing: "-z", accent: "#00e599" },
+    { gx: 40, gz: -40, facing: "-z", accent: "#00e599" },
+    { gx: -44, gz: -16, facing: "-x", accent: "#34d399" },
+    { gx: 44, gz: -16, facing: "+x", accent: "#34d399" },
+    { gx: -44, gz: 12, facing: "-x", accent: "#00e599" },
+    { gx: 44, gz: 12, facing: "+x", accent: "#00e599" },
+    { gx: -44, gz: 34, facing: "-x", accent: "#34d399" },
+    { gx: 44, gz: 34, facing: "+x", accent: "#34d399" },
+    { gx: -22, gz: -42, facing: "-z", accent: "#00e599" },
+    { gx: 22, gz: -42, facing: "-z", accent: "#00e599" },
+    { gx: -26, gz: 42, facing: "+z", accent: "#34d399" },
+    { gx: 26, gz: 42, facing: "+z", accent: "#34d399" },
+  ];
+
+  const liveSectionCfg = getCampusSectionConfig(id);
+  const deskCount = Math.max(1, Math.min(12, liveSectionCfg?.deskCount || 6));
+  const configuredDesks = Array.isArray(liveSectionCfg?.desks) ? liveSectionCfg.desks : [];
+  const legacyDesks = deskSpecsByOffice[id] || deskSpecsByOffice["c-vaxur-studio"];
+
+  for (let i = 0; i < deskCount; i++) {
+    const slot = DESK_SLOTS_12[i];
+    const cfgDesk = configuredDesks[i] || null;
+    const legacy = legacyDesks[i] || null;
+    const numStr = String(i + 1).padStart(2, "0");
+    const prefix = id.replace(/^c-vaxur-/, "");
+    const deskId = cfgDesk?.deskId || legacy?.deskId || `${prefix}-desk-${i + 1}`;
+    const hasTitle = Boolean(cfgDesk && cfgDesk.title && cfgDesk.title.trim().length > 0);
+    const isUnderConstruction = cfgDesk ? !hasTitle : false;
+    const assignedTopic = hasTitle ? cfgDesk.title.trim() : "";
+    const deskLabel = isUnderConstruction
+      ? `Puesto ${numStr} · EN OBRAS`
+      : `Puesto ${numStr} · ${assignedTopic || legacy?.deskLabel || "Trabajo"}`;
+    const sectorLabel = isUnderConstruction
+      ? "Sin asignar · Configurar en Admin"
+      : cfgDesk?.area || cfgDesk?.routePath || legacy?.sectorLabel || "Espacio activo";
+
     addWorkDesk({
       vox,
       fineVox,
@@ -948,14 +1017,17 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
       hotspots,
       addSign,
       officeId: id,
-      deskId: dk.deskId,
-      deskLabel: dk.deskLabel,
-      sectorLabel: dk.sectorLabel,
-      gx: dk.gx,
-      gz: dk.gz,
-      facing: dk.facing,
-      accentCol: dk.accent,
-      screenCol: dk.accent,
+      deskId,
+      deskLabel,
+      sectorLabel,
+      gx: slot.gx,
+      gz: slot.gz,
+      facing: slot.facing,
+      accentCol: slot.accent,
+      screenCol: slot.accent,
+      isUnderConstruction,
+      assignedTopic,
+      routePath: cfgDesk?.routePath || "",
       playChime,
     });
   }

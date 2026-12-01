@@ -91,12 +91,20 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
+const PILLAR_SLUG_BY_ID = {
+  "c-vaxur-studio": "studio",
+  "c-vaxur-ai": "ai",
+  "c-vaxur-innova": "innova",
+  "c-vaxur-numbers": "numbers",
+};
+
 export function createVaxurStationController({
   modalEl,
   onPulseRoom,
   onFocusPillar,
   onEnterBuilding,
   onBuildAtSpot,
+  onRouteChange,
   onClose,
 }) {
   if (!modalEl) {
@@ -106,6 +114,7 @@ export function createVaxurStationController({
       openPillarPortal: () => {},
       openFountainPortal: () => {},
       openProjectPlot: () => {},
+      goBack: () => {},
       close: () => {},
     };
   }
@@ -115,6 +124,7 @@ export function createVaxurStationController({
   let currentBuildingId = null;
   let currentStationId = null;
   let currentPlotCreation = null;
+  let historyStack = [];
 
   // Persistent interactive simulation state across station visits
   const sim = {
@@ -163,19 +173,70 @@ export function createVaxurStationController({
     bdSentiment: 25,
   };
 
-  function close() {
+  function snapshotState() {
+    return {
+      mode: currentMode,
+      buildingId: currentBuildingId,
+      stationId: currentStationId,
+      plotCreation: currentPlotCreation,
+    };
+  }
+
+  function getCurrentRoute() {
+    if (!openState) return null;
+    if (currentMode === "fountain") return "/fountain";
+    if (currentMode === "plot") {
+      const pid = String(currentPlotCreation?.id || "01").replace(/^c-vaxur-project-plot-/, "");
+      return `/parcela/${pid}`;
+    }
+    const slug = PILLAR_SLUG_BY_ID[currentBuildingId] || "campus";
+    if (currentMode === "pillar_portal") return `/${slug}`;
+    if (currentMode === "station" && currentStationId) {
+      const sub = String(currentStationId).replace(new RegExp(`^${slug}-`), "");
+      return `/${slug}/${sub}`;
+    }
+    return `/${slug}`;
+  }
+
+  function emitRoute() {
+    onRouteChange?.(getCurrentRoute());
+  }
+
+  function close({ silentRoute = false } = {}) {
     if (!openState) return;
     openState = false;
     currentPlotCreation = null;
+    historyStack = [];
     modalEl.hidden = true;
     modalEl.innerHTML = "";
     delete document.body.dataset.stationOpen;
+    if (!silentRoute) onRouteChange?.(null);
     onClose?.();
   }
 
-  function open(buildingId, stationId) {
+  function goBack() {
+    if (!openState) return;
+    if (historyStack.length > 0) {
+      const prev = historyStack.pop();
+      currentMode = prev.mode;
+      currentBuildingId = prev.buildingId;
+      currentStationId = prev.stationId;
+      currentPlotCreation = prev.plotCreation;
+      render();
+      emitRoute();
+      return;
+    }
+    close();
+  }
+
+  function open(buildingId, stationId, { pushHistory = false, silentRoute = false } = {}) {
     const pillar = PILLAR_META[buildingId];
     if (!pillar) return;
+    if (openState && pushHistory) {
+      historyStack.push(snapshotState());
+    } else if (!openState) {
+      historyStack = [];
+    }
     currentMode = "station";
     currentBuildingId = buildingId;
     currentStationId = stationId || pillar.stations[0].id;
@@ -184,11 +245,17 @@ export function createVaxurStationController({
     document.body.dataset.stationOpen = "1";
     modalEl.hidden = false;
     render();
+    if (!silentRoute) emitRoute();
   }
 
-  function openPillarPortal(buildingId) {
+  function openPillarPortal(buildingId, { pushHistory = false, silentRoute = false } = {}) {
     const pillar = PILLAR_META[buildingId];
     if (!pillar) return;
+    if (openState && pushHistory) {
+      historyStack.push(snapshotState());
+    } else if (!openState) {
+      historyStack = [];
+    }
     currentMode = "pillar_portal";
     currentBuildingId = buildingId;
     currentStationId = pillar.stations[0].id;
@@ -197,9 +264,15 @@ export function createVaxurStationController({
     document.body.dataset.stationOpen = "1";
     modalEl.hidden = false;
     render();
+    if (!silentRoute) emitRoute();
   }
 
-  function openFountainPortal() {
+  function openFountainPortal({ pushHistory = false, silentRoute = false } = {}) {
+    if (openState && pushHistory) {
+      historyStack.push(snapshotState());
+    } else if (!openState) {
+      historyStack = [];
+    }
     currentMode = "fountain";
     currentBuildingId = null;
     currentStationId = null;
@@ -208,10 +281,16 @@ export function createVaxurStationController({
     document.body.dataset.stationOpen = "1";
     modalEl.hidden = false;
     render();
+    if (!silentRoute) emitRoute();
   }
 
-  function openProjectPlot(creation) {
+  function openProjectPlot(creation, { pushHistory = false, silentRoute = false } = {}) {
     if (!creation) return;
+    if (openState && pushHistory) {
+      historyStack.push(snapshotState());
+    } else if (!openState) {
+      historyStack = [];
+    }
     currentMode = "plot";
     currentBuildingId = null;
     currentStationId = null;
@@ -220,6 +299,7 @@ export function createVaxurStationController({
     document.body.dataset.stationOpen = "1";
     modalEl.hidden = false;
     render();
+    if (!silentRoute) emitRoute();
   }
 
   function renderStationBody() {
@@ -800,9 +880,14 @@ export function createVaxurStationController({
     }
   }
 
+  function renderBackButton() {
+    const label = historyStack.length > 0 ? "Atrás" : "Atrás";
+    return `<button type="button" class="vx-back-btn" data-act="back" aria-label="Volver atrás">← ${label}</button>`;
+  }
+
   function renderFountainPortal() {
-    modalEl.dataset.tone = "dark";
-    modalEl.style.setProperty("--vx-accent", "#00e599");
+    modalEl.dataset.tone = "light";
+    modalEl.style.setProperty("--vx-accent", "#00b377");
 
     const divisions = [
       {
@@ -843,9 +928,12 @@ export function createVaxurStationController({
       <div class="vx-station-backdrop" data-act="close"></div>
       <div class="vx-station-card vx-portal-card" role="dialog" aria-modal="true" aria-label="Portal VAXUR">
         <header class="vx-station-topbar">
-          <div class="vx-portal-brand">
-            <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-            <span>VAXUR · PORTAL OFICIAL</span>
+          <div class="vx-topbar-left">
+            ${renderBackButton()}
+            <div class="vx-portal-brand">
+              <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
+              <span>VAXUR · PORTAL OFICIAL</span>
+            </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar portal">Cerrar</button>
         </header>
@@ -879,6 +967,7 @@ export function createVaxurStationController({
                 <span class="vx-portal-div-desc">${d.desc}</span>
                 <div class="vx-portal-div-actions">
                   <button type="button" class="vx-mini-btn" data-act="enter-pillar" data-val="${d.id}">Entrar 3D (E)</button>
+                  <button type="button" class="vx-mini-btn" data-act="open-pillar-portal" data-val="${d.id}">Ver sección</button>
                   <a href="${d.webUrl}" target="_blank" rel="noopener noreferrer" class="vx-portal-div-cta">${d.cta} web ↗</a>
                 </div>
               </div>`,
@@ -893,16 +982,19 @@ export function createVaxurStationController({
   function renderPillarPortal() {
     const pillar = PILLAR_META[currentBuildingId];
     if (!pillar) return;
-    modalEl.dataset.tone = "dark";
+    modalEl.dataset.tone = "light";
     modalEl.style.setProperty("--vx-accent", pillar.accent);
 
     modalEl.innerHTML = `
       <div class="vx-station-backdrop" data-act="close"></div>
       <div class="vx-station-card vx-portal-card" role="dialog" aria-modal="true" aria-label="${pillar.name}">
         <header class="vx-station-topbar">
-          <div class="vx-portal-brand">
-            <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-            <span>${pillar.name.toUpperCase()} · PORTAL</span>
+          <div class="vx-topbar-left">
+            ${renderBackButton()}
+            <div class="vx-portal-brand">
+              <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
+              <span>${pillar.name.toUpperCase()} · PORTAL</span>
+            </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar portal">Cerrar</button>
         </header>
@@ -948,15 +1040,15 @@ export function createVaxurStationController({
   function renderProjectPlot() {
     const plot = currentPlotCreation;
     if (!plot) return;
-    modalEl.dataset.tone = "dark";
-    modalEl.style.setProperty("--vx-accent", "#00e599");
+    modalEl.dataset.tone = "light";
+    modalEl.style.setProperty("--vx-accent", "#00b377");
 
     const title = escapeHtml(plot.name || "Parcela VAXUR");
     const desc = escapeHtml(
       plot.description ||
-        "Pabellón de proyecto iluminado en el anillo perimetral de VAXUR HQ listo para inaugurar una iniciativa.",
+        "Parcela corporativa reservada en el anillo perimetral de VAXUR HQ para futuras expansiones y proyectos del campus.",
     );
-    const status = escapeHtml(plot.behavior?.statusLine || "Disponible para inaugurar proyecto VAXUR");
+    const status = escapeHtml(plot.behavior?.statusLine || "Parcela reservada · Próxima expansión VAXUR");
     const coordX = Math.round(Number(plot.x) || 0);
     const coordZ = Math.round(Number(plot.z) || 0);
 
@@ -964,9 +1056,12 @@ export function createVaxurStationController({
       <div class="vx-station-backdrop" data-act="close"></div>
       <div class="vx-station-card vx-plot-card" role="dialog" aria-modal="true" aria-label="${title}">
         <header class="vx-station-topbar">
-          <div class="vx-portal-brand">
-            <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-            <span>ANILLO DE PROYECTOS VAXUR</span>
+          <div class="vx-topbar-left">
+            ${renderBackButton()}
+            <div class="vx-portal-brand">
+              <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
+              <span>ANILLO DE PARCELAS VAXUR</span>
+            </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar parcela">Cerrar</button>
         </header>
@@ -985,15 +1080,15 @@ export function createVaxurStationController({
               </div>
               <div>
                 <span class="vx-metric-label">Estado de la parcela</span>
-                <div class="vx-metric-val is-up">Lista para inaugurar</div>
+                <div class="vx-metric-val is-up">Reservada · En obras</div>
               </div>
             </div>
             <p class="vx-body">
-              Construye aquí el edificio representativo de cualquier proyecto de VAXUR: al pulsar el botón inferior fijaremos automáticamente estas coordenadas en el constructor 3D.
+              Esta parcela queda reservada en el exterior del campus para futuras edificaciones y proyectos oficiales incorporados manualmente por la administración de VAXUR HQ.
             </p>
             <div class="vx-action-row">
-              <button type="button" class="vx-btn is-primary" data-act="build-at-plot">
-                Inaugurar proyecto aquí
+              <button type="button" class="vx-btn is-primary" data-act="back">
+                ← Volver al campus
               </button>
               <a
                 href="https://vaxur.es"
@@ -1027,14 +1122,17 @@ export function createVaxurStationController({
     const pillar = PILLAR_META[currentBuildingId];
     if (!pillar) return;
 
-    modalEl.dataset.tone = pillar.tone;
+    modalEl.dataset.tone = "light";
     modalEl.style.setProperty("--vx-accent", pillar.accent);
 
     modalEl.innerHTML = `
       <div class="vx-station-backdrop" data-act="close"></div>
       <div class="vx-station-card" role="dialog" aria-modal="true" aria-label="${pillar.name}">
         <header class="vx-station-topbar">
-          <div class="vx-station-brand">${pillar.name}</div>
+          <div class="vx-topbar-left">
+            ${renderBackButton()}
+            <div class="vx-station-brand">${pillar.name}</div>
+          </div>
           <nav class="vx-station-tabs" aria-label="Sectores de ${pillar.name}">
             ${pillar.stations
               .map(
@@ -1071,6 +1169,10 @@ export function createVaxurStationController({
     const act = btn.dataset.act;
     const val = btn.dataset.val;
 
+    if (act === "back") {
+      goBack();
+      return;
+    }
     if (act === "close") {
       close();
       return;
@@ -1081,14 +1183,16 @@ export function createVaxurStationController({
       return;
     }
     if (act === "enter-pillar" && val) {
-      close();
+      close({ silentRoute: true });
       onEnterBuilding?.(val);
       return;
     }
+    if (act === "open-pillar-portal" && val) {
+      openPillarPortal(val, { pushHistory: true });
+      return;
+    }
     if (act === "open-sector" && val && currentBuildingId) {
-      currentMode = "station";
-      currentStationId = val;
-      render();
+      open(currentBuildingId, val, { pushHistory: true });
       return;
     }
     if (act === "build-at-plot") {
@@ -1103,6 +1207,7 @@ export function createVaxurStationController({
       currentStationId = val;
       onPulseRoom?.(0.8);
       render();
+      emitRoute();
       return;
     }
     if (act === "presencia-tab" && val) {
@@ -1182,6 +1287,7 @@ export function createVaxurStationController({
     openPillarPortal,
     openFountainPortal,
     openProjectPlot,
+    goBack,
     close,
   };
 }

@@ -283,95 +283,238 @@ function addSignPlaque(parent, title, subtitle, w, h, x, y, z, rotY = 0) {
   return m;
 }
 
-// ── 1. Central Sunlit Corporate Fountain & Monolith ("VAXUR // HQ") ──────────
+function addElevatedBuildingBanner(
+  parent,
+  title,
+  subtitle,
+  { y = 15.2, scaleW = 14.5, scaleH = 3.25, accent = "#10b981" } = {},
+) {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 1280;
+  c.height = 288;
+  const ctx = c.getContext("2d");
+  if (!ctx) return null;
+
+  ctx.clearRect(0, 0, c.width, c.height);
+
+  // Clean frosted dark-slate corporate header pill with bright emerald top accent
+  const pad = 14;
+  const rw = c.width - pad * 2;
+  const rh = c.height - pad * 2;
+  const rad = 42;
+
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(pad, pad, rw, rh, rad);
+  } else {
+    ctx.rect(pad, pad, rw, rh);
+  }
+  ctx.fillStyle = "rgba(15, 23, 30, 0.92)";
+  ctx.fill();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
+  ctx.stroke();
+
+  // Top emerald architectural bar
+  ctx.fillStyle = accent;
+  ctx.fillRect(pad + 54, pad + 6, rw - 108, 12);
+
+  // Huge bold title
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillStyle = "#ffffff";
+  ctx.font = "800 106px -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif";
+  ctx.fillText(title, c.width * 0.5, subtitle ? 124 : c.height * 0.52);
+
+  if (subtitle) {
+    ctx.fillStyle = "#6ee7b7";
+    ctx.font = "650 40px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif";
+    ctx.fillText(subtitle, c.width * 0.5, 214);
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+
+  const sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+    }),
+  );
+  sprite.position.set(0, y, 0);
+  sprite.scale.set(scaleW, scaleH, 1);
+  sprite.raycast = () => {};
+  parent.add(sprite);
+  return sprite;
+}
+
+// ── 1. Central Sunlit 3-Tier Architectural Water Fountain ("VAXUR // HQ") ────
 
 function buildCorporateCentralFountain() {
   const M = getCorporateMaterials();
   const group = new THREE.Group();
   group.name = "corp-vaxur-fountain";
 
-  // Smooth circular granite & travertine plaza apron
-  addCyl(group, 7.6, 8.0, 0.24, 40, 0, 0.12, 0, M.travertine, false, true);
-  addCyl(group, 6.2, 6.45, 0.52, 40, 0, 0.42, 0, M.whiteConcrete, true, true);
-  addCyl(group, 5.75, 5.75, 0.36, 40, 0, 0.48, 0, M.slatePlinth, false, true);
+  const waterBrightMat = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8,
+    emissive: 0x065f46,
+    emissiveIntensity: 0.28,
+    roughness: 0.08,
+    metalness: 0.06,
+    transmission: 0.35,
+    transparent: true,
+    opacity: 0.86,
+  });
 
-  // Smooth translucent emerald-aqua reflecting water surface
-  const waterDisc = addCyl(group, 5.65, 5.65, 0.08, 40, 0, 0.62, 0, M.water, false, true);
+  const waterSprayMat = new THREE.MeshBasicMaterial({
+    color: 0xdffcf7,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+  });
 
-  // Animated concentric water ripples
+  // Broad stepped sunlit travertine & white marble circular plaza apron
+  addCyl(group, 8.2, 8.6, 0.24, 44, 0, 0.12, 0, M.travertine, false, true);
+  addCyl(group, 6.7, 7.0, 0.64, 44, 0, 0.52, 0, M.whiteConcrete, true, true);
+  // Outer carved basin rim torus
+  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(6.48, 0.34, 14, 48), M.whiteConcrete);
+  outerRim.rotation.x = Math.PI * 0.5;
+  outerRim.position.y = 0.88;
+  outerRim.castShadow = true;
+  outerRim.receiveShadow = true;
+  group.add(outerRim);
+
+  // Dark mineral basin floor + luminous turquoise-emerald main pool
+  addCyl(group, 6.18, 6.18, 0.22, 44, 0, 0.58, 0, M.slatePlinth, false, true);
+  const waterDisc = addCyl(group, 6.15, 6.15, 0.12, 44, 0, 0.76, 0, waterBrightMat, false, true);
+
+  // Expanding concentric water ripples
   const rippleA = new THREE.Mesh(
-    new THREE.RingGeometry(1.7, 1.85, 36),
-    new THREE.MeshBasicMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.55, side: THREE.DoubleSide }),
+    new THREE.RingGeometry(1.9, 2.08, 40),
+    new THREE.MeshBasicMaterial({ color: 0xe0f7fa, transparent: true, opacity: 0.62, side: THREE.DoubleSide }),
   );
   rippleA.rotation.x = -Math.PI * 0.5;
-  rippleA.position.y = 0.68;
+  rippleA.position.y = 0.84;
   group.add(rippleA);
 
   const rippleB = new THREE.Mesh(
-    new THREE.RingGeometry(3.2, 3.34, 40),
-    new THREE.MeshBasicMaterial({ color: 0xd1fae5, transparent: true, opacity: 0.4, side: THREE.DoubleSide }),
+    new THREE.RingGeometry(3.5, 3.68, 44),
+    new THREE.MeshBasicMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
   );
   rippleB.rotation.x = -Math.PI * 0.5;
-  rippleB.position.y = 0.68;
+  rippleB.position.y = 0.84;
   group.add(rippleB);
 
-  // Central sculpted corporate monolith plinth & frosted-glass + white-stone spire
-  addCyl(group, 2.35, 2.55, 0.95, 24, 0, 0.92, 0, M.slatePlinth, true, true);
-  addCyl(group, 2.42, 2.42, 0.06, 24, 0, 1.42, 0, M.emerald, false, false);
+  // Tier 1 pedestal column -> Mid-tier wide sculpted bowl (y = 2.6)
+  addCyl(group, 1.35, 1.95, 1.85, 28, 0, 1.65, 0, M.whiteConcrete, true, true);
+  addCyl(group, 1.5, 1.5, 0.08, 28, 0, 1.25, 0, M.emerald, false, false);
+  addCyl(group, 3.65, 2.25, 0.55, 36, 0, 2.75, 0, M.whiteConcrete, true, true);
+  const midRim = new THREE.Mesh(new THREE.TorusGeometry(3.62, 0.16, 12, 40), M.travertine);
+  midRim.rotation.x = Math.PI * 0.5;
+  midRim.position.y = 3.02;
+  group.add(midRim);
+  addCyl(group, 3.45, 3.45, 0.08, 36, 0, 3.0, 0, waterBrightMat, false, true);
 
-  const slabL = addBox(group, 1.15, 7.8, 1.35, -0.62, 5.2, -0.15, M.whiteConcrete, true, true);
-  slabL.rotation.y = 0.12;
-  const slabR = addBox(group, 1.05, 8.6, 1.25, 0.68, 5.6, 0.15, M.slatePlinth, true, true);
-  slabR.rotation.y = -0.1;
+  // Translucent cascading waterfall curtain pouring from mid-tier bowl into main pool
+  const cascadeMid = new THREE.Mesh(
+    new THREE.CylinderGeometry(3.52, 3.88, 2.15, 36, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xbef5ee,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  cascadeMid.position.y = 1.92;
+  group.add(cascadeMid);
 
-  // Sculpted glowing emerald crystal prism floating inside the monolith cleft
-  const prism = new THREE.Mesh(new THREE.OctahedronGeometry(1.22, 0), M.emeraldBright);
-  prism.scale.set(0.68, 2.2, 0.62);
-  prism.position.set(0, 5.25, 0);
-  group.add(prism);
+  // Tier 2 pedestal column -> Upper sculpted bowl (y = 4.55)
+  addCyl(group, 0.85, 1.15, 1.45, 24, 0, 3.72, 0, M.whiteConcrete, true, true);
+  addCyl(group, 2.15, 1.25, 0.42, 32, 0, 4.58, 0, M.whiteConcrete, true, true);
+  const topRim = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.12, 12, 36), M.travertine);
+  topRim.rotation.x = Math.PI * 0.5;
+  topRim.position.y = 4.78;
+  group.add(topRim);
+  addCyl(group, 1.98, 1.98, 0.08, 32, 0, 4.78, 0, waterBrightMat, false, true);
 
-  // Smooth orbital brushed-titanium ring around the monolith
-  const haloRing = new THREE.Mesh(new THREE.TorusGeometry(2.65, 0.075, 12, 48), M.titanium);
-  haloRing.position.set(0, 5.4, 0);
-  haloRing.rotation.x = Math.PI * 0.42;
-  group.add(haloRing);
+  // Upper waterfall sheet pouring from upper bowl to mid bowl
+  const cascadeTop = new THREE.Mesh(
+    new THREE.CylinderGeometry(2.04, 2.28, 1.72, 32, 1, true),
+    new THREE.MeshBasicMaterial({
+      color: 0xd9f9f4,
+      transparent: true,
+      opacity: 0.38,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    }),
+  );
+  cascadeTop.position.y = 3.92;
+  group.add(cascadeTop);
 
-  // 8 smooth arched architectural water jets
-  const jets = [];
-  for (let i = 0; i < 8; i++) {
-    const ang = (i / 8) * Math.PI * 2;
-    const jx = Math.cos(ang) * 4.25;
-    const jz = Math.sin(ang) * 4.25;
-    addCyl(group, 0.14, 0.18, 0.25, 10, jx, 0.68, jz, M.darkSteel, false, false);
-    const jet = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.05, 0.11, 1.65, 10),
-      M.glassClear,
+  // Central sculpted nozzle & sparkling vertical water plume + crown droplets
+  addCyl(group, 0.36, 0.54, 0.72, 20, 0, 5.14, 0, M.titanium, true, true);
+  const centralPlume = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.42, 0.14, 2.1, 18, 1, true),
+    waterSprayMat,
+  );
+  centralPlume.position.y = 6.45;
+  group.add(centralPlume);
+
+  const plumeCrown = new THREE.Mesh(
+    new THREE.SphereGeometry(0.68, 18, 14),
+    new THREE.MeshBasicMaterial({ color: 0xe6fffa, transparent: true, opacity: 0.65 }),
+  );
+  plumeCrown.scale.set(1.25, 0.55, 1.25);
+  plumeCrown.position.y = 7.45;
+  group.add(plumeCrown);
+
+  // 12 graceful arched outer water jets curving from basin perimeter toward the center
+  const jetArcs = [];
+  for (let i = 0; i < 12; i++) {
+    const ang = (i / 12) * Math.PI * 2;
+    const jx = Math.cos(ang) * 5.25;
+    const jz = Math.sin(ang) * 5.25;
+    addCyl(group, 0.12, 0.16, 0.24, 10, jx, 0.86, jz, M.darkSteel, false, false);
+
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(jx, 0.94, jz),
+      new THREE.Vector3(Math.cos(ang) * 4.1, 2.75, Math.sin(ang) * 4.1),
+      new THREE.Vector3(Math.cos(ang) * 2.55, 0.85, Math.sin(ang) * 2.55),
     );
-    jet.position.set(Math.cos(ang) * 3.8, 1.4, Math.sin(ang) * 3.8);
-    jet.rotation.z = Math.cos(ang) * 0.42;
-    jet.rotation.x = -Math.sin(ang) * 0.42;
-    group.add(jet);
-    jets.push(jet);
+    const arcGeo = new THREE.TubeGeometry(curve, 14, 0.065, 6, false);
+    const arcMesh = new THREE.Mesh(arcGeo, waterSprayMat);
+    group.add(arcMesh);
+    jetArcs.push(arcMesh);
   }
 
-  // Crisp corporate "VAXUR // HQ" plaque facing South (+Z) and North (-Z)
-  addBox(group, 4.4, 0.95, 0.24, 0, 1.48, 2.45, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR // HQ", "CAMPUS CORPORATIVO", 4.25, 0.86, 0, 1.48, 2.59, 0);
-  addBox(group, 4.4, 0.95, 0.24, 0, 1.48, -2.45, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR // HQ", "CAMPUS CORPORATIVO", 4.25, 0.86, 0, 1.48, -2.59, Math.PI);
+  // Crisp corporate "VAXUR // HQ" plaque mounted neatly on South & North basin pedestals
+  addBox(group, 4.2, 0.86, 0.24, 0, 1.05, 6.72, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR // HQ", "FUENTE CENTRAL", 4.04, 0.76, 0, 1.05, 6.86, 0);
+  addBox(group, 4.2, 0.86, 0.24, 0, 1.05, -6.72, M.darkSteel, true, true);
+  addSignPlaque(group, "VAXUR // HQ", "FUENTE CENTRAL", 4.04, 0.76, 0, 1.05, -6.86, Math.PI);
 
   group.userData.animate = (t) => {
     const time = Number(t) || 0;
-    prism.rotation.y = time * 0.55;
-    prism.position.y = 5.25 + Math.sin(time * 1.9) * 0.14;
-    haloRing.rotation.z = time * 0.35;
-    const sA = 1 + ((time * 0.45) % 1) * 1.45;
+    const sA = 1 + ((time * 0.48) % 1) * 1.42;
     rippleA.scale.setScalar(sA);
-    rippleA.material.opacity = Math.max(0, 0.55 * (1 - ((time * 0.45) % 1)));
-    const sB = 1 + (((time * 0.45 + 0.5) % 1) * 1.15);
+    rippleA.material.opacity = Math.max(0, 0.62 * (1 - ((time * 0.48) % 1)));
+    const sB = 1 + (((time * 0.48 + 0.5) % 1) * 1.12);
     rippleB.scale.setScalar(sB);
-    rippleB.material.opacity = Math.max(0, 0.42 * (1 - ((time * 0.45 + 0.5) % 1)));
-    waterDisc.position.y = 0.62 + Math.sin(time * 2.2) * 0.015;
+    rippleB.material.opacity = Math.max(0, 0.48 * (1 - ((time * 0.48 + 0.5) % 1)));
+    waterDisc.position.y = 0.76 + Math.sin(time * 2.4) * 0.018;
+    const plumePulse = 1 + Math.sin(time * 5.2) * 0.08;
+    centralPlume.scale.set(1, plumePulse, 1);
+    plumeCrown.position.y = 7.42 + Math.sin(time * 5.2) * 0.14;
+    plumeCrown.scale.set(1.25 + Math.sin(time * 4.1) * 0.08, 0.55, 1.25 + Math.cos(time * 4.1) * 0.08);
+    cascadeMid.material.opacity = 0.3 + Math.sin(time * 6.0) * 0.05;
+    cascadeTop.material.opacity = 0.34 + Math.cos(time * 6.5) * 0.05;
   };
 
   return group;
@@ -425,9 +568,13 @@ function buildCorporateStudioHQ() {
   addBox(group, 9.2, 1.4, 6.2, 0, 11.35, -0.3, M.glass, true, false);
   addBox(group, 9.6, 0.24, 6.6, 0, 12.15, -0.3, M.darkSteel, true, true);
 
-  // Crisp corporate fascia signage
-  addBox(group, 7.6, 1.32, 0.28, 0, 11.1, 6.72, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR STUDIO", "DISEÑO · PRODUCTO · ARQUITECTURA", 7.4, 1.2, 0, 11.1, 6.88, 0);
+  // Large high-visibility elevated building title
+  addElevatedBuildingBanner(group, "VAXUR STUDIO", "DISEÑO · PRODUCTO · ARQUITECTURA", {
+    y: 15.6,
+    scaleW: 15.2,
+    scaleH: 3.4,
+    accent: "#10b981",
+  });
 
   return group;
 }
@@ -486,8 +633,13 @@ function buildCorporateAiHub() {
   addBox(group, 5.8, 0.32, 3.4, 0, 4.4, 8.4, M.whiteConcrete, true, true);
   addBox(group, 4.0, 0.08, 0.28, 0, 0.7, 9.65, M.emeraldBright, false, false);
 
-  addBox(group, 6.4, 1.25, 0.28, 0, 10.95, 8.95, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR AI", "AGENTES · MODELOS · NEURAL LAB", 6.2, 1.14, 0, 10.95, 9.11, 0);
+  // Large high-visibility elevated building title
+  addElevatedBuildingBanner(group, "VAXUR AI", "AGENTES · MODELOS · NEURAL LAB", {
+    y: 16.4,
+    scaleW: 14.8,
+    scaleH: 3.4,
+    accent: "#00e599",
+  });
 
   group.userData.animate = (t) => {
     const time = Number(t) || 0;
@@ -541,8 +693,13 @@ function buildCorporateInnovaHQ() {
   addBox(group, 5.2, 0.26, 2.6, 0, 4.3, 6.8, M.darkSteel, true, true);
   addBox(group, 4.0, 0.08, 0.28, 0, 0.7, 6.4, M.emeraldBright, false, false);
 
-  addBox(group, 7.6, 1.28, 0.28, 1.2, 10.95, 5.65, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR INNOVA", "I+D · FÍSICA · INGENIERÍA AVANZADA", 7.4, 1.16, 1.2, 10.95, 5.81, 0);
+  // Large high-visibility elevated building title
+  addElevatedBuildingBanner(group, "VAXUR INNOVA", "I+D · FÍSICA · INGENIERÍA AVANZADA", {
+    y: 14.8,
+    scaleW: 15.2,
+    scaleH: 3.4,
+    accent: "#10b981",
+  });
 
   return group;
 }
@@ -617,8 +774,13 @@ function buildCorporateNumbersHQ() {
   addBox(group, 5.9, 2.95, 0.22, 0, 4.2, 2.5, M.darkSteel, true, true);
   addBox(group, 4.2, 0.08, 0.28, 0, 0.7, 7.6, M.emeraldBright, false, false);
 
-  addBox(group, 7.8, 1.28, 0.28, 0, 11.15, 1.68, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR NUMBERS", "QUANT · BIG DATA · ANALÍTICA", 7.6, 1.16, 0, 11.15, 1.84, 0);
+  // Large high-visibility elevated building title well above twin wings (never clipped!)
+  addElevatedBuildingBanner(group, "VAXUR NUMBERS", "QUANT · BIG DATA · ANALÍTICA", {
+    y: 15.6,
+    scaleW: 15.6,
+    scaleH: 3.4,
+    accent: "#00e599",
+  });
 
   return group;
 }
@@ -660,8 +822,13 @@ function buildCorporateProjectPavilion(creation) {
   addBox(group, 1.0, 0.48, 0.04, 0, 1.56, -0.91, M.emeraldBright, false, false);
   addBox(group, 2.4, 0.06, 0.18, 0, 0.38, D * 0.5 - 0.1, M.emerald, false, false);
 
-  const shortTitle = String(creation.name || "PROYECTO").toUpperCase().slice(0, 18);
-  addSignPlaque(group, shortTitle, "VAXUR FOCUS POD", 3.6, 0.65, 0, 0.32 + H + 0.52, D * 0.5 + 0.48, 0);
+  const shortTitle = String(creation.name || "PARCELA").toUpperCase().slice(0, 18);
+  addElevatedBuildingBanner(group, shortTitle, "PARCELA DISPONIBLE", {
+    y: 6.4,
+    scaleW: 7.4,
+    scaleH: 1.75,
+    accent: "#10b981",
+  });
 
   return group;
 }

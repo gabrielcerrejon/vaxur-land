@@ -425,6 +425,59 @@ export async function updateLivePresence(profile, presencePatch = {}) {
 
 const ONLINE_DIRECTORY_STALE_MS = 55_000;
 
+export const SUPER_ADMIN_EMAILS = new Set(["gabriel.cerrejon06@gmail.com"]);
+
+export function isSuperAdminEmail(email) {
+  return SUPER_ADMIN_EMAILS.has(String(email || "").trim().toLowerCase());
+}
+
+export function isAdminUser(user, profile, rolesMap = null) {
+  const email = user?.email || profile?.email || "";
+  if (isSuperAdminEmail(email)) return true;
+  const uid = user?.uid || profile?.uid || "";
+  if (uid && rolesMap && typeof rolesMap.get === "function" && rolesMap.get(uid) === "admin") {
+    return true;
+  }
+  return profile?.role === "admin";
+}
+
+export function subscribeUserRoles(callback) {
+  const q = query(collection(db, "userRoles"), limit(120));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const map = new Map();
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        const uid = String(d.uid || docSnap.id);
+        const role = d.role === "admin" ? "admin" : "user";
+        map.set(uid, role);
+      });
+      callback(map);
+    },
+    () => {
+      callback(new Map());
+    },
+  );
+}
+
+export async function setUserRoleAsAdmin(targetUid, nextRole = "user") {
+  const user = auth.currentUser;
+  if (!user?.uid || !targetUid) return { ok: false, error: "Sesión no válida." };
+  const role = nextRole === "admin" ? "admin" : "user";
+  try {
+    await setDoc(doc(db, "userRoles", String(targetUid)), {
+      uid: String(targetUid),
+      role,
+      updatedAt: serverTimestamp(),
+    });
+    return { ok: true, role };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `userRoles/${targetUid}`);
+    return { ok: false, error: "Sin permisos en Firestore para modificar roles." };
+  }
+}
+
 export function subscribeOnlineDirectory(callback) {
   const q = query(collection(db, "publicProfiles"), limit(60));
   let rawDocs = [];
@@ -434,6 +487,9 @@ export function subscribeOnlineDirectory(callback) {
     const rows = rawDocs.map(({ id, data: d }) => {
       const lastSeenMs = Number(d.lastSeenMs) || 0;
       const isFreshOnline = Boolean(d.online) && lastSeenMs > 0 && now - lastSeenMs < ONLINE_DIRECTORY_STALE_MS;
+      const rawRoomId = String(d.currentRoomId || "");
+      const rawDeskId = String(d.currentDeskId || "");
+      const rawTaskTitle = String(d.activeTaskTitle || "");
       return {
         uid: String(d.uid || id),
         handle: String(d.handle || "VAXUR"),
@@ -442,11 +498,14 @@ export function subscribeOnlineDirectory(callback) {
         topColor: String(d.topColor || "#00e599"),
         online: isFreshOnline,
         lastSeenMs,
-        currentRoomId: isFreshOnline ? String(d.currentRoomId || "") : "",
-        currentDeskId: isFreshOnline ? String(d.currentDeskId || "") : "",
+        currentRoomId: isFreshOnline ? rawRoomId : "",
+        currentDeskId: isFreshOnline ? rawDeskId : "",
+        lastRoomId: rawRoomId,
+        lastDeskId: rawDeskId,
         activeTaskId: isFreshOnline ? String(d.activeTaskId || "") : "",
         activeTaskKey: isFreshOnline ? String(d.activeTaskKey || "") : "",
-        activeTaskTitle: isFreshOnline ? String(d.activeTaskTitle || "") : "",
+        activeTaskTitle: isFreshOnline ? rawTaskTitle : "",
+        lastTaskTitle: rawTaskTitle,
         activeTaskSource: isFreshOnline ? String(d.activeTaskSource || "") : "",
         workingSinceMs: isFreshOnline ? Number(d.workingSinceMs) || 0 : 0,
       };
