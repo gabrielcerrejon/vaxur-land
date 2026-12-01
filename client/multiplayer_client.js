@@ -42,7 +42,7 @@ const APPEARANCE_KEYS = [
   "shoeColor",
 ];
 
-const VALID_ANIMS = new Set(["idle", "walk", "run", "crouch", "jump", "ride", "sit", "wave"]);
+const VALID_ANIMS = new Set(["idle", "walk", "run", "crouch", "jump", "ride", "sit", "wave", "grabbed"]);
 const VALID_EMOTES = new Set(["wave", "jump", "cheer"]);
 const VALID_VOICE_SIGNALS = new Set(["offer", "answer", "ice", "voice_join", "voice_leave"]);
 const RIDE_ID_RE = /^[a-zA-Z0-9_#-]+$/;
@@ -100,8 +100,8 @@ function normalizeClientPose(raw) {
     z: clampRound(src.z, -260, 260, 1000, 0),
     yaw: wrapYaw(src.yaw, 0),
     pitch: clampRound(src.pitch, -1.6, 1.6, 1000, 0),
-    vx: clampRound(src.vx, -25, 25, 100, 0),
-    vz: clampRound(src.vz, -25, 25, 100, 0),
+    vx: clampRound(src.vx, -42, 42, 100, 0),
+    vz: clampRound(src.vz, -42, 42, 100, 0),
     anim,
     ride: sanitizeOptionalId(src.ride, RIDE_ID_RE),
     seat,
@@ -166,6 +166,11 @@ function shouldSendPoseUpdate(nextPose, prevPose, nowMs, lastSentMs, keepaliveMs
   const nextSpeed = Math.hypot(nextPose.vx, nextPose.vz);
   if (prevSpeed > 0.05 && nextSpeed <= 0.01) {
     return true;
+  }
+
+  if (nextPose.anim === "grabbed") {
+    const velDelta = Math.hypot(nextPose.vx - prevPose.vx, nextPose.vz - prevPose.vz);
+    if (velDelta > 0.6) return true;
   }
 
   return false;

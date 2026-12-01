@@ -1011,6 +1011,9 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   const outlineMeshes = [];
   let gaitPhase = 0;
   let smoothBodyLift = 0;
+  let smoothBodyRx = 0;
+  let smoothBodyRz = 0;
+  let smoothHeadRz = 0;
   let smoothTorsoRx = 0;
   let smoothLeftLegRx = 0;
   let smoothRightLegRx = 0;
@@ -1198,6 +1201,10 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     anim = "idle",
     jumpY = 0,
     waveTimer = 0,
+    vx = 0,
+    vz = 0,
+    shakeX = null,
+    shakeZ = null,
     isFirstPerson,
   } = {}) {
     const safeDt = Math.max(0.0005, Math.min(0.1, Number(dt) || 0.016));
@@ -1215,23 +1222,27 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     }
 
     const isSeated = anim === "sit" || anim === "ride";
-    const isCrouching = !isSeated && anim === "crouch";
-    const isJumping = !isSeated && (anim === "jump" || jumpY > 0.03);
-    const isWaving = waveTimer > 0 || anim === "wave";
-    const effSpeed = isSeated
+    const isGrabbed = !isSeated && anim === "grabbed";
+    const isCrouching = !isSeated && !isGrabbed && anim === "crouch";
+    const isJumping = !isSeated && !isGrabbed && (anim === "jump" || jumpY > 0.03);
+    const isWaving = !isGrabbed && (waveTimer > 0 || anim === "wave");
+    const effSpeed = isSeated || isGrabbed
       ? 0
       : Math.max(
           0,
           Number(speed) || (anim === "run" ? 8.6 : anim === "crouch" ? 3.2 : anim === "walk" ? 5.6 : 0),
         );
     const moveFactor = Math.min(1.45, effSpeed / 5.4);
-    const isSprinting = !isSeated && !isCrouching && (anim === "run" || effSpeed > 6.8);
+    const isSprinting = !isSeated && !isGrabbed && !isCrouching && (anim === "run" || effSpeed > 6.8);
 
     if (moveFactor > 0.04 && !isJumping) {
       gaitPhase += safeDt * (6.8 + effSpeed * 0.85);
     }
 
     let goalBodyLift = 0;
+    let goalBodyRx = 0;
+    let goalBodyRz = 0;
+    let goalHeadRz = 0;
     let goalTorsoRx = 0;
     let goalLLegRx = 0;
     let goalRLegRx = 0;
@@ -1250,6 +1261,48 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalRArmRx = -0.42;
       goalLArmRz = 0.06;
       goalRArmRz = -0.06;
+    } else if (isGrabbed) {
+      // Dangling/shaking physics driven by drag velocity & spring sway (local + remote sync)
+      const numVx = Number(vx) || 0;
+      const numVz = Number(vz) || 0;
+      const driveX = shakeX !== null && shakeX !== undefined ? Number(shakeX) || 0 : numVx * 0.055;
+      const driveZ = shakeZ !== null && shakeZ !== undefined ? Number(shakeZ) || 0 : numVz * 0.055;
+      const rotY = root.rotation.y;
+      const cY = Math.cos(rotY);
+      const sY = Math.sin(rotY);
+      // Transform world drag vector into character-local axes (+X right, +Z forward)
+      const localDriveX = driveX * cY - driveZ * sY;
+      const localDriveZ = driveX * sY + driveZ * cY;
+      const dragSpeed = Math.hypot(numVx, numVz);
+      const shakeIntensity = Math.min(1.8, Math.hypot(driveX, driveZ) * 1.15 + dragSpeed * 0.055);
+
+      goalBodyLift = Math.sin(t * 8.5) * 0.045;
+      goalBodyRz = Math.max(
+        -0.86,
+        Math.min(0.86, -localDriveX * 0.88 + Math.sin(t * 15.5) * (0.06 + shakeIntensity * 0.14)),
+      );
+      goalBodyRx = Math.max(
+        -0.82,
+        Math.min(0.82, localDriveZ * 0.88 + Math.cos(t * 13.5) * (0.05 + shakeIntensity * 0.12)),
+      );
+      goalHeadRz = Math.max(
+        -0.52,
+        Math.min(0.52, -goalBodyRz * 0.45 + Math.sin(t * 21.5) * (0.05 + shakeIntensity * 0.13)),
+      );
+      goalTorsoRx = Math.max(-0.24, Math.min(0.28, goalBodyRx * 0.35));
+
+      const kickFreq = 13.5 + Math.min(14, dragSpeed * 0.65);
+      const kickWave = Math.sin(t * kickFreq);
+      const kickAmp = 0.48 + Math.min(0.45, shakeIntensity * 0.28);
+      goalLLegRx = 0.26 + kickWave * kickAmp;
+      goalRLegRx = 0.26 - kickWave * kickAmp;
+
+      const flailWave = Math.sin(t * (kickFreq * 1.15) + 0.85);
+      const flailAmp = 0.34 + Math.min(0.42, shakeIntensity * 0.26);
+      goalLArmRx = -2.18 + flailWave * flailAmp;
+      goalRArmRx = -2.18 - flailWave * flailAmp;
+      goalLArmRz = 0.42 + Math.cos(t * 16.5) * (0.16 + Math.min(0.28, shakeIntensity * 0.18));
+      goalRArmRz = -0.42 - Math.cos(t * 16.5) * (0.16 + Math.min(0.28, shakeIntensity * 0.18));
     } else if (isJumping) {
       goalBodyLift = 0.02;
       goalTorsoRx = 0.06;
@@ -1314,8 +1367,11 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       }
     }
 
-    const blend = 1 - Math.exp(-safeDt * 17);
+    const blend = 1 - Math.exp(-safeDt * (isGrabbed ? 22 : 17));
     smoothBodyLift += (goalBodyLift - smoothBodyLift) * blend;
+    smoothBodyRx += (goalBodyRx - smoothBodyRx) * blend;
+    smoothBodyRz += (goalBodyRz - smoothBodyRz) * blend;
+    smoothHeadRz += (goalHeadRz - smoothHeadRz) * blend;
     smoothTorsoRx += (goalTorsoRx - smoothTorsoRx) * blend;
     smoothLeftLegRx += (goalLLegRx - smoothLeftLegRx) * blend;
     smoothRightLegRx += (goalRLegRx - smoothRightLegRx) * blend;
@@ -1325,6 +1381,9 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     smoothRightArmRy += (goalRArmRy - smoothRightArmRy) * blend;
     smoothRightArmRz += (goalRArmRz - smoothRightArmRz) * blend;
 
+    bodyPivot.rotation.x = fpMode ? 0 : smoothBodyRx;
+    bodyPivot.rotation.z = fpMode ? 0 : smoothBodyRz;
+    headPivot.rotation.z = fpMode ? 0 : smoothHeadRz;
     torsoPivot.rotation.x = smoothTorsoRx;
     leftLeg.rotation.x = smoothLeftLegRx;
     rightLeg.rotation.x = smoothRightLegRx;
@@ -2193,8 +2252,10 @@ export class RemotePlayerManager {
         }
       }
 
-      // 2. Short dead-reckoning velocity projection (<= 0.14s) + exponential smoothing
-      const projSec = peer.isOffline ? 0 : Math.min(0.14, peer.packetAge) * Math.exp(-peer.packetAge * 2.4);
+      // 2. Short dead-reckoning velocity projection (<= 0.14s, tighter while grabbed) + exponential smoothing
+      const isPeerGrabbed = !peer.isOffline && peer.anim === "grabbed";
+      const projCap = isPeerGrabbed ? 0.05 : 0.14;
+      const projSec = peer.isOffline ? 0 : Math.min(projCap, peer.packetAge) * Math.exp(-peer.packetAge * 2.4);
       let goalX = peer.tx + peer.vx * projSec;
       let goalY = peer.ty;
       let goalZ = peer.tz + peer.vz * projSec;
@@ -2207,7 +2268,7 @@ export class RemotePlayerManager {
         }
       } else if (typeof getGroundHeight === "function") {
         const gy = getGroundHeight(goalX, goalZ);
-        if (peer.mode === "aerial") {
+        if (peer.mode === "aerial" && !isPeerGrabbed) {
           goalY = gy;
         } else if (peer.anim !== "sit" && peer.anim !== "ride") {
           goalY = Math.max(gy, goalY);
@@ -2225,7 +2286,7 @@ export class RemotePlayerManager {
         peer.curPitch = peer.tpitch;
         peer.needsSnap = false;
       } else {
-        const posAlpha = 1 - Math.exp(-safeDt * 15);
+        const posAlpha = 1 - Math.exp(-safeDt * (isPeerGrabbed ? 22 : 15));
         const rotAlpha = 1 - Math.exp(-safeDt * 16);
         peer.curX += (goalX - peer.curX) * posAlpha;
         peer.curY += (goalY - peer.curY) * posAlpha;
@@ -2236,13 +2297,20 @@ export class RemotePlayerManager {
 
       const movedSpeed = peer.isOffline ? 0 : Math.hypot(peer.curX - prevX, peer.curZ - prevZ) / safeDt;
       const netSpeed = peer.isOffline ? 0 : Math.hypot(peer.vx, peer.vz);
-      const effSpeed = peer.isOffline || peer.mode === "aerial" ? 0 : Math.max(movedSpeed * 0.7 + netSpeed * 0.3, 0);
+      const effSpeed =
+        peer.isOffline || (peer.mode === "aerial" && !isPeerGrabbed)
+          ? 0
+          : Math.max(movedSpeed * 0.7 + netSpeed * 0.3, 0);
 
       let effAnim = peer.isOffline
         ? (peer.anim === "sit" ? "sit" : "idle")
-        : (peer.mode === "aerial" ? "idle" : peer.anim);
+        : isPeerGrabbed
+          ? "grabbed"
+          : (peer.mode === "aerial" ? "idle" : peer.anim);
       if (!peer.isOffline) {
-        if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
+        if (effAnim === "grabbed") {
+          // Keep grabbed dangling/shaking animation intact
+        } else if (peer.emoteJumpY > 0.03 && effAnim !== "sit" && effAnim !== "ride") {
           effAnim = "jump";
         } else if (
           effAnim !== "sit" &&
@@ -2266,6 +2334,8 @@ export class RemotePlayerManager {
         anim: effAnim,
         jumpY: peer.isOffline ? 0 : Math.max(0, peer.emoteJumpY),
         waveTimer: peer.waveTimer,
+        vx: peer.isOffline ? 0 : peer.vx,
+        vz: peer.isOffline ? 0 : peer.vz,
         isFirstPerson: false,
       });
     }

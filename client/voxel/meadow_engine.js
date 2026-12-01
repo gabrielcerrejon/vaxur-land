@@ -5753,29 +5753,218 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return false;
   }
 
+  let dragAudioCtx = null;
+  function playAvatarDragTone(freqs, stepSec = 0.045, dur = 0.11, peak = 0.036) {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!dragAudioCtx) dragAudioCtx = new Ctx();
+      if (dragAudioCtx.state === "suspended") {
+        void dragAudioCtx.resume().catch(() => {});
+      }
+      const now = dragAudioCtx.currentTime;
+      freqs.forEach((freq, idx) => {
+        const osc = dragAudioCtx.createOscillator();
+        const gain = dragAudioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * stepSec);
+        gain.gain.setValueAtTime(0.0001, now + idx * stepSec);
+        gain.gain.exponentialRampToValueAtTime(peak, now + idx * stepSec + 0.014);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * stepSec + dur);
+        osc.connect(gain);
+        gain.connect(dragAudioCtx.destination);
+        osc.start(now + idx * stepSec);
+        osc.stop(now + idx * stepSec + dur + 0.02);
+      });
+    } catch {
+      // Audio playback may be unavailable in headless or restricted contexts
+    }
+  }
+
+  const avatarGrabPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const avatarProjectVec = new THREE.Vector3();
+  const AVATAR_DRAG_LIFT_HEIGHT = 2.15;
+  const avatarDrag = {
+    active: false,
+    pointerId: null,
+    inside: false,
+    liftY: 0,
+    dropVy: 0,
+    screenX: 0,
+    screenY: 0,
+    lastMoveTs: 0,
+    shakeVx: 0,
+    shakeVz: 0,
+    swayX: 0,
+    swayZ: 0,
+    swayVx: 0,
+    swayVz: 0,
+    offsetX: 0,
+    offsetZ: 0,
+    wasAirborne: false,
+  };
+
+  function screenToGrabPlane(clientX, clientY, planeY) {
+    const rect = canvas.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+    avatarGrabPlane.constant = -planeY;
+    if (raycaster.ray.intersectPlane(avatarGrabPlane, tmpHit)) {
+      return [tmpHit.x, tmpHit.z];
+    }
+    return screenToGround(clientX, clientY);
+  }
+
+  function pickLocalAvatarAt(clientX, clientY, pointerType = "mouse") {
+    if (ogMode || fp.active || !localAvatarRig?.root?.visible) return false;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return false;
+    const ndcX = ((clientX - rect.left) / rect.width) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+    const prevFar = raycaster.far;
+    raycaster.far = 650;
+    const hits = raycaster.intersectObject(localAvatarRig.root, true);
+    raycaster.far = prevFar;
+    if (hits.length > 0) return true;
+
+    // Generous screen-space fallback around avatar chest for effortless mobile touch & zoomed-out PC grabbing
+    avatarProjectVec.set(
+      localAvatarRig.root.position.x,
+      localAvatarRig.root.position.y + 1.08,
+      localAvatarRig.root.position.z,
+    );
+    avatarProjectVec.project(camera);
+    if (avatarProjectVec.z < -1 || avatarProjectVec.z > 1) return false;
+    const sx = rect.left + (avatarProjectVec.x * 0.5 + 0.5) * rect.width;
+    const sy = rect.top + (-avatarProjectVec.y * 0.5 + 0.5) * rect.height;
+    const hitRadiusPx = pointerType === "touch" ? 50 : 34;
+    return Math.hypot(clientX - sx, clientY - sy) <= hitRadiusPx;
+  }
+
+  function clampDraggedAvatarPosition(worldX, worldZ, inside) {
+    if (inside) {
+      const b = interiorSystem.getCurrentRoomBounds?.() || { walkHalfX: 8.45, walkHalfZ: 8.45 };
+      const lx = Math.max(-b.walkHalfX, Math.min(b.walkHalfX, worldX - INTERIOR_ORIGIN.x));
+      const lz = Math.max(-b.walkHalfZ, Math.min(b.walkHalfZ, worldZ - INTERIOR_ORIGIN.z));
+      return [lx, lz];
+    }
+    const maxR = 136;
+    const r = Math.hypot(worldX, worldZ);
+    if (r > maxR && r > 1e-4) {
+      return [(worldX / r) * maxR, (worldZ / r) * maxR];
+    }
+    return [worldX, worldZ];
+  }
+
+  function updateDraggedAvatarFromScreen(clientX, clientY, nowTs) {
+    const inside = avatarDrag.inside;
+    const baseY = inside
+      ? INTERIOR_ORIGIN.y + (fp.localY || 0)
+      : getIslandGroundHeight(fp.x, fp.z);
+    const hit = screenToGrabPlane(clientX, clientY, baseY + Math.max(1.15, avatarDrag.liftY * 0.65));
+    if (!hit) return;
+
+    const rawWorldX = hit[0] + avatarDrag.offsetX;
+    const rawWorldZ = hit[1] + avatarDrag.offsetZ;
+    const [nextX, nextZ] = clampDraggedAvatarPosition(rawWorldX, rawWorldZ, inside);
+
+    const prevX = inside ? fp.localX : fp.x;
+    const prevZ = inside ? fp.localZ : fp.z;
+    const dx = nextX - prevX;
+    const dz = nextZ - prevZ;
+
+    if (inside) {
+      fp.localX = nextX;
+      fp.localZ = nextZ;
+    } else {
+      fp.x = nextX;
+      fp.z = nextZ;
+    }
+
+    const dtMove = Math.max(0.012, Math.min(0.08, (nowTs - avatarDrag.lastMoveTs) / 1000));
+    avatarDrag.lastMoveTs = nowTs;
+    const instVx = Math.max(-40, Math.min(40, dx / dtMove));
+    const instVz = Math.max(-40, Math.min(40, dz / dtMove));
+
+    const prevShakeVx = avatarDrag.shakeVx;
+    const prevShakeVz = avatarDrag.shakeVz;
+    avatarDrag.shakeVx = avatarDrag.shakeVx * 0.35 + instVx * 0.65;
+    avatarDrag.shakeVz = avatarDrag.shakeVz * 0.35 + instVz * 0.65;
+
+    // Kick the 2D dangling pendulum spring from acceleration + drag velocity so shaking feels punchy
+    const accelX = Math.max(-45, Math.min(45, instVx - prevShakeVx));
+    const accelZ = Math.max(-45, Math.min(45, instVz - prevShakeVz));
+    avatarDrag.swayVx = Math.max(
+      -18,
+      Math.min(18, avatarDrag.swayVx + accelX * 0.24 + instVx * 0.08),
+    );
+    avatarDrag.swayVz = Math.max(
+      -18,
+      Math.min(18, avatarDrag.swayVz + accelZ * 0.24 + instVz * 0.08),
+    );
+
+    const moveMag = Math.hypot(dx, dz);
+    if (moveMag > 0.03) {
+      // Subtle playful twist in yaw when shaken side to side
+      const twist = Math.max(-0.18, Math.min(0.18, (dx * Math.cos(cam.az) - dz * Math.sin(cam.az)) * 0.08));
+      fp.bodyYaw = wrapPi(fp.bodyYaw + twist);
+      fp.yaw = fp.goalYaw = fp.bodyYaw;
+    }
+  }
+
+  function releaseAvatarDrag() {
+    if (!avatarDrag.active) return;
+    const inside = avatarDrag.inside;
+    avatarDrag.active = false;
+    avatarDrag.pointerId = null;
+    avatarDrag.dropVy = -1.35;
+    avatarDrag.wasAirborne = avatarDrag.liftY > 0.25;
+
+    if (inside && interiorSystem.isInside()) {
+      const [nlx, nlz] = interiorSystem.resolveInteriorWalkPosition(fp.localX, fp.localZ);
+      fp.localX = nlx;
+      fp.localZ = nlz;
+    } else if (!interiorSystem.isInside()) {
+      const [nx, nz] = resolveWalkPosition(fp.x, fp.z, fp.feetY);
+      fp.x = nx;
+      fp.z = nz;
+    }
+
+    fp.vx = 0;
+    fp.vz = 0;
+    fp.horizSpeed = 0;
+    canvas.style.cursor = idleCursor();
+  }
+
   function getLocalMultiplayerPose() {
     const room = interiorSystem.getCurrentRoomId();
     const rideState = interiorSystem.getRidingState();
     const seatPose = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
-    const mode = fp.active || fp.horizSpeed > 0.1 || Boolean(room) ? "walk" : "aerial";
+    const isDraggingOrDropping = avatarDrag.active || avatarDrag.liftY > 0.06;
+    const mode =
+      fp.active || fp.horizSpeed > 0.1 || isDraggingOrDropping || Boolean(room) ? "walk" : "aerial";
 
     if (room) {
       const lx = seatPose ? seatPose.x : fp.localX;
-      const ly = seatPose ? seatPose.y : fp.localY;
+      const ly = (seatPose ? seatPose.y : fp.localY) + (seatPose ? 0 : avatarDrag.liftY);
       const lz = seatPose ? seatPose.z : fp.localZ;
       const anim = seatPose
         ? "sit"
-        : fp.jumpY > 0.03
-          ? "jump"
-          : fp.crouching
-            ? "crouch"
-            : fp.horizSpeed > 6.2
-              ? "run"
-              : fp.horizSpeed > 0.35
-                ? "walk"
-                : waveTimer > 0
-                  ? "wave"
-                  : "idle";
+        : avatarDrag.active
+          ? "grabbed"
+          : avatarDrag.liftY > 0.06 || fp.jumpY > 0.03
+            ? "jump"
+            : fp.crouching
+              ? "crouch"
+              : fp.horizSpeed > 6.2
+                ? "run"
+                : fp.horizSpeed > 0.35
+                  ? "walk"
+                  : waveTimer > 0
+                    ? "wave"
+                    : "idle";
       return {
         mode: "walk",
         x: lx,
@@ -5783,8 +5972,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         z: lz,
         yaw: seatPose ? seatPose.yaw : fp.bodyYaw,
         pitch: fp.pitch,
-        vx: seatPose ? 0 : fp.vx,
-        vz: seatPose ? 0 : fp.vz,
+        vx: seatPose ? 0 : avatarDrag.active ? avatarDrag.shakeVx : fp.vx,
+        vz: seatPose ? 0 : avatarDrag.active ? avatarDrag.shakeVz : fp.vz,
         anim,
         ride: null,
         seat: 0,
@@ -5856,16 +6045,26 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       };
     }
 
+    const baseGroundY = getWalkSurfaceHeight(fp.x, fp.z, fp.feetY);
+    const panAnim = avatarDrag.active
+      ? "grabbed"
+      : avatarDrag.liftY > 0.06
+        ? "jump"
+        : fp.horizSpeed > 0.25
+          ? "walk"
+          : waveTimer > 0
+            ? "wave"
+            : "idle";
     return {
       mode,
       x: fp.x,
-      y: getWalkSurfaceHeight(fp.x, fp.z, fp.feetY),
+      y: baseGroundY + avatarDrag.liftY,
       z: fp.z,
       yaw: fp.bodyYaw,
       pitch: 0,
-      vx: fp.vx,
-      vz: fp.vz,
-      anim: fp.horizSpeed > 0.25 ? "walk" : waveTimer > 0 ? "wave" : "idle",
+      vx: avatarDrag.active ? avatarDrag.shakeVx : fp.vx,
+      vz: avatarDrag.active ? avatarDrag.shakeVz : fp.vz,
+      anim: panAnim,
       ride: null,
       seat: 0,
       room: null,
@@ -6648,6 +6847,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     const next = mode === "walk" ? "walk" : "pan";
     cancelIntroSweep(next);
     if (next === "walk") {
+      releaseAvatarDrag();
       dragMode = "walk";
       enterFirstPerson();
     } else {
@@ -6946,6 +7146,71 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       return;
     }
 
+    if (avatarDrag.active) {
+      return;
+    }
+
+    if (
+      activePointers.size === 0 &&
+      spotState.mode === "hidden" &&
+      (e.button === 0 || e.pointerType === "touch") &&
+      !e.altKey &&
+      !e.shiftKey &&
+      pickLocalAvatarAt(e.clientX, e.clientY, e.pointerType)
+    ) {
+      e.preventDefault();
+      if (interiorSystem.isSitting()) {
+        const wake = interiorSystem.standUp();
+        if (wake?.ok && wake.pose) {
+          if (wake.pose.isInterior) {
+            fp.localX = wake.pose.x;
+            fp.localY = 0;
+            fp.localZ = wake.pose.z;
+          } else {
+            fp.x = wake.pose.x;
+            fp.z = wake.pose.z;
+          }
+          callbacks.onSeatChange?.(null);
+        }
+      }
+      const insideNow = Boolean(interiorSystem.isInside());
+      const curWorldX = insideNow ? INTERIOR_ORIGIN.x + fp.localX : fp.x;
+      const curWorldZ = insideNow ? INTERIOR_ORIGIN.z + fp.localZ : fp.z;
+      const baseY = insideNow
+        ? INTERIOR_ORIGIN.y + (fp.localY || 0)
+        : getIslandGroundHeight(fp.x, fp.z);
+      const grabHit = screenToGrabPlane(e.clientX, e.clientY, baseY + 1.15);
+      avatarDrag.active = true;
+      avatarDrag.pointerId = e.pointerId;
+      avatarDrag.inside = insideNow;
+      avatarDrag.screenX = e.clientX;
+      avatarDrag.screenY = e.clientY;
+      avatarDrag.lastMoveTs = performance.now();
+      avatarDrag.dropVy = 0;
+      avatarDrag.shakeVx = 0;
+      avatarDrag.shakeVz = 0;
+      avatarDrag.swayX = 0;
+      avatarDrag.swayZ = 0;
+      avatarDrag.swayVx = 0;
+      avatarDrag.swayVz = 0;
+      avatarDrag.wasAirborne = false;
+      if (grabHit) {
+        avatarDrag.offsetX = Math.max(-1.6, Math.min(1.6, curWorldX - grabHit[0]));
+        avatarDrag.offsetZ = Math.max(-1.6, Math.min(1.6, curWorldZ - grabHit[1]));
+      } else {
+        avatarDrag.offsetX = 0;
+        avatarDrag.offsetZ = 0;
+      }
+      pointerGesture = null;
+      pendingHover = null;
+      clearInteractiveHover();
+      callbacks.onHoverCreation?.(null, e.clientX, e.clientY, null);
+      callbacks.onHoverRemotePlayer?.(null, e.clientX, e.clientY);
+      canvas.style.cursor = "grabbing";
+      playAvatarDragTone([480, 690], 0.04, 0.1, 0.036);
+      return;
+    }
+
     activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, vx: 0, vy: 0 });
 
     if (activePointers.size >= 2) {
@@ -6973,6 +7238,17 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   });
 
   canvas.addEventListener("pointermove", (e) => {
+    if (avatarDrag.active) {
+      if (e.pointerId === avatarDrag.pointerId) {
+        e.preventDefault();
+        avatarDrag.screenX = e.clientX;
+        avatarDrag.screenY = e.clientY;
+        updateDraggedAvatarFromScreen(e.clientX, e.clientY, performance.now());
+        canvas.style.cursor = "grabbing";
+      }
+      return;
+    }
+
     if (fp.active) {
       if (fpTouchLook && fpTouchLook.id === e.pointerId) {
         const dx = e.clientX - fpTouchLook.lastX;
@@ -7135,8 +7411,22 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (!pendingHover) return;
     const { x, y } = pendingHover;
     pendingHover = null;
+    if (avatarDrag.active) return;
     if (pointerGesture?.moved || activePointers.size >= 2) return;
     if (fp.active && document.pointerLockElement === canvas) return;
+
+    if (!fp.active && spotState.mode === "hidden" && pickLocalAvatarAt(x, y, "mouse")) {
+      if (hoveredInteractiveEnt) {
+        hoveredInteractiveEnt.interactive?.setHovered?.(null);
+        hoveredInteractiveEnt = null;
+      }
+      remotePlayers.setHoveredPeer(null);
+      callbacks.onHoverRemotePlayer?.(null, x, y);
+      lastHoveredCreationId = null;
+      callbacks.onHoverCreation?.(null, x, y, null);
+      canvas.style.cursor = "grab";
+      return;
+    }
 
     const hoveredPeer = spotState.mode === "hidden" ? pickRemotePlayerAt(x, y) : null;
     if (hoveredPeer) {
@@ -7218,6 +7508,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   };
 
   const endGesture = (e) => {
+    if (avatarDrag.active) {
+      if (e.pointerId === avatarDrag.pointerId) {
+        releaseAvatarDrag();
+      }
+      return;
+    }
+
     if (fp.active) {
       if (fpTouchLook && fpTouchLook.id === e.pointerId) {
         const wasTap = !fpTouchLook.moved && e.type === "pointerup";
@@ -7354,11 +7651,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   window.addEventListener("blur", () => {
     pressedKeys.clear();
+    releaseAvatarDrag();
   });
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
       pressedKeys.clear();
+      releaseAvatarDrag();
     }
   });
 
@@ -8576,40 +8875,107 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             isFirstPerson: false,
           });
         } else {
-          // Camera-relative movement direction along cam.az with strict turn-before-walk body orientation
-          let desiredVx = 0;
-          let desiredVz = 0;
-          if (panMoveMag > 0.01) {
-            const nf = panFwd / panMoveMag;
-            const nr = panRight / panMoveMag;
-            const dirX = -Math.sin(cam.az) * nf + Math.cos(cam.az) * nr;
-            const dirZ = -Math.cos(cam.az) * nf - Math.sin(cam.az) * nr;
-            const moveSpeed = insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8);
-            [desiredVx, desiredVz] = computeFacingMoveVelocity(dirX, dirZ, moveSpeed, dt);
-            fp.yaw = fp.goalYaw = fp.bodyYaw;
+          if (avatarDrag.active && avatarDrag.inside !== insidePan) {
+            releaseAvatarDrag();
           }
 
-          const velDamp = 1 - Math.exp(-dt * 14);
-          fp.vx += (desiredVx - fp.vx) * velDamp;
-          fp.vz += (desiredVz - fp.vz) * velDamp;
-          fp.horizSpeed = Math.hypot(fp.vx, fp.vz);
-          fp.sprinting = fp.horizSpeed > (insidePan ? 5.1 : 6.8);
-          fp.crouching = panCrouch && fp.jumpY <= 0.02;
+          if (avatarDrag.active) {
+            avatarDrag.liftY += (AVATAR_DRAG_LIFT_HEIGHT - avatarDrag.liftY) * (1 - Math.exp(-dt * 18));
+            const shakeDecay = Math.exp(-dt * 9.5);
+            avatarDrag.shakeVx *= shakeDecay;
+            avatarDrag.shakeVz *= shakeDecay;
 
-          if (fp.jumpY > 0 || fp.jumpVy > 0) {
-            fp.jumpY += fp.jumpVy * dt;
-            fp.jumpVy -= 15.5 * dt;
-            if (fp.jumpY <= 0) {
-              fp.jumpY = 0;
-              fp.jumpVy = 0;
-              fp.jumpsUsed = 0;
+            // 2D spring-damper pendulum for lively dangling/shaking motion
+            avatarDrag.swayVx += (-68 * avatarDrag.swayX - 6.0 * avatarDrag.swayVx) * dt;
+            avatarDrag.swayVz += (-68 * avatarDrag.swayZ - 6.0 * avatarDrag.swayVz) * dt;
+            avatarDrag.swayX = Math.max(-1.6, Math.min(1.6, avatarDrag.swayX + avatarDrag.swayVx * dt));
+            avatarDrag.swayZ = Math.max(-1.6, Math.min(1.6, avatarDrag.swayZ + avatarDrag.swayVz * dt));
+
+            // Gentle edge-pan when dragging the avatar near the viewport edge so you can carry them across the island
+            if (!insidePan) {
+              const rect = canvas.getBoundingClientRect();
+              if (rect.width > 1 && rect.height > 1) {
+                const nx = (avatarDrag.screenX - rect.left) / rect.width;
+                const ny = (avatarDrag.screenY - rect.top) / rect.height;
+                const margin = 0.12;
+                let edgeX = 0;
+                let edgeY = 0;
+                if (nx < margin) edgeX = -(margin - nx) / margin;
+                else if (nx > 1 - margin) edgeX = (nx - (1 - margin)) / margin;
+                if (ny < margin) edgeY = -(margin - ny) / margin;
+                else if (ny > 1 - margin) edgeY = (ny - (1 - margin)) / margin;
+                if (edgeX !== 0 || edgeY !== 0) {
+                  const panPx = 420 * dt;
+                  panByPixels(edgeX * panPx, edgeY * panPx);
+                  updateDraggedAvatarFromScreen(avatarDrag.screenX, avatarDrag.screenY, performance.now());
+                }
+              }
+            }
+
+            fp.vx = 0;
+            fp.vz = 0;
+            fp.horizSpeed = 0;
+            fp.sprinting = false;
+            fp.crouching = false;
+            fp.jumpY = 0;
+            fp.jumpVy = 0;
+          } else {
+            if (avatarDrag.liftY > 0) {
+              avatarDrag.dropVy -= 26.5 * dt;
+              avatarDrag.liftY += avatarDrag.dropVy * dt;
+              avatarDrag.shakeVx *= Math.exp(-dt * 12);
+              avatarDrag.shakeVz *= Math.exp(-dt * 12);
+              avatarDrag.swayX *= Math.exp(-dt * 14);
+              avatarDrag.swayZ *= Math.exp(-dt * 14);
+              if (avatarDrag.liftY <= 0) {
+                avatarDrag.liftY = 0;
+                avatarDrag.dropVy = 0;
+                avatarDrag.swayX = 0;
+                avatarDrag.swayZ = 0;
+                avatarDrag.swayVx = 0;
+                avatarDrag.swayVz = 0;
+                if (avatarDrag.wasAirborne) {
+                  avatarDrag.wasAirborne = false;
+                  playAvatarDragTone([280, 195], 0.04, 0.09, 0.032);
+                }
+              }
+            }
+
+            // Camera-relative movement direction along cam.az with strict turn-before-walk body orientation
+            let desiredVx = 0;
+            let desiredVz = 0;
+            if (panMoveMag > 0.01) {
+              const nf = panFwd / panMoveMag;
+              const nr = panRight / panMoveMag;
+              const dirX = -Math.sin(cam.az) * nf + Math.cos(cam.az) * nr;
+              const dirZ = -Math.cos(cam.az) * nf - Math.sin(cam.az) * nr;
+              const moveSpeed = insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8);
+              [desiredVx, desiredVz] = computeFacingMoveVelocity(dirX, dirZ, moveSpeed, dt);
+              fp.yaw = fp.goalYaw = fp.bodyYaw;
+            }
+
+            const velDamp = 1 - Math.exp(-dt * 14);
+            fp.vx += (desiredVx - fp.vx) * velDamp;
+            fp.vz += (desiredVz - fp.vz) * velDamp;
+            fp.horizSpeed = Math.hypot(fp.vx, fp.vz);
+            fp.sprinting = fp.horizSpeed > (insidePan ? 5.1 : 6.8);
+            fp.crouching = panCrouch && fp.jumpY <= 0.02 && avatarDrag.liftY <= 0.02;
+
+            if (fp.jumpY > 0 || fp.jumpVy > 0) {
+              fp.jumpY += fp.jumpVy * dt;
+              fp.jumpVy -= 15.5 * dt;
+              if (fp.jumpY <= 0) {
+                fp.jumpY = 0;
+                fp.jumpVy = 0;
+                fp.jumpsUsed = 0;
+              }
             }
           }
 
           if (insidePan) {
             const prevLx = fp.localX;
             const prevLz = fp.localZ;
-            if (fp.horizSpeed > 0.02) {
+            if (!avatarDrag.active && fp.horizSpeed > 0.02) {
               const [nlx, nlz] = interiorSystem.resolveInteriorWalkPosition(
                 fp.localX + fp.vx * dt,
                 fp.localZ + fp.vz * dt,
@@ -8622,17 +8988,17 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             }
             const floorY = interiorSystem.getInteriorFloorHeight?.(fp.localX, fp.localZ) || 0;
             fp.localY = floorY;
-            fp.y = INTERIOR_ORIGIN.y + floorY + FP_EYE_HEIGHT + fp.jumpY;
+            fp.y = INTERIOR_ORIGIN.y + floorY + FP_EYE_HEIGHT + fp.jumpY + avatarDrag.liftY;
             localAvatarRig.root.visible = !ogMode;
             localAvatarRig.root.position.set(
               INTERIOR_ORIGIN.x + fp.localX,
-              INTERIOR_ORIGIN.y + floorY + fp.jumpY,
+              INTERIOR_ORIGIN.y + floorY + fp.jumpY + avatarDrag.liftY,
               INTERIOR_ORIGIN.z + fp.localZ,
             );
           } else {
             const prevX = fp.x;
             const prevZ = fp.z;
-            if (fp.horizSpeed > 0.02) {
+            if (!avatarDrag.active && fp.horizSpeed > 0.02) {
               const [nx, nz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY);
               fp.x = nx;
               fp.z = nz;
@@ -8649,13 +9015,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             }
             const avatarGroundY = getIslandGroundHeight(fp.x, fp.z);
             fp.feetY = avatarGroundY;
-            fp.y = avatarGroundY + FP_EYE_HEIGHT + fp.jumpY;
+            fp.y = avatarGroundY + FP_EYE_HEIGHT + fp.jumpY + avatarDrag.liftY;
             localAvatarRig.root.visible = !ogMode;
-            localAvatarRig.root.position.set(fp.x, avatarGroundY + fp.jumpY, fp.z);
+            localAvatarRig.root.position.set(fp.x, avatarGroundY + fp.jumpY + avatarDrag.liftY, fp.z);
           }
 
-          const panAnim =
-            fp.jumpY > 0.03
+          const panAnim = avatarDrag.active
+            ? "grabbed"
+            : avatarDrag.liftY > 0.06 || fp.jumpY > 0.03
               ? "jump"
               : fp.crouching
                 ? "crouch"
@@ -8673,8 +9040,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             pitch: 0,
             speed: fp.horizSpeed,
             anim: panAnim,
-            jumpY: fp.jumpY,
+            jumpY: fp.jumpY + avatarDrag.liftY,
             waveTimer,
+            vx: avatarDrag.active ? avatarDrag.shakeVx : 0,
+            vz: avatarDrag.active ? avatarDrag.shakeVz : 0,
+            shakeX: avatarDrag.active ? avatarDrag.swayX : null,
+            shakeZ: avatarDrag.active ? avatarDrag.swayZ : null,
             isFirstPerson: false,
           });
         }
