@@ -41,6 +41,9 @@
     <meta name="apple-mobile-web-app-title" content="VAXUR HQ" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -60,6 +63,9 @@
       <span id="madrid-phase-label" class="madrid-phase-label">Auto</span>
     </button>
 
+    <!-- Frontend Zone Header Bar (visible when inside /studio, /ai, /innova, /numbers) -->
+    <div id="vaxur-zone-bar" class="vx-zone-bar" aria-label="Zona actual de VAXUR HQ" hidden></div>
+
     <!-- Camera & Team Toolbar (Desktop + Mobile: Pan / Walk / Recentrar / Equipo / Perfil) -->
     <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Controles de VAXUR HQ">
       <div class="cam-mode-group" role="group" aria-label="Modo de vista">
@@ -68,7 +74,7 @@
           id="cam-pan-btn"
           class="cam-mode-btn is-active"
           aria-pressed="true"
-          title="Pan: arrastrar = Pan · Clic der. / Shift + arrastrar = Orbitar · Flechas / WASD = mover avatar"
+          title="Pan: arrastrar clic izq. = Pan · 2 dedos en trackpad o clic der. = Orbitar · Flechas / WASD = mover avatar"
         >
           <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="12" r="9" />
@@ -283,6 +289,9 @@
         </p>
       </div>
     </div>
+
+    <!-- Frontend Zone Transition Loader (/studio, /ai, /innova, /numbers, /) -->
+    <div id="vaxur-zone-loader" class="vx-zone-loader" role="status" aria-live="polite" hidden></div>
 
     <script type="module" src="/client/app.js"></script>
   </body>

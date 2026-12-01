@@ -270,88 +270,237 @@ function addCyl(parent, rt, rb, h, segs, x, y, z, mat, cast = true, receive = tr
   return m;
 }
 
-function addSignPlaque(parent, title, subtitle, w, h, x, y, z, rotY = 0) {
-  const tex = makeCorporateSignTexture(title, subtitle, "#34d399", true);
-  if (!tex) return null;
-  const m = new THREE.Mesh(
-    new THREE.PlaneGeometry(w, h),
-    new THREE.MeshBasicMaterial({ map: tex }),
-  );
-  m.position.set(x, y, z);
-  m.rotation.y = rotY;
-  parent.add(m);
-  return m;
+const PIXEL_FONT_5X7 = {
+  A: ["01110", "10001", "10001", "11111", "10001", "10001", "10001"],
+  B: ["11110", "10001", "10001", "11110", "10001", "10001", "11110"],
+  C: ["01110", "10001", "10000", "10000", "10000", "10001", "01110"],
+  D: ["11110", "10001", "10001", "10001", "10001", "10001", "11110"],
+  E: ["11111", "10000", "10000", "11110", "10000", "10000", "11111"],
+  F: ["11111", "10000", "10000", "11110", "10000", "10000", "10000"],
+  G: ["01110", "10001", "10000", "10111", "10001", "10001", "01110"],
+  H: ["10001", "10001", "10001", "11111", "10001", "10001", "10001"],
+  I: ["11111", "00100", "00100", "00100", "00100", "00100", "11111"],
+  J: ["00111", "00010", "00010", "00010", "10010", "10010", "01100"],
+  K: ["10001", "10010", "10100", "11000", "10100", "10010", "10001"],
+  L: ["10000", "10000", "10000", "10000", "10000", "10000", "11111"],
+  M: ["10001", "11011", "10101", "10101", "10001", "10001", "10001"],
+  N: ["10001", "11001", "10101", "10011", "10001", "10001", "10001"],
+  O: ["01110", "10001", "10001", "10001", "10001", "10001", "01110"],
+  P: ["11110", "10001", "10001", "11110", "10000", "10000", "10000"],
+  Q: ["01110", "10001", "10001", "10001", "10101", "10010", "01101"],
+  R: ["11110", "10001", "10001", "11110", "10100", "10010", "10001"],
+  S: ["01111", "10000", "10000", "01110", "00001", "00001", "11110"],
+  T: ["11111", "00100", "00100", "00100", "00100", "00100", "00100"],
+  U: ["10001", "10001", "10001", "10001", "10001", "10001", "01110"],
+  V: ["10001", "10001", "10001", "10001", "10001", "01010", "00100"],
+  W: ["10001", "10001", "10001", "10101", "10101", "11011", "10001"],
+  X: ["10001", "10001", "01010", "00100", "01010", "10001", "10001"],
+  Y: ["10001", "10001", "01010", "00100", "00100", "00100", "00100"],
+  Z: ["11111", "00001", "00010", "00100", "01000", "10000", "11111"],
+  0: ["01110", "10011", "10101", "10101", "11001", "10001", "01110"],
+  1: ["00100", "01100", "00100", "00100", "00100", "00100", "01110"],
+  2: ["01110", "10001", "00001", "00110", "01000", "10000", "11111"],
+  3: ["11110", "00001", "00001", "01110", "00001", "00001", "11110"],
+  4: ["00010", "00110", "01010", "10010", "11111", "00010", "00010"],
+  5: ["11111", "10000", "11110", "00001", "00001", "10001", "01110"],
+  6: ["01110", "10000", "11110", "10001", "10001", "10001", "01110"],
+  7: ["11111", "00001", "00010", "00100", "01000", "01000", "01000"],
+  8: ["01110", "10001", "10001", "01110", "10001", "10001", "01110"],
+  9: ["01110", "10001", "10001", "01111", "00001", "00001", "01110"],
+  "/": ["00001", "00010", "00010", "00100", "01000", "01000", "10000"],
+  "-": ["00000", "00000", "00000", "11111", "00000", "00000", "00000"],
+  ".": ["00000", "00000", "00000", "00000", "00000", "01100", "01100"],
+  " ": ["000", "000", "000", "000", "000", "000", "000"],
+};
+
+function normalizePixelText(raw) {
+  return String(raw || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toUpperCase();
+}
+
+/**
+ * Builds borderless 3D extruded pixel typography with real physical thickness (depth),
+ * dual-layer crisp architectural face + darker solid backing extrusion for legibility
+ * from every angle with zero rectangular border or backing frame.
+ */
+function buildPixelText3D(
+  text,
+  {
+    pixelSize = 0.24,
+    depth = 0.44,
+    faceColor = 0xf8fafc,
+    sideColor = 0x111827,
+    accentChar = null,
+    accentColor = 0x10b981,
+    castShadow = true,
+  } = {},
+) {
+  const clean = normalizePixelText(text);
+  const cells = [];
+  let cursorX = 0;
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    const glyph = PIXEL_FONT_5X7[ch] || PIXEL_FONT_5X7[" "];
+    const w = glyph[0].length;
+    const isAccent = accentChar && ch === accentChar;
+    for (let row = 0; row < glyph.length; row++) {
+      const line = glyph[row];
+      for (let col = 0; col < w; col++) {
+        if (line[col] === "1") {
+          cells.push({
+            x: cursorX + col,
+            y: glyph.length - 1 - row,
+            isAccent,
+          });
+        }
+      }
+    }
+    cursorX += w + 1;
+  }
+
+  const group = new THREE.Group();
+  if (cells.length === 0) return group;
+
+  const totalCols = Math.max(1, cursorX - 1);
+  const offsetX = (totalCols - 1) * 0.5;
+  const offsetY = 3.0;
+
+  // Front crisp face layer + back solid dark thickness extrusion (no border box!)
+  const faceDepth = depth * 0.36;
+  const bodyDepth = depth * 0.64;
+
+  const faceGeo = new THREE.BoxGeometry(pixelSize * 0.99, pixelSize * 0.99, faceDepth);
+  const bodyGeo = new THREE.BoxGeometry(pixelSize * 0.99, pixelSize * 0.99, bodyDepth);
+
+  const faceMat = new THREE.MeshStandardMaterial({
+    color: faceColor,
+    emissive: new THREE.Color(faceColor),
+    emissiveIntensity: 0.22,
+    roughness: 0.32,
+    metalness: 0.08,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: accentColor,
+    emissive: new THREE.Color(accentColor),
+    emissiveIntensity: 0.55,
+    roughness: 0.28,
+    metalness: 0.12,
+  });
+  const bodyMat = new THREE.MeshStandardMaterial({
+    color: sideColor,
+    roughness: 0.52,
+    metalness: 0.32,
+  });
+
+  const normalCells = cells.filter((c) => !c.isAccent);
+  const accentCells = cells.filter((c) => c.isAccent);
+  const dummy = new THREE.Object3D();
+
+  // Solid 3D thickness body (all pixels)
+  const bodyInst = new THREE.InstancedMesh(bodyGeo, bodyMat, cells.length);
+  bodyInst.castShadow = castShadow;
+  bodyInst.receiveShadow = false;
+  cells.forEach((c, idx) => {
+    dummy.position.set(
+      (c.x - offsetX) * pixelSize,
+      (c.y - offsetY) * pixelSize,
+      -faceDepth * 0.5,
+    );
+    dummy.updateMatrix();
+    bodyInst.setMatrixAt(idx, dummy.matrix);
+  });
+  bodyInst.instanceMatrix.needsUpdate = true;
+  group.add(bodyInst);
+
+  // Crisp front & rear faces (visible cleanly from both front and back when orbiting!)
+  if (normalCells.length > 0) {
+    const faceInst = new THREE.InstancedMesh(faceGeo, faceMat, normalCells.length * 2);
+    faceInst.castShadow = false;
+    faceInst.receiveShadow = false;
+    let k = 0;
+    for (const c of normalCells) {
+      const px = (c.x - offsetX) * pixelSize;
+      const py = (c.y - offsetY) * pixelSize;
+      dummy.position.set(px, py, bodyDepth * 0.5);
+      dummy.updateMatrix();
+      faceInst.setMatrixAt(k++, dummy.matrix);
+      dummy.position.set(px, py, -(bodyDepth * 0.5 + faceDepth));
+      dummy.updateMatrix();
+      faceInst.setMatrixAt(k++, dummy.matrix);
+    }
+    faceInst.instanceMatrix.needsUpdate = true;
+    group.add(faceInst);
+  }
+
+  if (accentCells.length > 0) {
+    const accInst = new THREE.InstancedMesh(faceGeo, accentMat, accentCells.length * 2);
+    accInst.castShadow = false;
+    accInst.receiveShadow = false;
+    let k = 0;
+    for (const c of accentCells) {
+      const px = (c.x - offsetX) * pixelSize;
+      const py = (c.y - offsetY) * pixelSize;
+      dummy.position.set(px, py, bodyDepth * 0.5);
+      dummy.updateMatrix();
+      accInst.setMatrixAt(k++, dummy.matrix);
+      dummy.position.set(px, py, -(bodyDepth * 0.5 + faceDepth));
+      dummy.updateMatrix();
+      accInst.setMatrixAt(k++, dummy.matrix);
+    }
+    accInst.instanceMatrix.needsUpdate = true;
+    group.add(accInst);
+  }
+
+  group.traverse((o) => {
+    o.raycast = () => {};
+  });
+  return group;
+}
+
+function addSignPlaque(parent, title, _subtitle, _w, _h, x, y, z, rotY = 0) {
+  // Borderless 3D pixel lettering mounted directly on the architectural rim with real depth
+  const signGroup = buildPixelText3D(title, {
+    pixelSize: 0.088,
+    depth: 0.16,
+    faceColor: 0xf8fafc,
+    sideColor: 0x0f172a,
+    accentChar: "X",
+    accentColor: 0x10b981,
+    castShadow: false,
+  });
+  signGroup.position.set(x, y, z);
+  signGroup.rotation.y = rotY;
+  parent.add(signGroup);
+  return signGroup;
 }
 
 function addElevatedBuildingBanner(
   parent,
   title,
-  subtitle,
-  { y = 15.2, scaleW = 14.5, scaleH = 3.25, accent = "#10b981" } = {},
+  _subtitle,
+  { y = 15.2, scaleW = 14.5, accent = "#10b981" } = {},
 ) {
-  if (typeof document === "undefined") return null;
-  const c = document.createElement("canvas");
-  c.width = 1280;
-  c.height = 288;
-  const ctx = c.getContext("2d");
-  if (!ctx) return null;
+  const cleanTitle = normalizePixelText(title);
+  const charCount = Math.max(4, cleanTitle.length);
+  // Fit cleanly to desired span while keeping chunky legible pixel size & real 3D thickness
+  const pixelSize = Math.max(0.11, Math.min(0.28, scaleW / (charCount * 6.1)));
+  const depth = Math.max(0.26, pixelSize * 2.15);
+  const accentHex = new THREE.Color(accent || "#10b981").getHex();
 
-  ctx.clearRect(0, 0, c.width, c.height);
-
-  // Clean frosted dark-slate corporate header pill with bright emerald top accent
-  const pad = 14;
-  const rw = c.width - pad * 2;
-  const rh = c.height - pad * 2;
-  const rad = 42;
-
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") {
-    ctx.roundRect(pad, pad, rw, rh, rad);
-  } else {
-    ctx.rect(pad, pad, rw, rh);
-  }
-  ctx.fillStyle = "rgba(15, 23, 30, 0.92)";
-  ctx.fill();
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.24)";
-  ctx.stroke();
-
-  // Top emerald architectural bar
-  ctx.fillStyle = accent;
-  ctx.fillRect(pad + 54, pad + 6, rw - 108, 12);
-
-  // Huge bold title
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillStyle = "#ffffff";
-  ctx.font = "800 106px -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', sans-serif";
-  ctx.fillText(title, c.width * 0.5, subtitle ? 124 : c.height * 0.52);
-
-  if (subtitle) {
-    ctx.fillStyle = "#6ee7b7";
-    ctx.font = "650 40px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif";
-    ctx.fillText(subtitle, c.width * 0.5, 214);
-  }
-
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.minFilter = THREE.LinearFilter;
-  tex.magFilter = THREE.LinearFilter;
-  tex.needsUpdate = true;
-
-  const sprite = new THREE.Sprite(
-    new THREE.SpriteMaterial({
-      map: tex,
-      transparent: true,
-      depthTest: true,
-      depthWrite: false,
-    }),
-  );
-  sprite.position.set(0, y, 0);
-  sprite.scale.set(scaleW, scaleH, 1);
-  sprite.raycast = () => {};
-  parent.add(sprite);
-  return sprite;
+  const textGroup = buildPixelText3D(cleanTitle, {
+    pixelSize,
+    depth,
+    faceColor: 0xffffff,
+    sideColor: 0x111827,
+    accentChar: "X",
+    accentColor: accentHex,
+    castShadow: true,
+  });
+  textGroup.position.set(0, y, 0);
+  parent.add(textGroup);
+  return textGroup;
 }
 
 // ── 1. Central Sunlit 3-Tier Architectural Water Fountain ("VAXUR // HQ") ────

@@ -7,6 +7,7 @@ import { createWorkspaceUI } from "./workspace_ui.js";
 import { createAdminPanelController } from "./admin_panel.js";
 import {
   CAMPUS_SECTIONS,
+  getCampusSectionConfig,
   startCampusConfigSync,
   subscribeCampusConfig,
 } from "./campus_config.js";
@@ -74,6 +75,8 @@ const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
 const adminBtn = document.getElementById("admin-btn");
 const adminViewEl = document.getElementById("vaxur-admin-view");
+const zoneBarEl = document.getElementById("vaxur-zone-bar");
+const zoneLoaderEl = document.getElementById("vaxur-zone-loader");
 const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
@@ -735,6 +738,7 @@ engine = createMeadowWorldEngine(
         if (slug && !adminPanel?.isOpen?.()) {
           pushCampusRoute(`/${slug}`);
         }
+        renderActiveZoneBar(roomInfo.roomId || null);
         if (roomInfo.roomId && !visitedRoomsForXp.has(roomInfo.roomId)) {
           visitedRoomsForXp.add(roomInfo.roomId);
           void rewardExplorationXp(25, roomInfo.name || "Exploración");
@@ -752,6 +756,7 @@ engine = createMeadowWorldEngine(
         delete document.body.dataset.inInterior;
         syncWalkJoystickVisibility();
         stationController?.close?.({ silentRoute: true });
+        renderActiveZoneBar(null);
         if (!adminPanel?.isOpen?.()) {
           pushCampusRoute("/");
         }
@@ -902,6 +907,108 @@ voiceManager = createOfficeVoiceManager({
   },
 });
 
+let zoneTransitionInFlight = false;
+
+function renderActiveZoneBar(roomId) {
+  if (!zoneBarEl) return;
+  if (!roomId || !VAXUR_PILLAR_IDS.has(roomId) || isOgCapture) {
+    zoneBarEl.hidden = true;
+    zoneBarEl.innerHTML = "";
+    document.title = "VAXUR HQ";
+    return;
+  }
+  const sec = CAMPUS_SECTIONS.find((s) => s.id === roomId);
+  const cfg = getCampusSectionConfig(roomId);
+  const deskCount = cfg?.deskCount || 6;
+  const activeDesks = (cfg?.desks || [])
+    .slice(0, deskCount)
+    .filter((d) => d && !d.isUnderConstruction).length;
+  const obrasDesks = Math.max(0, deskCount - activeDesks);
+  const title = sec?.name || OFFICE_NAMES[roomId] || "VAXUR HQ";
+  const route = sec?.route || `/${PILLAR_SLUG_BY_ID[roomId] || "campus"}`;
+  document.title = `${title.toUpperCase()} · VAXUR HQ`;
+
+  zoneBarEl.innerHTML = `
+    <button type="button" class="vx-zone-back-btn" data-zone-exit>← Campus</button>
+    <span class="vx-zone-title">${escapeChatHtml(title.toUpperCase())}</span>
+    <span class="vx-zone-route">${escapeChatHtml(route)}</span>
+    <span class="vx-zone-meta">${activeDesks} activos · ${obrasDesks} en obras</span>
+  `;
+  zoneBarEl.hidden = false;
+}
+
+zoneBarEl?.addEventListener("click", (ev) => {
+  if (ev.target.closest("[data-zone-exit]")) {
+    void navigateToCampusZone(null, { pushUrl: true });
+  }
+});
+
+async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
+  if (zoneTransitionInFlight) return;
+  const targetRoom = officeId && VAXUR_PILLAR_IDS.has(officeId) ? officeId : null;
+  const currentRoom = engine?.getCurrentRoomId?.() || null;
+  if (targetRoom === currentRoom) return;
+
+  zoneTransitionInFlight = true;
+  hoverCard.hidden = true;
+  resetWalkJoystick();
+  closePlayerInteractionCard();
+  stationController?.close?.({ silentRoute: true });
+
+  const sec = targetRoom ? CAMPUS_SECTIONS.find((s) => s.id === targetRoom) : null;
+  const routePath = sec ? sec.route : "/";
+  const zoneTitle = sec ? sec.name.toUpperCase() : "VAXUR HQ · CAMPUS";
+  const zoneSub = sec
+    ? `Cargando zona ${routePath} · Sincronizando pupitres y espacio de trabajo…`
+    : "Regresando al campus exterior · VAXUR HQ…";
+
+  if (zoneLoaderEl && !isOgCapture) {
+    zoneLoaderEl.innerHTML = `
+      <div class="vx-zone-loader-card">
+        <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-zone-loader-logo" />
+        <span class="vx-zone-loader-route">${escapeChatHtml(routePath)}</span>
+        <h2 class="vx-zone-loader-title">${escapeChatHtml(zoneTitle)}</h2>
+        <p class="vx-zone-loader-sub">${escapeChatHtml(zoneSub)}</p>
+        <div class="vx-zone-loader-track"><div class="vx-zone-loader-fill" id="vx-zone-fill"></div></div>
+      </div>
+    `;
+    zoneLoaderEl.hidden = false;
+    void zoneLoaderEl.offsetWidth;
+    zoneLoaderEl.classList.add("is-visible");
+    const fill = zoneLoaderEl.querySelector("#vx-zone-fill");
+    requestAnimationFrame(() => {
+      if (fill) fill.style.width = "64%";
+    });
+    await new Promise((r) => setTimeout(r, 240));
+  }
+
+  try {
+    suppressRoutePush = !pushUrl;
+    if (targetRoom) {
+      engine?.enterBuildingById?.(targetRoom);
+    } else if (engine?.isInsideBuilding?.()) {
+      engine?.exitCurrentBuilding?.();
+    }
+    if (pushUrl) {
+      pushCampusRoute(routePath);
+    }
+    renderActiveZoneBar(targetRoom);
+  } finally {
+    suppressRoutePush = false;
+  }
+
+  if (zoneLoaderEl && !isOgCapture) {
+    const fill = zoneLoaderEl.querySelector("#vx-zone-fill");
+    if (fill) fill.style.width = "100%";
+    await new Promise((r) => setTimeout(r, 260));
+    zoneLoaderEl.classList.remove("is-visible");
+    await new Promise((r) => setTimeout(r, 200));
+    zoneLoaderEl.hidden = true;
+    zoneLoaderEl.innerHTML = "";
+  }
+  zoneTransitionInFlight = false;
+}
+
 workspaceUI = createWorkspaceUI({
   voiceDockEl,
   friendsDrawerEl,
@@ -912,9 +1019,7 @@ workspaceUI = createWorkspaceUI({
   voiceManager,
   onJoinOffice(officeId) {
     if (!officeId) return;
-    hoverCard.hidden = true;
-    resetWalkJoystick();
-    engine?.enterBuildingById?.(officeId);
+    void navigateToCampusZone(officeId, { pushUrl: true });
   },
   onStandUp() {
     engine?.standUpCurrentSeat?.();
@@ -944,9 +1049,7 @@ stationController = createVaxurStationController({
     engine?.focusCreationById?.(buildingId);
   },
   onEnterBuilding(buildingId) {
-    hoverCard.hidden = true;
-    resetWalkJoystick();
-    engine?.enterBuildingById?.(buildingId);
+    void navigateToCampusZone(buildingId, { pushUrl: true });
   },
   onRouteChange(routePath) {
     if (adminPanel?.isOpen?.()) return;
@@ -981,13 +1084,14 @@ adminPanel = createAdminPanelController({
   onCampusConfigChanged(officeId) {
     if (officeId) {
       engine?.invalidateInteriorRoom?.(officeId);
+      if (engine?.getCurrentRoomId?.() === officeId) {
+        renderActiveZoneBar(officeId);
+      }
     }
   },
   onOpenSectionIn3D(officeId) {
     if (!officeId) return;
-    hoverCard.hidden = true;
-    resetWalkJoystick();
-    engine?.enterBuildingById?.(officeId);
+    void navigateToCampusZone(officeId, { pushUrl: true });
   },
   onNavigateRoute(path) {
     pushCampusRoute(path);
@@ -1004,6 +1108,10 @@ startCampusConfigSync();
 subscribeCampusConfig((_all, changedOfficeId) => {
   if (changedOfficeId) {
     engine?.invalidateInteriorRoom?.(changedOfficeId);
+  }
+  const activeRoom = engine?.getCurrentRoomId?.();
+  if (activeRoom) {
+    renderActiveZoneBar(activeRoom);
   }
 });
 
@@ -1047,7 +1155,7 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
     if (parts.length === 0) {
       stationController?.close?.({ silentRoute: true });
       if (engine?.isInsideBuilding?.()) {
-        engine.exitCurrentBuilding?.();
+        void navigateToCampusZone(null, { pushUrl: false });
       }
       return;
     }
@@ -1068,12 +1176,7 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
 
     const pillarId = PILLAR_ID_BY_SLUG[parts[0]];
     if (pillarId) {
-      if (parts[1]) {
-        const candidateStationId = `${parts[0]}-${parts[1]}`;
-        stationController?.open?.(pillarId, candidateStationId, { silentRoute: true });
-      } else {
-        stationController?.openPillarPortal?.(pillarId, { silentRoute: true });
-      }
+      void navigateToCampusZone(pillarId, { pushUrl: false });
     }
   } finally {
     suppressRoutePush = false;
@@ -1325,7 +1428,7 @@ playerCardEl?.addEventListener("click", async (ev) => {
   if (action === "join-room") {
     const roomId = btn.dataset.roomId;
     closePlayerInteractionCard();
-    if (roomId) engine?.enterBuildingById?.(roomId);
+    if (roomId) void navigateToCampusZone(roomId, { pushUrl: true });
     return;
   }
   if (action === "add") {
@@ -1677,7 +1780,7 @@ if (mobileWaveBtn) {
 if (mobileExitRoomBtn) {
   mobileExitRoomBtn.addEventListener("click", (e) => {
     e.stopPropagation();
-    engine?.exitCurrentBuilding?.();
+    void navigateToCampusZone(null, { pushUrl: true });
   });
 }
 

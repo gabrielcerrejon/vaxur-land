@@ -4395,6 +4395,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     crouchBlend: 0,
     yaw: initialSpawnYaw,
     goalYaw: initialSpawnYaw,
+    bodyYaw: initialSpawnYaw,
     pitch: -0.08,
     goalPitch: -0.08,
     vx: 0,
@@ -4405,6 +4406,26 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     bobPhase: 0,
     settleT: 1,
   };
+
+  /**
+   * Rotates fp.bodyYaw smoothly toward the requested world movement vector and
+   * advances strictly along the avatar's forward facing axis (-sin(bodyYaw), -cos(bodyYaw)).
+   * Prevents sideways crab-strafing and backward moonwalking: turning 90° or 180°
+   * physically pivots the character first, then walks forward in that direction.
+   */
+  function computeFacingMoveVelocity(wishDirX, wishDirZ, maxSpeed, dt) {
+    const mag = Math.hypot(wishDirX, wishDirZ);
+    if (mag < 0.01) return [0, 0];
+    const nx = wishDirX / mag;
+    const nz = wishDirZ / mag;
+    const targetYaw = Math.atan2(-nx, -nz);
+    const diff = wrapPi(targetYaw - fp.bodyYaw);
+    fp.bodyYaw = wrapPi(fp.bodyYaw + diff * (1 - Math.exp(-dt * 15.5)));
+    const remaining = Math.abs(wrapPi(targetYaw - fp.bodyYaw));
+    const align = Math.max(0, Math.cos(remaining));
+    const effSpeed = maxSpeed * Math.min(1, mag) * (align * align);
+    return [-Math.sin(fp.bodyYaw) * effSpeed, -Math.cos(fp.bodyYaw) * effSpeed];
+  }
 
   function positionWalkCamera(eyeX, eyeY, eyeZ, { inside = false } = {}) {
     fp.thirdPerson = true;
@@ -5760,7 +5781,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         x: lx,
         y: ly,
         z: lz,
-        yaw: fp.yaw,
+        yaw: seatPose ? seatPose.yaw : fp.bodyYaw,
         pitch: fp.pitch,
         vx: seatPose ? 0 : fp.vx,
         vz: seatPose ? 0 : fp.vz,
@@ -5777,7 +5798,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         x: fp.x,
         y: fp.feetY,
         z: fp.z,
-        yaw: fp.yaw,
+        yaw: fp.bodyYaw,
         pitch: fp.pitch,
         vx: 0,
         vz: 0,
@@ -5795,7 +5816,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         x: seatPose.x,
         y: groundY + seatPose.y,
         z: seatPose.z,
-        yaw: fp.yaw,
+        yaw: seatPose.yaw,
         pitch: fp.pitch,
         vx: 0,
         vz: 0,
@@ -5824,7 +5845,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         x: fp.x,
         y: fp.feetY,
         z: fp.z,
-        yaw: fp.yaw,
+        yaw: fp.bodyYaw,
         pitch: fp.pitch,
         vx: fp.vx,
         vz: fp.vz,
@@ -5840,11 +5861,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       x: fp.x,
       y: getWalkSurfaceHeight(fp.x, fp.z, fp.feetY),
       z: fp.z,
-      yaw: fp.yaw,
+      yaw: fp.bodyYaw,
       pitch: 0,
-      vx: 0,
-      vz: 0,
-      anim: waveTimer > 0 ? "wave" : "idle",
+      vx: fp.vx,
+      vz: fp.vz,
+      anim: fp.horizSpeed > 0.25 ? "walk" : waveTimer > 0 ? "wave" : "idle",
       ride: null,
       seat: 0,
       room: null,
@@ -6098,7 +6119,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.localX = res.spawnLocal.x;
     fp.localY = res.spawnLocal.y || 0;
     fp.localZ = res.spawnLocal.z;
-    fp.yaw = fp.goalYaw = res.spawnLocal.yaw;
+    fp.yaw = fp.goalYaw = fp.bodyYaw = res.spawnLocal.yaw;
     fp.pitch = fp.goalPitch = res.spawnLocal.pitch;
     fp.vx = 0;
     fp.vz = 0;
@@ -6808,7 +6829,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         return;
       }
       if (e.shiftKey) {
-        applyOrbitDelta(e.deltaX, e.deltaY);
+        applyOrbitDelta(-e.deltaX * 1.15, -e.deltaY * 1.15);
         return;
       }
       const now = performance.now();
@@ -6819,8 +6840,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         zoomAt(Math.exp(-Math.sign(e.deltaY) * 0.16), e.clientX, e.clientY);
         return;
       }
+      // 2-finger trackpad slide -> Orbit camera smoothly (azimuth + elevation)
       lastTrackpadAt = now;
-      panByPixels(e.deltaX, e.deltaY);
+      applyOrbitDelta(-e.deltaX * 1.15, -e.deltaY * 1.15);
     },
     { passive: false },
   );
@@ -7959,8 +7981,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             const scale = Math.min(1, inMag) / inMag;
             const nf = inFwd * scale;
             const nr = inRight * scale;
-            wishVx = (fwdX * nf + rightX * nr) * maxSpeed;
-            wishVz = (fwdZ * nf + rightZ * nr) * maxSpeed;
+            const rawDirX = fwdX * nf + rightX * nr;
+            const rawDirZ = fwdZ * nf + rightZ * nr;
+            [wishVx, wishVz] = computeFacingMoveVelocity(rawDirX, rawDirZ, maxSpeed, dt);
           }
 
           const velDamp = 1 - Math.exp(-dt * 14);
@@ -8026,7 +8049,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           localAvatarRig.applyPose({
             dt,
             t,
-            yaw: fp.yaw,
+            yaw: fp.bodyYaw,
             pitch: fp.pitch,
             speed: horizSpeed,
             anim: indoorAnim,
@@ -8041,6 +8064,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
 
         const sPose = interiorSystem.getSeatPose();
+        fp.bodyYaw = sPose.yaw;
         const gY = getIslandGroundHeight(sPose.x, sPose.z);
         const seatWorldY = gY + sPose.y;
         const eyeWorldY = gY + sPose.eyeY;
@@ -8079,7 +8103,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         localAvatarRig.applyPose({
           dt,
           t,
-          yaw: fp.yaw,
+          yaw: sPose.yaw,
           pitch: fp.pitch,
           speed: 0,
           anim: "sit",
@@ -8109,8 +8133,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           const scale = Math.min(1, inMag) / inMag;
           const nf = inFwd * scale;
           const nr = inRight * scale;
-          wishVx = (fwdX * nf + rightX * nr) * maxSpeed;
-          wishVz = (fwdZ * nf + rightZ * nr) * maxSpeed;
+          const rawDirX = fwdX * nf + rightX * nr;
+          const rawDirZ = fwdZ * nf + rightZ * nr;
+          [wishVx, wishVz] = computeFacingMoveVelocity(rawDirX, rawDirZ, maxSpeed, dt);
         }
 
         const velDamp = 1 - Math.exp(-dt * 14);
@@ -8189,7 +8214,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         localAvatarRig.applyPose({
           dt,
           t,
-          yaw: fp.yaw,
+          yaw: fp.bodyYaw,
           pitch: fp.pitch,
           speed: horizSpeed,
           anim: walkAnim,
@@ -8522,7 +8547,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           fp.sprinting = false;
           fp.jumpY = 0;
           fp.jumpVy = 0;
-          fp.yaw = fp.goalYaw = seatPosePan.yaw;
+          fp.yaw = fp.goalYaw = fp.bodyYaw = seatPosePan.yaw;
           if (insidePan) {
             fp.localX = seatPosePan.x;
             fp.localY = seatPosePan.y;
@@ -8551,7 +8576,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             isFirstPerson: false,
           });
         } else {
-          // Camera-relative movement direction along cam.az
+          // Camera-relative movement direction along cam.az with strict turn-before-walk body orientation
           let desiredVx = 0;
           let desiredVz = 0;
           if (panMoveMag > 0.01) {
@@ -8560,11 +8585,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             const dirX = -Math.sin(cam.az) * nf + Math.cos(cam.az) * nr;
             const dirZ = -Math.cos(cam.az) * nf - Math.sin(cam.az) * nr;
             const moveSpeed = insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8);
-            desiredVx = dirX * moveSpeed;
-            desiredVz = dirZ * moveSpeed;
-            const targetYaw = Math.atan2(-dirX, -dirZ);
-            fp.yaw = fp.yaw + wrapPi(targetYaw - fp.yaw) * (1 - Math.exp(-dt * 14));
-            fp.goalYaw = fp.yaw;
+            [desiredVx, desiredVz] = computeFacingMoveVelocity(dirX, dirZ, moveSpeed, dt);
+            fp.yaw = fp.goalYaw = fp.bodyYaw;
           }
 
           const velDamp = 1 - Math.exp(-dt * 14);
@@ -8647,7 +8669,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           localAvatarRig.applyPose({
             dt,
             t,
-            yaw: fp.yaw,
+            yaw: fp.bodyYaw,
             pitch: 0,
             speed: fp.horizSpeed,
             anim: panAnim,

@@ -11,7 +11,7 @@ import {
 } from "firebase/firestore";
 import { db } from "./firebase_profile.js";
 
-const STORAGE_KEY = "vaxur_hq_campus_config_v1";
+const STORAGE_KEY = "vaxur_hq_campus_config_v2";
 
 export const MAX_DESKS_PER_SECTION = 12;
 export const MIN_DESKS_PER_SECTION = 1;
@@ -24,16 +24,9 @@ export const CAMPUS_SECTIONS = Object.freeze([
     name: "VAXUR Studio",
     shortName: "Studio",
     accent: "#10b981",
-    subtitle: "Diseño, arquitectura web, conversión y optimización",
+    subtitle: "Sección VAXUR Studio · Configura pupitres y apartados de trabajo",
     defaultDeskCount: 6,
-    defaultDesks: [
-      { title: "Arquitectura Web", area: "01 Presencia", routePath: "/studio/presencia" },
-      { title: "Identidad & Brand", area: "01 Presencia", routePath: "/studio/presencia" },
-      { title: "Funnels & Reservas", area: "02 Conversión", routePath: "/studio/conversion" },
-      { title: "Chatbots IA", area: "02 Conversión", routePath: "/studio/conversion" },
-      { title: "Retención NFC", area: "03 Fidelización", routePath: "/studio/fidelizacion" },
-      { title: "", area: "", routePath: "" }, // Example unassigned desk -> En obras
-    ],
+    defaultDesks: [],
   },
   {
     id: "c-vaxur-ai",
@@ -42,16 +35,9 @@ export const CAMPUS_SECTIONS = Object.freeze([
     name: "VAXUR AI",
     shortName: "AI",
     accent: "#00e599",
-    subtitle: "Modelos, agentes autónomos, entrenamiento e inferencia",
+    subtitle: "Sección VAXUR AI · Configura pupitres y apartados de trabajo",
     defaultDeskCount: 6,
-    defaultDesks: [
-      { title: "Arquitectura Neural", area: "Core IA", routePath: "/ai/arquitectura" },
-      { title: "Evaluación & Benchmarks", area: "Core IA", routePath: "/ai/arquitectura" },
-      { title: "Entrenamiento & Datos", area: "Clúster", routePath: "/ai/entrenamiento" },
-      { title: "Agentes MCP", area: "Autonomía", routePath: "/ai/razonamiento" },
-      { title: "", area: "", routePath: "" },
-      { title: "", area: "", routePath: "" },
-    ],
+    defaultDesks: [],
   },
   {
     id: "c-vaxur-innova",
@@ -60,16 +46,9 @@ export const CAMPUS_SECTIONS = Object.freeze([
     name: "VAXUR Innova",
     shortName: "Innova",
     accent: "#10b981",
-    subtitle: "Física de ondas, matemáticas IA e investigación aplicada",
+    subtitle: "Sección VAXUR Innova · Configura pupitres y apartados de trabajo",
     defaultDeskCount: 6,
-    defaultDesks: [
-      { title: "Física de Ondas", area: "Laboratorio", routePath: "/innova/fisica" },
-      { title: "Álgebra & Geometría IA", area: "Matemáticas", routePath: "/innova/matematicas" },
-      { title: "Simulación RK4", area: "Acelerador", routePath: "/innova/acelerador" },
-      { title: "", area: "", routePath: "" },
-      { title: "", area: "", routePath: "" },
-      { title: "", area: "", routePath: "" },
-    ],
+    defaultDesks: [],
   },
   {
     id: "c-vaxur-numbers",
@@ -78,16 +57,9 @@ export const CAMPUS_SECTIONS = Object.freeze([
     name: "VAXUR Numbers",
     shortName: "Numbers",
     accent: "#00e599",
-    subtitle: "Radar bursátil, probabilidades y big data predictivo",
+    subtitle: "Sección VAXUR Numbers · Configura pupitres y apartados de trabajo",
     defaultDeskCount: 6,
-    defaultDesks: [
-      { title: "Radar Bursátil", area: "Equities", routePath: "/numbers/bolsa" },
-      { title: "Series Macro", area: "Equities", routePath: "/numbers/bolsa" },
-      { title: "Probabilidades & Kelly", area: "Quant", routePath: "/numbers/probabilidades" },
-      { title: "Big Data Predictivo", area: "Pipelines ML", routePath: "/numbers/bigdata" },
-      { title: "", area: "", routePath: "" },
-      { title: "", area: "", routePath: "" },
-    ],
+    defaultDesks: [],
   },
 ]);
 

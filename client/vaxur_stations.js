@@ -987,50 +987,37 @@ export function createVaxurStationController({
 
     modalEl.innerHTML = `
       <div class="vx-station-backdrop" data-act="close"></div>
-      <div class="vx-station-card vx-portal-card" role="dialog" aria-modal="true" aria-label="${pillar.name}">
+      <div class="vx-station-card vx-portal-card vx-building-choice-card" role="dialog" aria-modal="true" aria-label="${pillar.name}">
         <header class="vx-station-topbar">
           <div class="vx-topbar-left">
             ${renderBackButton()}
             <div class="vx-portal-brand">
               <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-              <span>${pillar.name.toUpperCase()} · PORTAL</span>
+              <span>${pillar.name.toUpperCase()}</span>
             </div>
           </div>
-          <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar portal">Cerrar</button>
+          <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar">Cerrar</button>
         </header>
-        <div class="vx-station-body">
-          <div class="vx-portal-hero">
+        <div class="vx-station-body vx-choice-body">
+          <div class="vx-choice-head">
             <div class="vx-kicker">${pillar.kicker}</div>
-            <h2 class="vx-portal-headline">${pillar.headline}</h2>
-            <p class="vx-lead">${pillar.summary}</p>
-            <div class="vx-action-row">
-              <a
-                href="${pillar.webUrl}"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="vx-btn is-primary vx-link-btn"
-              >
-                Abrir ${pillar.webLabel} ↗
-              </a>
-              <button type="button" class="vx-btn" data-act="enter-pillar" data-val="${currentBuildingId}">
-                Entrar al edificio 3D (E)
-              </button>
-            </div>
+            <h2 class="vx-title">${pillar.name}</h2>
+            <p class="vx-lead">Elige si quieres entrar al interior del edificio o abrir su sección web.</p>
           </div>
-
-          <div class="vx-panel-block">
-            <h3 class="vx-block-title">Sectores interactivos de ${pillar.name}</h3>
-            <p class="vx-body">Accede directamente a cualquiera de las consolas interactivas del interior o entra al edificio 3D para recorrer las salas.</p>
-            <div class="vx-seg-row">
-              ${pillar.stations
-                .map(
-                  (st) => `
-                <button type="button" class="vx-seg-btn" data-act="open-sector" data-val="${st.id}">
-                  ${st.shortLabel}
-                </button>`,
-                )
-                .join("")}
-            </div>
+          <div class="vx-choice-grid">
+            <button type="button" class="vx-choice-btn is-primary" data-act="enter-pillar" data-val="${currentBuildingId}">
+              <strong>Entrar al edificio</strong>
+              <span>Acceder a la zona /${PILLAR_SLUG_BY_ID[currentBuildingId] || "campus"}</span>
+            </button>
+            <a
+              href="${pillar.webUrl}"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="vx-choice-btn"
+            >
+              <strong>Acceder a la sección web ↗</strong>
+              <span>${pillar.webLabel}</span>
+            </a>
           </div>
         </div>
       </div>
@@ -1044,61 +1031,28 @@ export function createVaxurStationController({
     modalEl.style.setProperty("--vx-accent", "#00b377");
 
     const title = escapeHtml(plot.name || "Parcela VAXUR");
-    const desc = escapeHtml(
-      plot.description ||
-        "Parcela corporativa reservada en el anillo perimetral de VAXUR HQ para futuras expansiones y proyectos del campus.",
-    );
-    const status = escapeHtml(plot.behavior?.statusLine || "Parcela reservada · Próxima expansión VAXUR");
-    const coordX = Math.round(Number(plot.x) || 0);
-    const coordZ = Math.round(Number(plot.z) || 0);
 
     modalEl.innerHTML = `
       <div class="vx-station-backdrop" data-act="close"></div>
-      <div class="vx-station-card vx-plot-card" role="dialog" aria-modal="true" aria-label="${title}">
+      <div class="vx-station-card vx-plot-card vx-building-choice-card" role="dialog" aria-modal="true" aria-label="${title}">
         <header class="vx-station-topbar">
           <div class="vx-topbar-left">
             ${renderBackButton()}
             <div class="vx-portal-brand">
               <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-              <span>ANILLO DE PARCELAS VAXUR</span>
+              <span>${title.toUpperCase()}</span>
             </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar parcela">Cerrar</button>
         </header>
-        <div class="vx-station-body">
-          <div class="vx-station-head">
-            <div class="vx-kicker">${status}</div>
+        <div class="vx-station-body vx-choice-body">
+          <div class="vx-choice-head">
+            <div class="vx-kicker">PARCELA RESERVADA</div>
             <h2 class="vx-title">${title}</h2>
-            <p class="vx-lead">${desc}</p>
+            <p class="vx-lead">Espacio reservado para futuras incorporaciones de VAXUR HQ.</p>
           </div>
-
-          <div class="vx-panel-block">
-            <div class="vx-metric-row" style="padding-top:0;border-top:none;">
-              <div>
-                <span class="vx-metric-label">Ubicación en el anillo</span>
-                <div class="vx-metric-val vx-mono">X ${coordX} · Z ${coordZ}</div>
-              </div>
-              <div>
-                <span class="vx-metric-label">Estado de la parcela</span>
-                <div class="vx-metric-val is-up">Reservada · En obras</div>
-              </div>
-            </div>
-            <p class="vx-body">
-              Esta parcela queda reservada en el exterior del campus para futuras edificaciones y proyectos oficiales incorporados manualmente por la administración de VAXUR HQ.
-            </p>
-            <div class="vx-action-row">
-              <button type="button" class="vx-btn is-primary" data-act="back">
-                ← Volver al campus
-              </button>
-              <a
-                href="https://vaxur.es"
-                target="_blank"
-                rel="noopener noreferrer"
-                class="vx-btn vx-link-btn"
-              >
-                Abrir vaxur.es ↗
-              </a>
-            </div>
+          <div class="vx-action-row">
+            <button type="button" class="vx-btn is-primary" data-act="back">← Volver al campus</button>
           </div>
         </div>
       </div>
