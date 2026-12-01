@@ -817,7 +817,7 @@ export function createWorkspaceUI({
 
     flushInterval = setInterval(() => {
       void flushActiveSession(false);
-    }, 20_000);
+    }, 60_000);
 
     onToast?.(`Registrando tiempo en ${savedTask.externalKey || savedTask.title}`);
     renderDeskPanel();

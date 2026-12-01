@@ -527,26 +527,44 @@ serverGateEl?.addEventListener("click", async (ev) => {
   }
 });
 
-function syncAdminConnectionLogsSubscription() {
-  const shouldSub = !isOgCapture && Boolean(currentUser) && isCurrentUserAdmin();
+function syncAdminTelemetrySubscriptions() {
+  const shouldSub =
+    !isOgCapture &&
+    Boolean(currentUser) &&
+    isCurrentUserAdmin() &&
+    Boolean(adminPanel?.isOpen?.());
   if (!shouldSub) {
     if (unsubConnectionLogs) {
       unsubConnectionLogs();
       unsubConnectionLogs = null;
     }
+    if (unsubLivePresenceMonitor) {
+      unsubLivePresenceMonitor();
+      unsubLivePresenceMonitor = null;
+    }
     connectionLogEntries = [];
+    livePresenceEntries = [];
     return;
   }
-  if (unsubConnectionLogs) return;
-  unsubConnectionLogs = subscribeConnectionLogs(
-    (logs) => {
-      connectionLogEntries = logs;
+  if (!unsubConnectionLogs) {
+    unsubConnectionLogs = subscribeConnectionLogs(
+      (logs) => {
+        connectionLogEntries = logs;
+        adminPanel?.refresh?.();
+      },
+      () => {
+        // Non-fatal if rules not deployed yet
+      },
+    );
+  }
+  if (!unsubLivePresenceMonitor) {
+    unsubLivePresenceMonitor = subscribeLivePresenceMonitor((entries) => {
+      livePresenceEntries = entries || [];
+      evaluateServerAccessGate({ logBlock: true });
+      updateOnlinePill(computeTrueOnlineCount());
       adminPanel?.refresh?.();
-    },
-    () => {
-      // Non-fatal if rules not deployed yet
-    },
-  );
+    });
+  }
 }
 
 const GENERAL_CHAT_AUTO_PURGE_KEY = "vaxur_hq_general_chat_last_purge_ms";
@@ -619,7 +637,7 @@ function syncProfileButtonUI(profile) {
     }
   }
   syncAdminButtonVisibility();
-  syncAdminConnectionLogsSubscription();
+  syncAdminTelemetrySubscriptions();
 }
 
 function syncWalkPerspectiveUI() {
@@ -1281,6 +1299,8 @@ workspaceUI = createWorkspaceUI({
     if (selectedRemotePeer) renderPlayerInteractionCard();
   },
   onDirectoryChange() {
+    evaluateServerAccessGate({ logBlock: true });
+    updateOnlinePill(computeTrueOnlineCount());
     adminPanel?.refresh?.();
     if (selectedRemotePeer) renderPlayerInteractionCard();
   },
@@ -1363,6 +1383,9 @@ adminPanel = createAdminPanelController({
   },
   onNavigateRoute(path) {
     pushCampusRoute(path);
+  },
+  onOpenChange() {
+    syncAdminTelemetrySubscriptions();
   },
   onExitAdmin() {
     const roomId = engine?.getCurrentRoomId?.();
@@ -2047,16 +2070,7 @@ if (isOgCapture) {
       adminPanel?.refresh?.();
     });
 
-    if (unsubLivePresenceMonitor) {
-      unsubLivePresenceMonitor();
-      unsubLivePresenceMonitor = null;
-    }
-    unsubLivePresenceMonitor = subscribeLivePresenceMonitor((entries) => {
-      livePresenceEntries = entries || [];
-      evaluateServerAccessGate({ logBlock: true });
-      updateOnlinePill(computeTrueOnlineCount());
-      adminPanel?.refresh?.();
-    });
+    syncAdminTelemetrySubscriptions();
 
     characterBuilder?.setProfile?.(profile);
     syncProfileButtonUI(profile);
@@ -2089,7 +2103,7 @@ if (isOgCapture) {
           currentRoomId: engine?.getCurrentRoomId?.() || "",
         });
       }
-    }, 20_000);
+    }, 60_000);
 
     if (!hasCompletedOnboarding(user.uid)) {
       onboardingTour.startOnboardingForProfile(user, profile);

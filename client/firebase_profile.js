@@ -17,7 +17,6 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocFromServer,
   getDocs,
   getFirestore,
   increment,
@@ -82,16 +81,7 @@ export function handleFirestoreError(error, operationType, path) {
   return errInfo;
 }
 
-async function testConnection() {
-  try {
-    await getDocFromServer(doc(db, "test", "connection"));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("the client is offline")) {
-      console.error("Please check your Firebase configuration.");
-    }
-  }
-}
-void testConnection();
+// Avoid unnecessary Firestore read on every page load; SDK handles offline detection natively.
 
 function clampStr(val, maxLen, fallback = "") {
   const s = typeof val === "string" ? val.trim() : fallback;
@@ -217,30 +207,31 @@ async function syncPublicProfileDoc(profile, isCreate = false, extraPresence = n
       }
     : {};
 
+  const fullCreateDoc = {
+    uid: profile.uid,
+    handle,
+    division: profile.division,
+    level: profile.level,
+    topColor,
+    online: true,
+    lastSeenMs: Date.now(),
+    currentRoomId: "",
+    currentDeskId: "",
+    activeTaskId: "",
+    activeTaskKey: "",
+    activeTaskTitle: "",
+    activeTaskSource: "",
+    workingSinceMs: 0,
+    ...presenceFields,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
   try {
     if (isCreate) {
-      await setDoc(pubRef, {
-        uid: profile.uid,
-        handle,
-        division: profile.division,
-        level: profile.level,
-        topColor,
-        online: true,
-        lastSeenMs: Date.now(),
-        currentRoomId: "",
-        currentDeskId: "",
-        activeTaskId: "",
-        activeTaskKey: "",
-        activeTaskTitle: "",
-        activeTaskSource: "",
-        workingSinceMs: 0,
-        ...presenceFields,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      await setDoc(pubRef, fullCreateDoc);
     } else {
-      const snap = await getDoc(pubRef);
-      if (snap.exists()) {
+      try {
         await updateDoc(pubRef, {
           handle,
           division: profile.division,
@@ -249,26 +240,12 @@ async function syncPublicProfileDoc(profile, isCreate = false, extraPresence = n
           ...presenceFields,
           updatedAt: serverTimestamp(),
         });
-      } else {
-        await setDoc(pubRef, {
-          uid: profile.uid,
-          handle,
-          division: profile.division,
-          level: profile.level,
-          topColor,
-          online: true,
-          lastSeenMs: Date.now(),
-          currentRoomId: "",
-          currentDeskId: "",
-          activeTaskId: "",
-          activeTaskKey: "",
-          activeTaskTitle: "",
-          activeTaskSource: "",
-          workingSinceMs: 0,
-          ...presenceFields,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+      } catch (updErr) {
+        if (updErr?.code === "not-found") {
+          await setDoc(pubRef, fullCreateDoc);
+        } else {
+          throw updErr;
+        }
       }
     }
   } catch (error) {
@@ -424,7 +401,7 @@ export async function updateLivePresence(profile, presencePatch = {}) {
   }
 }
 
-const ONLINE_DIRECTORY_STALE_MS = 55_000;
+const ONLINE_DIRECTORY_STALE_MS = 135_000;
 
 export const SUPER_ADMIN_EMAILS = new Set(["gabriel.cerrejon06@gmail.com"]);
 
@@ -957,7 +934,7 @@ export async function fetchMyWorkSessions(uid) {
 
 // ─── Real-Time Map Presence & Office Voice Signaling (Firestore Transport) ───
 
-export const LIVE_ONLINE_STALE_MS = 38_000;
+export const LIVE_ONLINE_STALE_MS = 70_000;
 export const GENERAL_CHAT_DEFAULT_RETENTION_DAYS = 7;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const OFFLINE_GHOST_MAX_AGE_MS = 7 * MS_PER_DAY;

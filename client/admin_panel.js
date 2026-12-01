@@ -139,6 +139,7 @@ export function createAdminPanelController({
   onServerConfigChanged,
   onOpenSectionIn3D,
   onNavigateRoute,
+  onOpenChange,
   onExitAdmin,
   showToast,
 } = {}) {
@@ -269,6 +270,7 @@ export function createAdminPanelController({
     openState = true;
     rootEl.hidden = false;
     syncBodyAttr();
+    onOpenChange?.(true);
     if (activeTab === "server") {
       void refreshGeneralChatStats();
       startServerLiveTicker();
@@ -295,6 +297,7 @@ export function createAdminPanelController({
     rootEl.hidden = true;
     rootEl.innerHTML = "";
     syncBodyAttr();
+    onOpenChange?.(false);
     onExitAdmin?.({ pushUrl });
   }
 

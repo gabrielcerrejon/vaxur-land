@@ -6,19 +6,19 @@
 import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "./firebase_profile.js";
 
-const STORAGE_KEY = "vaxur_hq_server_config_v1";
+const STORAGE_KEY = "vaxur_hq_server_config_v2";
 
 export const DEFAULT_SERVER_CONFIG = Object.freeze({
-  maxOnlineUsers: 25,
+  maxOnlineUsers: 20,
   maintenanceMode: false,
   maintenanceMessage:
     "VAXUR HQ está en mantenimiento programado para optimizar el servidor. Vuelve en unos minutos.",
   adaptiveTickEnabled: true,
-  basePoseTickMs: 260,
-  busyPoseTickMs: 560,
-  busyThresholdUsers: 10,
+  basePoseTickMs: 420,
+  busyPoseTickMs: 760,
+  busyThresholdUsers: 6,
   pauseWhenHidden: true,
-  zoneScopedPresence: false,
+  zoneScopedPresence: true,
   generalChatRetentionDays: 7,
   updatedAtMs: 0,
   updatedBy: "",
@@ -74,7 +74,10 @@ export function normalizeServerConfig(raw = null) {
       raw.pauseWhenHidden === undefined
         ? DEFAULT_SERVER_CONFIG.pauseWhenHidden
         : Boolean(raw.pauseWhenHidden),
-    zoneScopedPresence: Boolean(raw.zoneScopedPresence),
+    zoneScopedPresence:
+      raw.zoneScopedPresence === undefined
+        ? DEFAULT_SERVER_CONFIG.zoneScopedPresence
+        : Boolean(raw.zoneScopedPresence),
     generalChatRetentionDays: clampInt(
       raw.generalChatRetentionDays,
       1,
@@ -240,7 +243,7 @@ export function estimateFirestoreLoad(onlineCount = 1, config = currentConfig) {
 
   const movingUsers = n * 0.18;
   const idleUsers = n - movingUsers;
-  const idleHz = saverActive ? 1 / 15 : 1 / 10;
+  const idleHz = saverActive ? 1 / 40 : 1 / 28;
   const writesPerSec = movingUsers * (1000 / tickMs) + idleUsers * idleHz;
   const fanout = cfg.zoneScopedPresence ? Math.max(0, (n - 1) * 0.45) : Math.max(0, n - 1);
   const readsPerSec = writesPerSec * fanout;

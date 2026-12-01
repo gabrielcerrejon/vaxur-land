@@ -31,6 +31,8 @@ export function createOfficeVoiceManager({
   let analyser = null;
   let vadTimer = null;
   let lastBroadcastSpeaking = false;
+  let lastBroadcastMuted = true;
+  let lastBroadcastDeafened = false;
   let lastBroadcastAt = 0;
 
   // peerId -> { pc, audioEl, name, muted, deafened, speaking, remoteStream }
@@ -74,15 +76,25 @@ export function createOfficeVoiceManager({
   function broadcastMyVoiceState(force = false) {
     if (!activeRoomId || !connected) return;
     const now = Date.now();
-    const effSpeaking = localSpeaking && !muted && !deafened && micPermission === "granted";
-    if (!force && effSpeaking === lastBroadcastSpeaking && now - lastBroadcastAt < 1800) {
+    const effMuted = muted || micPermission !== "granted";
+    const effSpeaking = localSpeaking && !effMuted && !deafened;
+    const changed =
+      effSpeaking !== lastBroadcastSpeaking ||
+      effMuted !== lastBroadcastMuted ||
+      deafened !== lastBroadcastDeafened;
+    if (!force && !changed) {
+      return;
+    }
+    if (!force && effMuted === lastBroadcastMuted && deafened === lastBroadcastDeafened && now - lastBroadcastAt < 450) {
       return;
     }
     lastBroadcastSpeaking = effSpeaking;
+    lastBroadcastMuted = effMuted;
+    lastBroadcastDeafened = deafened;
     lastBroadcastAt = now;
     sendVoiceState?.({
       room: activeRoomId,
-      muted: muted || micPermission !== "granted",
+      muted: effMuted,
       deafened,
       speaking: effSpeaking,
     });

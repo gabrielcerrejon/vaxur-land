@@ -12,8 +12,8 @@ import { computeEffectivePoseTickMs, normalizeServerConfig } from "./server_cont
 
 const PING_INTERVAL_MS = 25_000;
 const POSE_TICK_MS = 95;
-const FIRESTORE_POSE_TICK_MS = 260;
-const FIRESTORE_KEEPALIVE_MS = 10_000;
+const FIRESTORE_POSE_TICK_MS = 420;
+const FIRESTORE_KEEPALIVE_MS = 28_000;
 const FIRESTORE_STALE_PEER_MS = LIVE_ONLINE_STALE_MS;
 const HTTP_POLL_INTERVAL_MS = 220;
 const WS_OPEN_TIMEOUT_MS = 2_400;
@@ -21,6 +21,8 @@ const WS_UPGRADE_RETRY_MS = 28_000;
 const POSE_KEEPALIVE_MS = 4_500;
 const POS_DELTA_THRESHOLD = 0.015;
 const ANGLE_DELTA_THRESHOLD = 0.025;
+const FIRESTORE_POS_DELTA_THRESHOLD = 0.08;
+const FIRESTORE_ANGLE_DELTA_THRESHOLD = 0.08;
 const RECONNECT_MIN_MS = 1_500;
 const RECONNECT_MAX_MS = 12_000;
 const RECONNECT_BACKOFF_FACTOR = 1.8;
@@ -137,7 +139,15 @@ function normalizeClientProfile(raw) {
   return { name, appearance };
 }
 
-function shouldSendPoseUpdate(nextPose, prevPose, nowMs, lastSentMs, keepaliveMs = POSE_KEEPALIVE_MS) {
+function shouldSendPoseUpdate(
+  nextPose,
+  prevPose,
+  nowMs,
+  lastSentMs,
+  keepaliveMs = POSE_KEEPALIVE_MS,
+  posDeltaThreshold = POS_DELTA_THRESHOLD,
+  angleDeltaThreshold = ANGLE_DELTA_THRESHOLD,
+) {
   if (!prevPose) return true;
   if (nowMs - lastSentMs >= keepaliveMs) return true;
 
@@ -156,11 +166,11 @@ function shouldSendPoseUpdate(nextPose, prevPose, nowMs, lastSentMs, keepaliveMs
     nextPose.y - prevPose.y,
     nextPose.z - prevPose.z,
   );
-  if (posDelta > POS_DELTA_THRESHOLD) return true;
+  if (posDelta > posDeltaThreshold) return true;
 
   const yawDelta = Math.abs(shortestAngleDelta(nextPose.yaw, prevPose.yaw));
   const pitchDelta = Math.abs(nextPose.pitch - prevPose.pitch);
-  if (yawDelta > ANGLE_DELTA_THRESHOLD || pitchDelta > ANGLE_DELTA_THRESHOLD) {
+  if (yawDelta > angleDeltaThreshold || pitchDelta > angleDeltaThreshold) {
     return true;
   }
 
@@ -411,7 +421,7 @@ export function createMultiplayerClient(options = {}) {
         chatAtMs: 0,
         emoteKind: "",
         emoteAtMs: 0,
-        overrideUpdatedAtMs: Math.max(1, Date.now() - 60_000),
+        overrideUpdatedAtMs: Math.max(1, Date.now() - (FIRESTORE_STALE_PEER_MS + 15_000)),
       });
       return true;
     } catch {
@@ -428,10 +438,18 @@ export function createMultiplayerClient(options = {}) {
     }
     const pose = resolveCurrentPose();
     const now = Date.now();
-    const keepaliveMs = firestoreSaverActive ? Math.max(FIRESTORE_KEEPALIVE_MS, 15_000) : FIRESTORE_KEEPALIVE_MS;
+    const keepaliveMs = firestoreSaverActive ? Math.max(FIRESTORE_KEEPALIVE_MS, 40_000) : FIRESTORE_KEEPALIVE_MS;
     if (
       !force &&
-      !shouldSendPoseUpdate(pose, lastSentPose, now, lastPoseSentAt, keepaliveMs)
+      !shouldSendPoseUpdate(
+        pose,
+        lastSentPose,
+        now,
+        lastPoseSentAt,
+        keepaliveMs,
+        FIRESTORE_POS_DELTA_THRESHOLD,
+        FIRESTORE_ANGLE_DELTA_THRESHOLD,
+      )
     ) {
       return false;
     }
@@ -901,11 +919,21 @@ export function createMultiplayerClient(options = {}) {
     if (!multiplayerEnabled || !isConnected()) return false;
     const cleanRoom = sanitizeOptionalId(room, ROOM_ID_RE);
     if (!cleanRoom) return false;
+    const nextMuted = Boolean(muted);
+    const nextDeafened = Boolean(deafened);
+    const nextSpeaking = Boolean(speaking);
     if (firestoreModeActive) {
+      if (
+        firestoreLastVoiceState.muted === nextMuted &&
+        firestoreLastVoiceState.deafened === nextDeafened &&
+        firestoreLastVoiceState.speaking === nextSpeaking
+      ) {
+        return false;
+      }
       firestoreLastVoiceState = {
-        muted: Boolean(muted),
-        deafened: Boolean(deafened),
-        speaking: Boolean(speaking),
+        muted: nextMuted,
+        deafened: nextDeafened,
+        speaking: nextSpeaking,
       };
       void publishFirestoreStateNow(true);
       return true;
@@ -913,9 +941,9 @@ export function createMultiplayerClient(options = {}) {
     return safeSendJson({
       t: "voice_state",
       room: cleanRoom,
-      muted: Boolean(muted),
-      deafened: Boolean(deafened),
-      speaking: Boolean(speaking),
+      muted: nextMuted,
+      deafened: nextDeafened,
+      speaking: nextSpeaking,
     });
   }
 
