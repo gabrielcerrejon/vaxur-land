@@ -9060,6 +9060,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (!ogMode) {
       remotePlayers.step(dt, t, {
         localRoomId: interiorSystem.getCurrentRoomId(),
+        localPos: {
+          x: localAvatarRig.root.position.x,
+          y: localAvatarRig.root.position.y,
+          z: localAvatarRig.root.position.z,
+        },
         interiorOrigin: INTERIOR_ORIGIN,
         resolveRidePose: (rideId, seat) => interiorSystem.computePassengerPose(rideId, seat),
         getGroundHeight: getIslandGroundHeight,
@@ -9220,6 +9225,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getMadridTimeInfo,
     isInsideBuilding: () => interiorSystem.isInside(),
     getCurrentRoomId: () => interiorSystem.getCurrentRoomId(),
+    getLocalAvatarPosition: () => ({
+      x: localAvatarRig.root.position.x,
+      y: localAvatarRig.root.position.y,
+      z: localAvatarRig.root.position.z,
+      room: interiorSystem.getCurrentRoomId(),
+    }),
+    getRemotePeerProximity: (idOrUid) =>
+      remotePlayers.getPeerProximity(idOrUid, interiorSystem.getCurrentRoomId()),
+    getProximitySummary: () =>
+      remotePlayers.getProximitySummary(interiorSystem.getCurrentRoomId()),
     boardVehicleById,
     hopOffCurrentVehicle,
     getRidingState: () => interiorSystem.getRidingState(),

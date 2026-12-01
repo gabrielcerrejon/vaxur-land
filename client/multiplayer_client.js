@@ -556,6 +556,8 @@ export function createMultiplayerClient(options = {}) {
             name: p.name,
             text: p.chatText,
             room: p.room,
+            x: p.x,
+            z: p.z,
             ts: chatAtMs,
           });
         }
@@ -622,6 +624,8 @@ export function createMultiplayerClient(options = {}) {
           name: p.name,
           text: p.chatText,
           room: p.room,
+          x: p.x,
+          z: p.z,
           ts: chatAtMs,
         });
       }

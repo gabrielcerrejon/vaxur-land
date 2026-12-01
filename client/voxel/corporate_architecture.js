@@ -1166,7 +1166,8 @@ export function buildCorporateArchitectureGroup(creation) {
   if (!creation || !creation.id) return null;
   const id = String(creation.id);
 
-  if (id === "c-vaxur-central-fountain") return buildCorporateCentralFountain();
+  // Keep the original pixelated neon-emerald glowing voxel fountain blueprint
+  if (id === "c-vaxur-central-fountain") return null;
   if (id === "c-vaxur-studio") return buildCorporateStudioHQ();
   if (id === "c-vaxur-ai") return buildCorporateAiHub();
   if (id === "c-vaxur-innova") return buildCorporateInnovaHQ();

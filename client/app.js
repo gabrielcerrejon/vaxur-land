@@ -1,4 +1,5 @@
 import { createMeadowWorldEngine } from "./voxel/meadow_engine.js";
+import { PROXIMITY_CHAT_RADIUS } from "./voxel/character_system.js";
 import { createCharacterBuilderController } from "./character_builder.js";
 import { createMultiplayerClient } from "./multiplayer_client.js";
 import { createVaxurStationController } from "./vaxur_stations.js";
@@ -1521,24 +1522,64 @@ let activeChatRoomId = "global";
 let unsubRoomChat = null;
 let roomChatMessages = [];
 let localFallbackChatMessages = [];
+let proximityChatRefreshTimer = null;
+let lastProximityRenderSig = "";
 
-function formatChatChannelLabel(roomId) {
-  if (!roomId || roomId === "global") return "Chat • Vaxur HQ";
-  return `Chat • ${OFFICE_NAMES[roomId] || roomId}`;
+function formatChatChannelLabel(roomId, nearbyCount = 0) {
+  if (!roomId || roomId === "global") {
+    return nearbyCount > 0
+      ? `Chat proximidad • ${nearbyCount} cerca`
+      : `Chat proximidad • Vaxur HQ`;
+  }
+  return `Chat sala • ${OFFICE_NAMES[roomId] || roomId}`;
+}
+
+function isMessageWithinExteriorProximity(msg) {
+  if (!msg) return false;
+  if (activeChatRoomId !== "global") return true;
+  if (currentUser?.uid && msg.fromUid === currentUser.uid) return true;
+  if (typeof msg.originX !== "number" || typeof msg.originZ !== "number") return true;
+  const localPos = engine?.getLocalAvatarPosition?.();
+  if (!localPos || !Number.isFinite(localPos.x) || !Number.isFinite(localPos.z)) return true;
+  return Math.hypot(msg.originX - localPos.x, msg.originZ - localPos.z) <= PROXIMITY_CHAT_RADIUS;
+}
+
+function syncChatHeaderAndPlaceholder() {
+  const days = activeServerConfig?.generalChatRetentionDays || 7;
+  const prox = activeChatRoomId === "global" ? engine?.getProximitySummary?.() : null;
+  const nearbyCount = prox?.nearbyCount || 0;
+  if (chatChannelLabelEl) {
+    chatChannelLabelEl.textContent = formatChatChannelLabel(activeChatRoomId, nearbyCount);
+    chatChannelLabelEl.title =
+      activeChatRoomId === "global"
+        ? `Chat general de proximidad (radio ${PROXIMITY_CHAT_RADIUS}m) · Auto-borrado tras ${days} días`
+        : `Chat aislado de ${OFFICE_NAMES[activeChatRoomId] || activeChatRoomId} · El chat exterior queda anulado aquí`;
+  }
+  if (chatInputEl) {
+    chatInputEl.placeholder =
+      activeChatRoomId === "global"
+        ? `Chat de proximidad (${PROXIMITY_CHAT_RADIUS}m · T)…`
+        : `Hablar en ${OFFICE_NAMES[activeChatRoomId] || "esta sala"} (solo dentro)…`;
+  }
+  return nearbyCount;
 }
 
 function renderRoomChatLog() {
   if (!chatLogEl || isOgCapture) return;
-  const list = roomChatMessages.length > 0 ? roomChatMessages : localFallbackChatMessages;
+  syncChatHeaderAndPlaceholder();
+  const rawList = roomChatMessages.length > 0 ? roomChatMessages : localFallbackChatMessages;
+  const list =
+    activeChatRoomId === "global"
+      ? rawList.filter((m) => isMessageWithinExteriorProximity(m))
+      : rawList;
   const days = activeServerConfig?.generalChatRetentionDays || 7;
   if (list.length === 0) {
-    const retentionHint =
-      activeChatRoomId === "global"
-        ? ` · Los mensajes se borran automáticamente tras ${days} días.`
-        : "";
-    chatLogEl.innerHTML = `<div class="vx-chat-empty">Sin mensajes en ${escapeChatHtml(
-      activeChatRoomId === "global" ? "Vaxur HQ" : OFFICE_NAMES[activeChatRoomId] || "esta sala",
-    )} todavía. Pulsa T para escribir${escapeChatHtml(retentionHint)}</div>`;
+    if (activeChatRoomId === "global") {
+      chatLogEl.innerHTML = `<div class="vx-chat-empty">Chat de proximidad activo (${PROXIMITY_CHAT_RADIUS}m). Acércate a otros usuarios para ver su nombre y chatear · Auto-borrado tras ${days} días.</div>`;
+    } else {
+      const roomTitle = OFFICE_NAMES[activeChatRoomId] || "esta sala";
+      chatLogEl.innerHTML = `<div class="vx-chat-empty">Sala <strong>${escapeChatHtml(roomTitle)}</strong> · Chat exterior anulado. Aquí solo hablas con quienes están dentro.</div>`;
+    }
     return;
   }
   chatLogEl.innerHTML = list
@@ -1551,33 +1592,57 @@ function renderRoomChatLog() {
   chatLogEl.scrollTop = chatLogEl.scrollHeight;
 }
 
+function stopProximityChatRefresh() {
+  if (proximityChatRefreshTimer !== null) {
+    clearInterval(proximityChatRefreshTimer);
+    proximityChatRefreshTimer = null;
+  }
+  lastProximityRenderSig = "";
+}
+
+function startProximityChatRefresh() {
+  stopProximityChatRefresh();
+  proximityChatRefreshTimer = setInterval(() => {
+    if (activeChatRoomId !== "global" || !currentUser || isOgCapture) {
+      stopProximityChatRefresh();
+      return;
+    }
+    const pos = engine?.getLocalAvatarPosition?.();
+    const prox = engine?.getProximitySummary?.();
+    const sig = `${Math.round((pos?.x || 0) * 0.5)}:${Math.round((pos?.z || 0) * 0.5)}:${prox?.nearbyCount || 0}:${roomChatMessages.length}`;
+    if (sig !== lastProximityRenderSig) {
+      lastProximityRenderSig = sig;
+      renderRoomChatLog();
+    }
+  }, 900);
+}
+
 function syncActiveChatRoom(roomId = "global") {
   const nextRoom = roomId && OFFICE_NAMES[roomId] ? roomId : "global";
   activeChatRoomId = nextRoom;
   const days = activeServerConfig?.generalChatRetentionDays || 7;
-  if (chatChannelLabelEl) {
-    chatChannelLabelEl.textContent = formatChatChannelLabel(nextRoom);
-    chatChannelLabelEl.title =
-      nextRoom === "global"
-        ? `Chat general · Los mensajes se borran automáticamente pasados ${days} días`
-        : formatChatChannelLabel(nextRoom);
-  }
   if (unsubRoomChat) {
     unsubRoomChat();
     unsubRoomChat = null;
   }
+  stopProximityChatRefresh();
+  // Completely clear previous channel messages so entering a room annuls exterior chat immediately
   roomChatMessages = [];
   localFallbackChatMessages = [];
+  syncChatHeaderAndPlaceholder();
   if (!currentUser || isOgCapture) {
     renderRoomChatLog();
     return;
   }
   if (nextRoom === "global") {
     maybeAutoPurgeGeneralChat(days);
+    startProximityChatRefresh();
   }
   unsubRoomChat = subscribeRoomChatMessages(
     nextRoom,
     (msgs) => {
+      // Guard against stale async callbacks from an older room subscription
+      if (activeChatRoomId !== nextRoom) return;
       roomChatMessages = msgs;
       renderRoomChatLog();
     },
@@ -1586,7 +1651,7 @@ function syncActiveChatRoom(roomId = "global") {
   renderRoomChatLog();
 }
 
-function appendChatMessage(senderName, text) {
+function appendChatMessage(senderName, text, originPos = null) {
   if (!chatLogEl || !text || isOgCapture) return;
   const now = Date.now();
   // Avoid duplicating a message that already arrived via Firestore roomMessages
@@ -1600,6 +1665,8 @@ function appendChatMessage(senderName, text) {
   localFallbackChatMessages.push({
     fromHandle: senderName || "Miembro HQ",
     text,
+    originX: typeof originPos?.x === "number" && Number.isFinite(originPos.x) ? originPos.x : null,
+    originZ: typeof originPos?.z === "number" && Number.isFinite(originPos.z) ? originPos.z : null,
     createdAtMs: now,
   });
   if (localFallbackChatMessages.length > 25) {
@@ -1770,6 +1837,8 @@ chatFormEl?.addEventListener("submit", async (ev) => {
     currentProfile?.displayName?.split(/\s+/)[0] ||
     engine?.getLocalAppearance?.()?.name ||
     "Tú";
+  const originPos =
+    activeChatRoomId === "global" ? engine?.getLocalAvatarPosition?.() || null : null;
   engine?.showLocalChatBubble?.(text);
   mpClient?.sendChat?.(text.slice(0, 140));
   if (currentUser && currentProfile) {
@@ -1778,12 +1847,13 @@ chatFormEl?.addEventListener("submit", async (ev) => {
       activeChatRoomId,
       text,
       activeServerConfig?.generalChatRetentionDays || 7,
+      originPos,
     );
     if (!res?.ok) {
-      appendChatMessage(myName, text);
+      appendChatMessage(myName, text, originPos);
     }
   } else {
-    appendChatMessage(myName, text);
+    appendChatMessage(myName, text, originPos);
   }
   chatInputEl.blur();
 });
@@ -1924,6 +1994,7 @@ if (isOgCapture) {
         unsubRoomChat();
         unsubRoomChat = null;
       }
+      stopProximityChatRefresh();
       if (unsubUserRoles) {
         unsubUserRoles();
         unsubUserRoles = null;
@@ -2358,8 +2429,34 @@ if (!isOgCapture) {
     },
     onPeerChat(chatMsg) {
       if (!chatMsg?.id || !chatMsg?.text) return;
+      const peerProx = engine?.getRemotePeerProximity?.(chatMsg.id) || null;
+      const rawRoom = chatMsg.room || peerProx?.room || null;
+      const msgRoom = rawRoom && OFFICE_NAMES[rawRoom] ? rawRoom : "global";
+      // Strict room isolation: entering a building annuls exterior chat and isolates room chat
+      if (msgRoom !== activeChatRoomId) return;
+
+      if (msgRoom === "global") {
+        let dist = peerProx && Number.isFinite(peerProx.distance) ? peerProx.distance : null;
+        if (dist === null && typeof chatMsg.x === "number" && typeof chatMsg.z === "number") {
+          const localPos = engine?.getLocalAvatarPosition?.();
+          if (localPos && Number.isFinite(localPos.x) && Number.isFinite(localPos.z)) {
+            dist = Math.hypot(chatMsg.x - localPos.x, chatMsg.z - localPos.z);
+          }
+        }
+        if (dist !== null && dist > PROXIMITY_CHAT_RADIUS) {
+          return;
+        }
+      }
+
       engine?.showRemotePlayerChatBubble?.(chatMsg.id, chatMsg.text);
-      appendChatMessage(chatMsg.name || "Miembro HQ", chatMsg.text);
+      const originPos =
+        msgRoom === "global"
+          ? {
+              x: typeof chatMsg.x === "number" ? chatMsg.x : peerProx?.x,
+              z: typeof chatMsg.z === "number" ? chatMsg.z : peerProx?.z,
+            }
+          : null;
+      appendChatMessage(chatMsg.name || "Miembro HQ", chatMsg.text, originPos);
     },
     onPeerLeave(id, msg) {
       // Keep disconnected teammates visible as translucent offline ghosts at their last position

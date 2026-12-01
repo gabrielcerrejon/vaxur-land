@@ -293,7 +293,8 @@ service cloud.firestore {
           'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt', 'expiresAt'
+          'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt',
+          'expiresAt', 'originX', 'originZ'
         ])
         && data.room is string
         && data.room in ['global', 'c-vaxur-studio', 'c-vaxur-ai', 'c-vaxur-innova', 'c-vaxur-numbers']
@@ -303,7 +304,9 @@ service cloud.firestore {
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
         && data.createdAtMs is int && data.createdAtMs >= 0
         && data.createdAt is timestamp
-        && (!('expiresAt' in data) || data.expiresAt is timestamp);
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && (!('originX' in data) || (data.originX is number && data.originX >= -260 && data.originX <= 260))
+        && (!('originZ' in data) || (data.originZ is number && data.originZ >= -260 && data.originZ <= 260));
     }
 
     function isValidConnectionLog(data) {

@@ -1381,6 +1381,7 @@ export async function sendRoomChatMessage(
   roomId,
   text,
   retentionDays = GENERAL_CHAT_DEFAULT_RETENTION_DAYS,
+  originPos = null,
 ) {
   const user = auth.currentUser;
   const cleanText = clampStr(text, 240, "");
@@ -1399,11 +1400,24 @@ export async function sendRoomChatMessage(
     createdAtMs: now,
     createdAt: serverTimestamp(),
   };
+  const hasOrigin =
+    room === "global" &&
+    originPos &&
+    typeof originPos.x === "number" &&
+    Number.isFinite(originPos.x) &&
+    typeof originPos.z === "number" &&
+    Number.isFinite(originPos.z);
   const payloadWithTtl =
     room === "global"
       ? {
           ...baseDoc,
           expiresAt: Timestamp.fromMillis(now + clampRetentionDays(retentionDays) * MS_PER_DAY),
+          ...(hasOrigin
+            ? {
+                originX: clampFinite(originPos.x, -260, 260, 100, 0),
+                originZ: clampFinite(originPos.z, -260, 260, 100, 0),
+              }
+            : {}),
         }
       : baseDoc;
 
@@ -1411,7 +1425,7 @@ export async function sendRoomChatMessage(
     await setDoc(doc(db, "roomMessages", msgId), payloadWithTtl);
     return { ok: true, id: msgId, createdAtMs: now };
   } catch (error) {
-    // Graceful fallback if older firestore.rules (without expiresAt field) are still active
+    // Graceful fallback if older firestore.rules (without expiresAt/originX/originZ) are still active
     if (error?.code === "permission-denied" && room === "global") {
       try {
         await setDoc(doc(db, "roomMessages", msgId), baseDoc);
@@ -1554,6 +1568,8 @@ export function subscribeRoomChatMessages(roomId, callback, options = {}) {
           fromUid: String(d.fromUid || ""),
           fromHandle: String(d.fromHandle || "VAXUR"),
           text: String(d.text || ""),
+          originX: typeof d.originX === "number" && Number.isFinite(d.originX) ? d.originX : null,
+          originZ: typeof d.originZ === "number" && Number.isFinite(d.originZ) ? d.originZ : null,
           createdAtMs,
         });
       });

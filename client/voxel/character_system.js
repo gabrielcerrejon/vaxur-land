@@ -1497,6 +1497,12 @@ function formatPeerRoleTag(rawRole) {
   return clean.slice(0, 12).toUpperCase();
 }
 
+export const PROXIMITY_NAME_NEAR = 8.5;
+export const PROXIMITY_NAME_FAR = 20.0;
+export const PROXIMITY_ROOM_NAME_NEAR = 4.5;
+export const PROXIMITY_ROOM_NAME_FAR = 11.5;
+export const PROXIMITY_CHAT_RADIUS = 24.0;
+
 function createNameplateSprite(rawName, rawRole = "") {
   if (typeof document === "undefined") {
     return null;
@@ -1511,16 +1517,35 @@ function createNameplateSprite(rawName, rawRole = "") {
   let tex = null;
   const mat = new THREE.SpriteMaterial({
     transparent: true,
+    opacity: 0,
     depthTest: true,
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
   sprite.center.set(0.5, 0.0);
+  sprite.visible = false;
   sprite.raycast = () => {};
 
   let currentVoice = { speaking: false, muted: false };
   let currentRole = formatPeerRoleTag(rawRole);
   let currentOffline = false;
+  let baseScaleX = 0.8;
+  let baseScaleY = 0.23;
+  let currentProximityAlpha = 0;
+
+  function applyProximityVisual(alpha, baseY) {
+    const clamped = Math.max(0, Math.min(1, Number(alpha) || 0));
+    currentProximityAlpha = clamped;
+    // Smoothstep curve for a subtle, progressive reveal as you walk closer
+    const eased = clamped * clamped * (3 - 2 * clamped);
+    mat.opacity = eased;
+    sprite.visible = eased > 0.015;
+    const scaleMul = 0.88 + 0.12 * eased;
+    sprite.scale.set(baseScaleX * scaleMul, baseScaleY * scaleMul, 1);
+    if (typeof baseY === "number" && Number.isFinite(baseY)) {
+      sprite.position.y = baseY - (1 - eased) * 0.14;
+    }
+  }
 
   function renderLabel(nameStr, roleStr = currentRole, voiceState = currentVoice, isOff = currentOffline) {
     const clean = sanitizeName(nameStr);
@@ -1613,9 +1638,9 @@ function createNameplateSprite(rawName, rawRole = "") {
       tex.needsUpdate = true;
     }
 
-    const worldH = 0.23;
-    const worldW = worldH * (canvas.width / canvas.height);
-    sprite.scale.set(worldW, worldH, 1);
+    baseScaleY = 0.23;
+    baseScaleX = baseScaleY * (canvas.width / canvas.height);
+    applyProximityVisual(currentProximityAlpha);
   }
 
   let currentRendered = null;
@@ -1639,6 +1664,9 @@ function createNameplateSprite(rawName, rawRole = "") {
     if (nextOff === currentOffline) return;
     currentOffline = nextOff;
     renderLabel(currentRendered ?? rawName, currentRole, currentVoice, currentOffline);
+  };
+  sprite.userData.setProximityFactor = (alpha, baseY) => {
+    applyProximityVisual(alpha, baseY);
   };
   sprite.userData.dispose = () => {
     if (tex) {
@@ -1884,16 +1912,18 @@ export class RemotePlayerManager {
       rig.setOffline(isOffline);
 
       const division = typeof peerData.division === "string" ? peerData.division : "Explorer";
+      const baseNameplateY = computeNameplateHeight(cleanApp, scale);
       const nameplate = createNameplateSprite(cleanName, division);
       if (nameplate) {
         nameplate.userData?.setOfflineState?.(isOffline);
-        nameplate.position.set(0, computeNameplateHeight(cleanApp, scale), 0);
+        nameplate.position.set(0, baseNameplateY, 0);
+        nameplate.userData?.setProximityFactor?.(0, baseNameplateY);
         rig.root.add(nameplate);
       }
 
       const speechBubble = createSpeechBubbleSprite();
       if (speechBubble) {
-        speechBubble.position.set(0, computeNameplateHeight(cleanApp, scale) + 0.34, 0);
+        speechBubble.position.set(0, baseNameplateY + 0.34, 0);
         rig.root.add(speechBubble);
       }
 
@@ -1908,6 +1938,11 @@ export class RemotePlayerManager {
         appearance: cleanApp,
         rig,
         nameplate,
+        baseNameplateY,
+        nameplateAlpha: 0,
+        distanceToLocal: Infinity,
+        inProximityChat: false,
+        voiceSpeaking: false,
         speechBubble,
         mode: peerData.mode === "aerial" ? "aerial" : "walk",
         tx,
@@ -2048,8 +2083,9 @@ export class RemotePlayerManager {
         peer.appearance,
         peer.scale ?? this.options.scale ?? 0.145,
       );
+      peer.baseNameplateY = npH;
       if (peer.nameplate) {
-        peer.nameplate.position.y = npH;
+        peer.nameplate.userData?.setProximityFactor?.(peer.nameplateAlpha || 0, npH);
       }
       if (peer.speechBubble) {
         peer.speechBubble.position.y = npH + 0.34;
@@ -2059,7 +2095,9 @@ export class RemotePlayerManager {
 
   setPeerVoiceState(id, voiceState = {}) {
     const peer = this.peers.get(String(id || ""));
-    if (!peer || !peer.nameplate) return;
+    if (!peer) return;
+    peer.voiceSpeaking = Boolean(voiceState?.speaking);
+    if (!peer.nameplate) return;
     peer.nameplate.userData?.setVoiceState?.(voiceState);
   }
 
@@ -2188,12 +2226,92 @@ export class RemotePlayerManager {
     return this.peers.size;
   }
 
+  getPeerProximity(idOrUid, localRoomId = null) {
+    const key = String(idOrUid || "");
+    if (!key) return null;
+    let peer = this.peers.get(key) || null;
+    if (!peer) {
+      for (const p of this.peers.values()) {
+        if (p.uid && p.uid === key) {
+          peer = p;
+          break;
+        }
+      }
+    }
+    if (!peer) return null;
+    const sameRoom = (peer.room || null) === (localRoomId || null);
+    return {
+      id: peer.id,
+      uid: peer.uid,
+      name: peer.name,
+      room: peer.room || null,
+      sameRoom,
+      isOffline: Boolean(peer.isOffline),
+      distance: peer.distanceToLocal,
+      inProximityChat: sameRoom && Boolean(peer.inProximityChat),
+      x: peer.curX,
+      z: peer.curZ,
+    };
+  }
+
+  getProximitySummary(localRoomId = null) {
+    const room = localRoomId || null;
+    const nearbyPeers = [];
+    let sameScopeOnline = 0;
+    for (const peer of this.peers.values()) {
+      const sameRoom = (peer.room || null) === room;
+      if (!sameRoom || peer.isOffline) continue;
+      sameScopeOnline += 1;
+      if (peer.inProximityChat) {
+        nearbyPeers.push({
+          id: peer.id,
+          uid: peer.uid,
+          name: peer.name,
+          distance: Number.isFinite(peer.distanceToLocal) ? Math.round(peer.distanceToLocal * 10) / 10 : 0,
+        });
+      }
+    }
+    nearbyPeers.sort((a, b) => a.distance - b.distance);
+    return {
+      room,
+      radius: PROXIMITY_CHAT_RADIUS,
+      nearbyPeers,
+      nearbyCount: nearbyPeers.length,
+      sameScopeOnline,
+    };
+  }
+
   step(dt = 0.016, t = 0, ctx = {}) {
     const safeDt = Math.max(0.0005, Math.min(0.1, Number(dt) || 0.016));
     const localRoomId = ctx.localRoomId || null;
+    const localPos = ctx.localPos || null;
     const io = ctx.interiorOrigin || { x: 0, y: 520, z: 0 };
     const resolveRidePose = ctx.resolveRidePose || null;
     const getGroundHeight = ctx.getGroundHeight || null;
+
+    const updatePeerProximityNameplate = (peer) => {
+      if (!localPos || !Number.isFinite(localPos.x) || !Number.isFinite(localPos.z)) {
+        peer.distanceToLocal = Infinity;
+        peer.inProximityChat = Boolean(peer.room && peer.room === localRoomId);
+        return;
+      }
+      const dist = Math.hypot(peer.curX - localPos.x, peer.curZ - localPos.z);
+      peer.distanceToLocal = dist;
+      peer.inProximityChat = peer.room ? peer.room === localRoomId : dist <= PROXIMITY_CHAT_RADIUS;
+
+      const near = peer.room ? PROXIMITY_ROOM_NAME_NEAR : PROXIMITY_NAME_NEAR;
+      const far = peer.room ? PROXIMITY_ROOM_NAME_FAR : PROXIMITY_NAME_FAR;
+      let targetAlpha = Math.max(0, Math.min(1, (far - dist) / Math.max(0.5, far - near)));
+      if (this.hoveredPeerId === peer.id || peer.voiceSpeaking) {
+        targetAlpha = Math.max(targetAlpha, 0.96);
+      }
+      const fadeRate = targetAlpha > peer.nameplateAlpha ? 7.5 : 6.0;
+      peer.nameplateAlpha += (targetAlpha - peer.nameplateAlpha) * (1 - Math.exp(-safeDt * fadeRate));
+      if (peer.nameplateAlpha < 0.004 && targetAlpha === 0) {
+        peer.nameplateAlpha = 0;
+      }
+      peer.nameplate?.userData?.setProximityFactor?.(peer.nameplateAlpha, peer.baseNameplateY);
+    };
 
     for (const peer of this.peers.values()) {
       peer.packetAge = Math.min(2.0, peer.packetAge + safeDt);
@@ -2213,11 +2331,19 @@ export class RemotePlayerManager {
       if (peer.room) {
         const vis = localRoomId === peer.room;
         peer.rig.root.visible = vis;
-        if (!vis) continue;
+        if (!vis) {
+          peer.distanceToLocal = Infinity;
+          peer.inProximityChat = false;
+          continue;
+        }
       } else {
         const vis = localRoomId === null;
         peer.rig.root.visible = vis;
-        if (!vis) continue;
+        if (!vis) {
+          peer.distanceToLocal = Infinity;
+          peer.inProximityChat = false;
+          continue;
+        }
       }
 
       // 1. Riding an island transit vehicle (online peers only; offline stays fixed at last position)
@@ -2248,6 +2374,7 @@ export class RemotePlayerManager {
             waveTimer: peer.waveTimer,
             isFirstPerson: false,
           });
+          updatePeerProximityNameplate(peer);
           continue;
         }
       }
@@ -2338,6 +2465,7 @@ export class RemotePlayerManager {
         vz: peer.isOffline ? 0 : peer.vz,
         isFirstPerson: false,
       });
+      updatePeerProximityNameplate(peer);
     }
   }
 
