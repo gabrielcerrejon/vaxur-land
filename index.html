@@ -1,14 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>VAXUR LAND</title>
+    <title>VAXUR HQ</title>
     <meta
       name="description"
-      content="VAXUR LAND — Campus interactivo 3D voxel con Studio, AI, Innova, Numbers y una isla viva para explorar."
+      content="VAXUR HQ — Cuartel general virtual técnico 3D con arquitectura brutalista, pabellones colaborativos y presencia en tiempo real."
     />
-    <meta name="theme-color" content="#f5f5f7" />
+    <meta name="theme-color" content="#090c0e" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
 
     <!-- Favicons & App Icons -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=vaxur2" />
@@ -19,112 +26,123 @@
 
     <!-- Open Graph / Apple Messages / WhatsApp / Discord -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="VAXUR LAND" />
+    <meta property="og:site_name" content="VAXUR HQ" />
     <meta property="og:locale" content="es_ES" />
-    <meta property="og:title" content="VAXUR LAND" />
+    <meta property="og:title" content="VAXUR HQ" />
     <meta
       property="og:description"
-      content="VAXUR LAND — Campus interactivo 3D voxel con Studio, AI, Innova, Numbers y una isla viva para explorar."
+      content="VAXUR HQ — Cuartel general virtual técnico 3D con arquitectura brutalista, pabellones colaborativos y presencia en tiempo real."
     />
 
     <!-- X / Twitter -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="VAXUR LAND" />
+    <meta name="twitter:title" content="VAXUR HQ" />
     <meta
       name="twitter:description"
-      content="VAXUR LAND — Campus interactivo 3D voxel con Studio, AI, Innova, Numbers y una isla viva para explorar."
+      content="VAXUR HQ — Cuartel general virtual técnico 3D con arquitectura brutalista, pabellones colaborativos y presencia en tiempo real."
     />
 
     <!-- Apple Web App -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="VAXUR LAND" />
+    <meta name="apple-mobile-web-app-title" content="VAXUR HQ" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
     <link rel="stylesheet" href="/styles.css" />
   </head>
-  <body>
-    <!-- Endless Animated Sunlit Grass Voxel Canvas -->
-    <canvas id="world-canvas" aria-label="Shared animated 3D voxel grass world"></canvas>
+  <body class="vaxur-hq-theme">
+    <!-- Architectural 3D Maquette Canvas -->
+    <canvas id="world-canvas" aria-label="VAXUR HQ interactive 3D architectural workspace"></canvas>
 
-    <!-- Live Spanish Solar Clock (Europe/Madrid) — click to preview Amanecer / Día / Atardecer / Noche -->
-    <button
-      type="button"
-      id="madrid-time-btn"
-      class="madrid-time-btn"
-      title="Horario de España (Madrid) · Haz clic para previsualizar Amanecer, Día, Atardecer o Noche"
-      aria-label="Cambiar fase solar de Madrid"
-    >
-      <span class="madrid-time-dot" aria-hidden="true"></span>
-      <span id="madrid-time-label">MADRID --:--</span>
-      <span id="madrid-phase-label" class="madrid-phase-label">Auto</span>
-    </button>
+    <!-- Top-Left Technical Brand & Studio Lighting Module -->
+    <div id="hq-brand-cluster" class="hq-brand-cluster">
+      <div class="hq-brand-pill" aria-label="VAXUR HQ">
+        <span class="hq-brand-wordmark">VAXUR HQ</span>
+        <button
+          type="button"
+          id="add-btn"
+          class="hq-icon-plus-btn"
+          aria-label="Añadir módulo al plano"
+          title="Añadir módulo al plano CAD"
+        >
+          +
+        </button>
+      </div>
+      <button
+        type="button"
+        id="madrid-time-btn"
+        class="madrid-time-btn"
+        title="Iluminación de maqueta · Haz clic para alternar Estudio HQ / Grafito / Alba Acero / Nocturno"
+        aria-label="Cambiar iluminación de maqueta"
+      >
+        <span class="madrid-time-dot" aria-hidden="true"></span>
+        <span id="madrid-time-label">MAD --:--</span>
+        <span id="madrid-phase-label" class="madrid-phase-label">Estudio HQ</span>
+      </button>
+    </div>
 
-    <!-- Camera Controls (Desktop + Mobile: Explorar (Pan+Orbit) / Caminar + Recentre) -->
-    <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Controles de cámara">
+    <!-- Top Technical Navigation HUD (Matte-Black 1px Monospace CAD Bar) -->
+    <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Navegación VAXUR HQ">
       <div class="cam-mode-group" role="group" aria-label="Modo de cámara">
         <button
           type="button"
           id="cam-pan-btn"
           class="cam-mode-btn is-active"
           aria-pressed="true"
-          title="Explorar: arrastrar = Pan · Clic der. / Shift + arrastrar = Orbitar · Flechas = mover avatar"
+          title="Pan + Orbitar · Clic der. / Shift para orbitar · Flechas para mover avatar"
         >
-          <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <path d="M12 3v3M12 18v3M3 12h3M18 12h3" />
-            <polygon points="15.2,8.8 13.4,13.4 8.8,15.2 10.6,10.6" fill="currentColor" stroke="none" />
+          <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3v18M3 12h18M12 3l-2.5 2.5M12 3l2.5 2.5M12 21l-2.5-2.5M12 21l2.5-2.5M3 12l2.5-2.5M3 12l2.5 2.5M21 12l-2.5-2.5M21 12l-2.5 2.5" />
           </svg>
-          <span>Explorar</span>
+          <span>Pan</span>
         </button>
         <button
           type="button"
           id="cam-walk-btn"
           class="cam-mode-btn"
           aria-pressed="false"
-          title="Caminar en 3ª persona por VAXUR LAND"
+          title="Caminar en 3ª persona por VAXUR HQ"
         >
-          <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="4.5" r="2" />
             <path d="M8.5 20.5L10.8 14l3.2 2.8.6 3.7" />
             <path d="M10.8 14l1-5.2" />
             <path d="M7.5 12.4l3.8-3.4 3.4 1 2.3 2.2" />
           </svg>
-          <span>Caminar</span>
+          <span>Walk</span>
         </button>
       </div>
 
       <button
         type="button"
         id="recenter-btn"
-        class="cam-recenter-btn"
-        aria-label="Recentre camera"
-        title="Recentre camera"
+        class="cam-recenter-btn hq-compass-btn"
+        aria-label="Recentrar cámara"
+        title="Recentrar cámara"
       >
         <svg class="cam-icon cam-compass-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.35" />
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.45" />
           <g id="recenter-compass">
-            <polygon points="12,4.2 14.7,12 9.3,12" fill="#d94e43" />
-            <polygon points="12,19.8 14.7,12 9.3,12" fill="currentColor" fill-opacity="0.55" />
+            <polygon points="12,4.4 14.4,12 9.6,12" fill="#e05348" />
+            <polygon points="12,19.6 14.4,12 9.6,12" fill="currentColor" fill-opacity="0.55" />
           </g>
         </svg>
-        <span>Recentre</span>
       </button>
 
       <button
         type="button"
         id="friends-btn"
         class="cam-recenter-btn cam-friends-btn"
-        aria-label="Abrir amigos y presencia en línea"
-        title="Amigos, solicitudes y qué está trabajando el equipo"
+        aria-label="Abrir directorio de Equipo"
+        title="Equipo, presencia en directo y salas activas"
       >
-        <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-        <span>Amigos</span>
+        <span>Equipo</span>
         <span id="friends-badge" class="friends-badge" hidden></span>
       </button>
 
@@ -132,16 +150,17 @@
         type="button"
         id="avatar-btn"
         class="cam-recenter-btn cam-avatar-btn"
-        aria-label="Abrir tu perfil de VAXUR"
-        title="Abrir tu perfil, nivel y avatar"
+        aria-label="Abrir tu perfil de VAXUR HQ"
+        title="Abrir perfil y configurador de avatar"
       >
         <img id="profile-btn-img" class="profile-btn-img" alt="" hidden />
         <span class="avatar-swatch-dot" id="avatar-swatch-dot" aria-hidden="true"></span>
-        <span id="profile-btn-label">Profile</span>
-        <span id="profile-btn-lvl" class="profile-btn-lvl" hidden>NVL 1</span>
+        <span id="profile-btn-label" class="hq-profile-name">Vaxur ADMIN</span>
+        <span class="hq-profile-sep" aria-hidden="true">•</span>
+        <span id="profile-btn-role" class="hq-profile-role">ADMIN</span>
       </button>
 
-      <div id="online-pill" class="online-pill" title="Usuarios conectados" hidden>
+      <div id="online-pill" class="online-pill" title="Equipo en línea" hidden>
         <span class="live-dot" aria-hidden="true"></span>
         <span id="online-count">1</span>
       </div>
@@ -202,41 +221,36 @@
     </div>
 
     <!-- Subtle Exit Walk Hint (Desktop Walk Mode) -->
-    <button type="button" id="walk-esc-hint" class="walk-esc-hint" aria-label="Pulsa Escape para volver a vista Explorar" hidden>
-      <kbd class="walk-esc-key">Esc</kbd><span>Vista Explorar</span>
+    <button type="button" id="walk-esc-hint" class="walk-esc-hint" aria-label="Pulsa Escape para volver a vista Pan" hidden>
+      <kbd class="walk-esc-key">Esc</kbd><span>Vista Pan</span>
     </button>
 
-    <!-- Contextual First-Person Interaction Prompt -->
+    <!-- Contextual Interaction Prompt -->
     <button type="button" id="interact-prompt" class="interact-prompt" hidden>
-      <kbd id="interact-key" class="interact-key">E</kbd><span id="interact-label">Enter</span>
+      <kbd id="interact-key" class="interact-key">E</kbd><span id="interact-label">Entrar</span>
     </button>
 
-    <!-- Bottom-Anchored Explore & Build Dock (never blocks the 3D meadow) -->
+    <!-- Bottom-Anchored Build Flow Dock (triggered from top-left VAXUR HQ '+' button) -->
     <div class="bottom-dock">
-      <!-- 1. Explore-first single Add button -->
-      <button type="button" id="add-btn" class="dock-pill dock-pill-add">
-        + Add
-      </button>
-
       <!-- 2. Spot-picking prompt pill -->
       <div id="pick-spot-pill" class="dock-pill dock-pill-pick" hidden>
-        <span>Click where to add</span>
-        <button type="button" id="cancel-pick-btn" class="icon-close-btn" aria-label="Cancel spot selection">
+        <span>Haz clic en el plano CAD</span>
+        <button type="button" id="cancel-pick-btn" class="icon-close-btn" aria-label="Cancelar ubicación">
           &times;
         </button>
       </div>
 
       <!-- 3. Compact bottom building box -->
-      <section id="bottom-builder" class="bottom-builder" aria-label="Add creation" hidden>
+      <section id="bottom-builder" class="bottom-builder" aria-label="Añadir módulo" hidden>
         <div class="builder-bar">
-          <button type="button" id="move-spot-btn" class="spot-chip-btn">Move spot</button>
-          <button type="button" id="close-builder-btn" class="icon-close-btn" aria-label="Close">
+          <button type="button" id="move-spot-btn" class="spot-chip-btn">Mover ubicación</button>
+          <button type="button" id="close-builder-btn" class="icon-close-btn" aria-label="Cerrar">
             &times;
           </button>
         </div>
 
         <div class="builder-row">
-          <label id="drop-zone" class="drop-tile" for="image-input" title="Upload image">
+          <label id="drop-zone" class="drop-tile" for="image-input" title="Subir referencia">
             <input id="image-input" type="file" accept="image/*" hidden />
             <div id="drop-empty" class="drop-tile-empty">
               <svg class="upload-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
@@ -244,7 +258,7 @@
                 <circle cx="8.5" cy="9.5" r="1.5" />
                 <path d="M21 15l-4.5-4.5L9 18" />
               </svg>
-              <span>Photo</span>
+              <span>Ref</span>
             </div>
             <div id="drop-preview-wrap" class="drop-preview-wrap" hidden>
               <img id="drop-preview-img" alt="Selected subject" />
@@ -258,60 +272,60 @@
             id="prompt-input"
             rows="2"
             maxlength="480"
-            placeholder="Describe what to add…"
-            aria-label="Describe what to add"
+            placeholder="Describe el módulo o estructura a añadir…"
+            aria-label="Describe el módulo o estructura"
           ></textarea>
         </div>
 
         <p id="form-error" class="form-error" role="alert" hidden></p>
 
         <p class="upload-disclaimer">
-          By using this feature, you confirm that you have the necessary rights to any content that you upload. Do not generate content that infringes on others’ intellectual property or privacy rights. Your use of this generative AI service is subject to our <a href="https://policies.google.com/terms/generative-ai/use-policy" target="_blank" rel="noopener noreferrer">Prohibited Use Policy</a>. Please note that uploads, including those from Google Workspace, may be used to develop and improve Google products and services in accordance with our <a href="https://aistudio.google.com/docs/terms?e=0" target="_blank" rel="noopener noreferrer">terms</a>.
+          Al utilizar esta función confirmas que dispones de los derechos necesarios sobre el contenido cargado.
         </p>
 
-        <button type="button" id="sculpt-btn" class="primary-btn">Build</button>
+        <button type="button" id="sculpt-btn" class="primary-btn">Generar módulo</button>
       </section>
 
       <!-- 4. Building in background pill -->
       <div id="building-pill" class="dock-pill dock-pill-building" role="status" aria-live="polite" hidden>
         <span class="pill-spinner" aria-hidden="true"></span>
         <span class="building-pill-copy">
-          <span id="building-pill-label" class="building-pill-title">Approving query…</span>
-          <span id="building-pill-sub" class="building-pill-sub">Being built with Gemini 4 Hydrogen</span>
+          <span id="building-pill-label" class="building-pill-title">Compilando módulo…</span>
+          <span id="building-pill-sub" class="building-pill-sub">Procesando geometría 3D</span>
         </span>
       </div>
 
       <!-- 5. Ready -> Click to fly camera to it -->
       <button type="button" id="ready-goto-btn" class="dock-pill dock-pill-ready" hidden>
         <span class="live-dot live-dot-pulse" aria-hidden="true"></span>
-        <span id="ready-goto-label">Ready · Go to creation</span>
+        <span id="ready-goto-label">Listo · Ir al módulo</span>
       </button>
 
       <!-- 6. Locate existing creation -->
       <button type="button" id="locate-mine-btn" class="dock-pill dock-pill-placed" hidden>
         <span class="live-dot" aria-hidden="true"></span>
-        <span id="locate-mine-label">Locate yours</span>
+        <span id="locate-mine-label">Localizar módulo</span>
       </button>
     </div>
 
-    <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR LAND"></dialog>
+    <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR HQ"></dialog>
 
     <div id="vaxur-station-modal" class="vx-station-modal" hidden></div>
 
-    <!-- Discord-Style Interior Voice Dock (auto-appears inside VAXUR Studio / AI / Innova / Numbers) -->
+    <!-- Office Voice Dock (auto-appears inside VAXUR Studio / AI / Innova / Numbers) -->
     <aside id="vaxur-voice-dock" class="vx-voice-dock" aria-label="Sala de voz de oficina" hidden></aside>
 
-    <!-- Friends & Live Online Presence Slide-Over Drawer -->
-    <aside id="vaxur-friends-drawer" class="vx-friends-drawer" aria-label="Amigos y equipo en línea" hidden></aside>
+    <!-- Team & Live Online Presence Slide-Over Drawer -->
+    <aside id="vaxur-friends-drawer" class="vx-friends-drawer" aria-label="Equipo en línea" hidden></aside>
 
     <!-- Seated Desk Workspace Panel (GitHub + Linear + Firestore Task & Time Tracking) -->
     <aside id="vaxur-desk-panel" class="vx-desk-panel" aria-label="Escritorio de tareas" hidden></aside>
 
-    <!-- In-World / Office Live Chat Panel -->
-    <section id="vaxur-chat-wrap" class="vx-chat-wrap" aria-label="Chat interno" hidden>
+    <!-- Bottom Discreet Matte-Black Technical Status & Live Chat Bar -->
+    <section id="vaxur-chat-wrap" class="vx-chat-wrap is-collapsed" aria-label="Chat Vaxur HQ" hidden>
       <div class="vx-chat-head">
-        <span id="vx-chat-channel-label" class="vx-chat-channel">Chat · Isla VAXUR</span>
-        <button type="button" id="vx-chat-toggle-btn" class="vx-chat-toggle" title="Minimizar / expandir chat" aria-label="Minimizar chat">–</button>
+        <span id="vx-chat-channel-label" class="vx-chat-channel">Chat • Vaxur HQ</span>
+        <button type="button" id="vx-chat-toggle-btn" class="vx-chat-toggle" title="Expandir / minimizar chat" aria-label="Expandir chat">+</button>
       </div>
       <div id="vx-chat-log" class="vx-chat-log" aria-live="polite"></div>
       <form id="vx-chat-form" class="vx-chat-form" autocomplete="off">
@@ -319,7 +333,7 @@
           id="vx-chat-input"
           type="text"
           maxlength="220"
-          placeholder="Escribe en el chat (T)…"
+          placeholder="Escribir en Chat • Vaxur HQ (T)…"
           aria-label="Enviar mensaje de chat"
         />
         <button type="submit" id="vx-chat-send-btn" class="vx-chat-send-btn" title="Enviar mensaje">
@@ -328,22 +342,22 @@
       </form>
     </section>
 
-    <!-- Pointed / Selected Online Player Interaction Card -->
-    <aside id="vaxur-player-card" class="vx-player-card" aria-label="Jugador en línea" hidden></aside>
+    <!-- Pointed / Selected Online Team Member Interaction Card -->
+    <aside id="vaxur-player-card" class="vx-player-card" aria-label="Miembro del equipo" hidden></aside>
 
-    <!-- Interactive Guided Planet Tour Overlay -->
+    <!-- Interactive Guided HQ Tour Overlay -->
     <div id="vaxur-tour-overlay" class="vx-tour-overlay" hidden></div>
 
-    <!-- Clean White Google Sign-In & Minimalist Dynamic Onboarding Gate -->
+    <!-- Matte-Black Technical Login & Minimalist Onboarding Gate -->
     <div id="vaxur-login-gate" class="vx-login-gate" role="dialog" aria-modal="true" aria-labelledby="vx-login-title">
       <div class="vx-ob-card vx-ob-card-sm">
         <div class="vx-login-mark">
           <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
         </div>
-        <div class="vx-login-kicker">VAXUR LAND</div>
-        <h1 id="vx-login-title" class="vx-login-title">Preparando acceso…</h1>
+        <div class="vx-login-kicker">VAXUR // HQ</div>
+        <h1 id="vx-login-title" class="vx-login-title">Inicializando estación…</h1>
         <p class="vx-login-sub">
-          Verificando tu sesión de Google antes de entrar al campus 3D.
+          Verificando tu credencial de Google antes de acceder al cuartel general 3D.
         </p>
       </div>
     </div>

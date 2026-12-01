@@ -442,7 +442,7 @@ export function createWorkspaceUI({
       bodyHtml =
         filteredDir.length > 0
           ? `<div class="vx-friends-section">
-              <div class="vx-friends-section-title">Equipo en VAXUR LAND (${filteredDir.filter((p) => p.online).length} en línea)</div>
+              <div class="vx-friends-section-title">Equipo en VAXUR HQ (${filteredDir.filter((p) => p.online).length} en línea)</div>
               ${filteredDir
                 .map((p) => {
                   const isMe = p.uid === myUid;
@@ -500,21 +500,21 @@ export function createWorkspaceUI({
     friendsDrawerEl.innerHTML = `
       <div class="vx-drawer-head">
         <div>
-          <h3 class="vx-drawer-title">Amigos y Equipo</h3>
-          <p class="vx-drawer-sub">Presencia en directo, solicitudes y chat interno</p>
+          <h3 class="vx-drawer-title">Equipo</h3>
+          <p class="vx-drawer-sub">Presencia en directo, conexiones y mensajería interna</p>
         </div>
         <button type="button" class="vx-icon-close" data-drawer-close aria-label="Cerrar">×</button>
       </div>
       <div class="vx-drawer-tabs">
         <button type="button" class="vx-drawer-tab ${friendsTab === "friends" ? "is-active" : ""}" data-friends-tab="friends">
-          Amigos${friendsState.incoming.length > 0 ? ` (${friendsState.incoming.length})` : ""}
+          Conexiones${friendsState.incoming.length > 0 ? ` (${friendsState.incoming.length})` : ""}
         </button>
         <button type="button" class="vx-drawer-tab ${friendsTab === "directory" ? "is-active" : ""}" data-friends-tab="directory">
-          Directorio Online (${directoryProfiles.filter((p) => p.online).length})
+          Directorio HQ (${directoryProfiles.filter((p) => p.online).length})
         </button>
       </div>
       <div class="vx-drawer-search">
-        <input type="text" id="vx-friends-search-input" class="vx-sf-input" placeholder="Buscar por @usuario, división o tarea..." value="${escapeHtml(friendsSearchQuery)}" />
+        <input type="text" id="vx-friends-search-input" class="vx-sf-input" placeholder="Buscar por @usuario, rol o tarea..." value="${escapeHtml(friendsSearchQuery)}" />
       </div>
       <div class="vx-drawer-body">${bodyHtml}</div>
     `;

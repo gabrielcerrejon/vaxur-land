@@ -372,14 +372,14 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     if (id === "c-vaxur-ai") {
       const r = Math.hypot(x, z + 4);
       if (Math.abs(r - 16) < 0.95) return "#00e599";
-      if (Math.abs(r - 28) < 0.7) return "#ec4899";
+      if (Math.abs(r - 28) < 0.7) return "#cbd5d1";
       if ((x & 7) === 0 || (z & 7) === 0) return "#09100d";
       return ((x >> 3) + (z >> 3)) & 1 ? cfg.floorA : cfg.floorB;
     }
     if (id === "c-vaxur-innova") {
       const r = Math.hypot(x, z + 3);
       if (Math.abs(r - 15) < 0.9) return "#00e599";
-      if (Math.abs(r - 27) < 0.7) return "#ec4899";
+      if (Math.abs(r - 27) < 0.7) return "#cbd5d1";
       if (r < 14.5) return "#12211b";
       return ((x >> 3) + (z >> 3)) & 1 ? cfg.floorA : cfg.floorB;
     }
@@ -471,14 +471,14 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
       { deskId: "studio-desk-2", deskLabel: "Despacho 02 · Brand", sectorLabel: "01 Presencia · GitHub / Linear", gx: -40, gz: -12, facing: "-x", accent: "#00e599" },
       { deskId: "studio-desk-3", deskLabel: "Despacho 03 · Funnel", sectorLabel: "02 Conversión · GitHub / Linear", gx: 40, gz: -36, facing: "-z", accent: "#34d399" },
       { deskId: "studio-desk-4", deskLabel: "Despacho 04 · Bots IA", sectorLabel: "02 Conversión · GitHub / Linear", gx: 40, gz: -12, facing: "+x", accent: "#34d399" },
-      { deskId: "studio-desk-5", deskLabel: "Despacho 05 · Retención", sectorLabel: "03 Fidelización · GitHub / Linear", gx: -40, gz: 26, facing: "-x", accent: "#ec4899" },
+      { deskId: "studio-desk-5", deskLabel: "Despacho 05 · Retención", sectorLabel: "03 Fidelización · GitHub / Linear", gx: -40, gz: 26, facing: "-x", accent: "#cbd5d1" },
       { deskId: "studio-desk-6", deskLabel: "Despacho 06 · Perf", sectorLabel: "04 Optimización · GitHub / Linear", gx: 40, gz: 26, facing: "+x", accent: "#00e599" },
     ],
     "c-vaxur-ai": [
       { deskId: "ai-desk-1", deskLabel: "Puesto AI-01 · Core", sectorLabel: "Arquitectura Neural · GitHub / Linear", gx: -40, gz: -38, facing: "-z", accent: "#00e599" },
       { deskId: "ai-desk-2", deskLabel: "Puesto AI-02 · Eval", sectorLabel: "Benchmarks IA · GitHub / Linear", gx: 40, gz: -38, facing: "-z", accent: "#00e599" },
-      { deskId: "ai-desk-3", deskLabel: "Puesto AI-03 · Train", sectorLabel: "Clúster & Datos · GitHub / Linear", gx: -42, gz: -4, facing: "-x", accent: "#ec4899" },
-      { deskId: "ai-desk-4", deskLabel: "Puesto AI-04 · Agents", sectorLabel: "Agentes Autónomos · GitHub / Linear", gx: 42, gz: -4, facing: "+x", accent: "#ec4899" },
+      { deskId: "ai-desk-3", deskLabel: "Puesto AI-03 · Train", sectorLabel: "Clúster & Datos · GitHub / Linear", gx: -42, gz: -4, facing: "-x", accent: "#cbd5d1" },
+      { deskId: "ai-desk-4", deskLabel: "Puesto AI-04 · Agents", sectorLabel: "Agentes Autónomos · GitHub / Linear", gx: 42, gz: -4, facing: "+x", accent: "#cbd5d1" },
       { deskId: "ai-desk-5", deskLabel: "Puesto AI-05 · Vision", sectorLabel: "Multimodalidad · GitHub / Linear", gx: -40, gz: 28, facing: "-x", accent: "#34d399" },
       { deskId: "ai-desk-6", deskLabel: "Puesto AI-06 · Infra", sectorLabel: "Inferencia · GitHub / Linear", gx: 40, gz: 28, facing: "+x", accent: "#34d399" },
     ],
@@ -487,14 +487,14 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
       { deskId: "innova-desk-2", deskLabel: "Lab 02 · Álgebra", sectorLabel: "Matemáticas IA · GitHub / Linear", gx: 40, gz: -38, facing: "-z", accent: "#00e599" },
       { deskId: "innova-desk-3", deskLabel: "Lab 03 · Simulación", sectorLabel: "Motor Cuántico · GitHub / Linear", gx: -42, gz: -4, facing: "-x", accent: "#10b981" },
       { deskId: "innova-desk-4", deskLabel: "Lab 04 · Geometría", sectorLabel: "Topología · GitHub / Linear", gx: 42, gz: -4, facing: "+x", accent: "#10b981" },
-      { deskId: "innova-desk-5", deskLabel: "Lab 05 · Papers", sectorLabel: "Publicaciones · GitHub / Linear", gx: -40, gz: 28, facing: "-x", accent: "#ec4899" },
-      { deskId: "innova-desk-6", deskLabel: "Lab 06 · Control", sectorLabel: "Acelerador · GitHub / Linear", gx: 40, gz: 28, facing: "+x", accent: "#ec4899" },
+      { deskId: "innova-desk-5", deskLabel: "Lab 05 · Papers", sectorLabel: "Publicaciones · GitHub / Linear", gx: -40, gz: 28, facing: "-x", accent: "#cbd5d1" },
+      { deskId: "innova-desk-6", deskLabel: "Lab 06 · Control", sectorLabel: "Acelerador · GitHub / Linear", gx: 40, gz: 28, facing: "+x", accent: "#cbd5d1" },
     ],
     "c-vaxur-numbers": [
       { deskId: "numbers-desk-1", deskLabel: "Desk Q1 · Equities", sectorLabel: "Radar Bursátil · GitHub / Linear", gx: -40, gz: -38, facing: "-z", accent: "#00e599" },
       { deskId: "numbers-desk-2", deskLabel: "Desk Q2 · Macro", sectorLabel: "Series Temporales · GitHub / Linear", gx: 40, gz: -38, facing: "-z", accent: "#00e599" },
-      { deskId: "numbers-desk-3", deskLabel: "Desk Q3 · Odds", sectorLabel: "Probabilidad & Edge · GitHub / Linear", gx: -42, gz: -4, facing: "-x", accent: "#ec4899" },
-      { deskId: "numbers-desk-4", deskLabel: "Desk Q4 · Kelly", sectorLabel: "Gestión de Riesgo · GitHub / Linear", gx: 42, gz: -4, facing: "+x", accent: "#ec4899" },
+      { deskId: "numbers-desk-3", deskLabel: "Desk Q3 · Odds", sectorLabel: "Probabilidad & Edge · GitHub / Linear", gx: -42, gz: -4, facing: "-x", accent: "#cbd5d1" },
+      { deskId: "numbers-desk-4", deskLabel: "Desk Q4 · Kelly", sectorLabel: "Gestión de Riesgo · GitHub / Linear", gx: 42, gz: -4, facing: "+x", accent: "#cbd5d1" },
       { deskId: "numbers-desk-5", deskLabel: "Desk Q5 · Big Data", sectorLabel: "Pipelines ML · GitHub / Linear", gx: -40, gz: 28, facing: "-x", accent: "#34d399" },
       { deskId: "numbers-desk-6", deskLabel: "Desk Q6 · Signals", sectorLabel: "Backtesting · GitHub / Linear", gx: 40, gz: 28, facing: "+x", accent: "#34d399" },
     ],
@@ -518,7 +518,7 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const pv = new Vox(771);
     pv.box(-4, -3, -4, 0, 3, 0, "#00e599", 0.95);
     pv.box(0, -3, -4, 4, 3, 0, "#10b981", 0.85);
-    pv.box(-4, -3, 0, 0, 3, 4, "#ec4899", 0.9);
+    pv.box(-4, -3, 0, 0, 3, 4, "#cbd5d1", 0.9);
     pv.box(0, -3, 0, 4, 3, 4, "#34d399", 0.9);
     const prismMesh = registerMesh(buildVoxelMesh(pv, { scale: sf, castShadow: false }));
     prismGroup.add(prismMesh);
@@ -560,7 +560,7 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
         label: "Explorar 03 · Fidelización",
         signTitle: "03 · Fidelización",
         signSub: "NFC Local · Email · Feedback · Membresías",
-        accent: "#ec4899",
+        accent: "#cbd5d1",
         gx: -18,
         gz: 20,
         facing: "-z",
@@ -626,8 +626,8 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const outerRingGroup = new THREE.Group();
     const orv = new Vox(811);
     orv.ring("y", 0, -1, 1, 0, 12.5, 10.8, "#00e599", 1.1);
-    orv.sphere(11.6, 0, 0, 1.7, 1.7, 1.7, "#ec4899", 1.35);
-    orv.sphere(-11.6, 0, 0, 1.7, 1.7, 1.7, "#ec4899", 1.35);
+    orv.sphere(11.6, 0, 0, 1.7, 1.7, 1.7, "#cbd5d1", 1.35);
+    orv.sphere(-11.6, 0, 0, 1.7, 1.7, 1.7, "#cbd5d1", 1.35);
     outerRingGroup.add(registerMesh(buildVoxelMesh(orv, { scale: sf, castShadow: false })));
     outerRingGroup.position.set(0, 2.35, -4 * s);
     group.add(outerRingGroup);
@@ -635,7 +635,7 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const innerCoreGroup = new THREE.Group();
     const icv = new Vox(812);
     icv.sphere(0, 0, 0, 5.0, 5.0, 5.0, "#6ee7b7", 1.3);
-    icv.ring("z", 0, 0, -1, 1, 7.8, 6.4, "#ec4899", 1.15);
+    icv.ring("z", 0, 0, -1, 1, 7.8, 6.4, "#cbd5d1", 1.15);
     innerCoreGroup.add(registerMesh(buildVoxelMesh(icv, { scale: sf, castShadow: false })));
     innerCoreGroup.position.set(0, 2.35, -4 * s);
     group.add(innerCoreGroup);
@@ -741,7 +741,7 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const gyroGroup = new THREE.Group();
     const gv = new Vox(831);
     gv.ring("z", 0, 0, -1, 1, 11.0, 9.4, "#00e599", 0.95);
-    gv.ring("x", -1, 1, 0, 0, 8.6, 7.2, "#ec4899", 0.92);
+    gv.ring("x", -1, 1, 0, 0, 8.6, 7.2, "#cbd5d1", 0.92);
     gv.sphere(0, 0, 0, 3.2, 3.2, 3.2, "#0b110f");
     gyroGroup.add(registerMesh(buildVoxelMesh(gv, { scale: sf, castShadow: false })));
     gyroGroup.position.set(0, 2.35, -3 * s);
@@ -750,7 +750,7 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const beamGroup = new THREE.Group();
     const bv = new Vox(832);
     bv.sphere(13.2, 0, 0, 1.6, 1.6, 1.6, "#00e599", 1.35);
-    bv.sphere(-13.2, 0, 0, 1.6, 1.6, 1.6, "#ec4899", 1.35);
+    bv.sphere(-13.2, 0, 0, 1.6, 1.6, 1.6, "#cbd5d1", 1.35);
     beamGroup.add(registerMesh(buildVoxelMesh(bv, { scale: sf, castShadow: false })));
     beamGroup.position.set(0, 1.35, -3 * s);
     group.add(beamGroup);
@@ -841,10 +841,10 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const barsGroup = new THREE.Group();
     const barMeshes = [];
     const barSpecs = [
-      { x: -0.92, col: "#ec4899", baseH: 0.48 },
+      { x: -0.92, col: "#cbd5d1", baseH: 0.48 },
       { x: -0.46, col: "#34d399", baseH: 0.66 },
       { x: 0.0, col: "#00e599", baseH: 0.86 },
-      { x: 0.46, col: "#ec4899", baseH: 0.7 },
+      { x: 0.46, col: "#cbd5d1", baseH: 0.7 },
       { x: 0.92, col: "#00e599", baseH: 1.02 },
     ];
     barSpecs.forEach((bs, idx) => {

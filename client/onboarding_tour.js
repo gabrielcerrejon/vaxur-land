@@ -14,6 +14,21 @@ const ONBOARDING_STORAGE_PREFIX = "vaxur_land_onboarding_v2_";
 
 const DIVISION_CARDS = [
   {
+    id: "ADMIN",
+    title: "ADMIN · Dirección HQ",
+    desc: "Gestión de plataforma, arquitectura y operaciones",
+  },
+  {
+    id: "DEV",
+    title: "DEV · Ingeniería",
+    desc: "Desarrollo de software, sistemas y despliegue",
+  },
+  {
+    id: "SOPORTE",
+    title: "SOPORTE · Operaciones",
+    desc: "Atención técnica, incidencias y continuidad",
+  },
+  {
     id: "Studio",
     title: "VAXUR Studio",
     desc: "Diseño, producto y arquitectura digital",
@@ -26,110 +41,105 @@ const DIVISION_CARDS = [
   {
     id: "Innova",
     title: "VAXUR Innova",
-    desc: "I+D, laboratorio y aceleración tecnológica",
+    desc: "I+D, diseño técnico y prototipado",
   },
   {
     id: "Numbers",
     title: "VAXUR Numbers",
     desc: "Datos, analítica y sistemas cuantitativos",
   },
-  {
-    id: "Explorer",
-    title: "Explorer",
-    desc: "Visitante y exploración libre del campus",
-  },
 ];
 
 const SOLAR_OPTIONS = [
-  { id: "auto", label: "Auto (Madrid)" },
-  { id: "day", label: "Día" },
-  { id: "sunset", label: "Atardecer" },
-  { id: "night", label: "Noche" },
+  { id: "auto", label: "Estudio HQ (Auto)" },
+  { id: "day", label: "Estudio HQ" },
+  { id: "sunset", label: "Grafito" },
+  { id: "night", label: "Nocturno" },
 ];
 
 const TOUR_STEPS = [
   {
     id: "planet",
-    kicker: "01 · EL PLANETA VAXUR LAND",
-    title: "Un campus 3D vivo en tiempo real",
-    body: "Estás sobrevolando la isla de VAXUR LAND. La luz del cielo se sincroniza con la hora solar real de Madrid — puedes cambiar entre Auto, Amanecer, Día, Atardecer o Noche desde el reloj superior izquierdo. En el centro está la Gran Fuente Esmeralda, portal directo a vaxur.es.",
+    kicker: "01 · CUARTEL GENERAL VAXUR // HQ",
+    title: "Plataforma virtual técnica sobre plano CAD 3D",
+    body: "Estás observando el cuartel general de VAXUR HQ desde vista isométrica sobre una plataforma brutalista de hormigón y acero con cuadrícula técnica. En el centro se eleva el monolito luminoso VAXUR // HQ, portal directo a vaxur.es.",
     highlights: [
-      { label: "Reloj Madrid", text: "Cambia la fase solar en directo" },
-      { label: "Fuente Central", text: "Pulsa E o tócala para abrir el portal vaxur.es" },
+      { label: "Iluminación", text: "Alterna Estudio HQ, Grafito, Alba Acero o Nocturno arriba a la izquierda" },
+      { label: "Monolito Central", text: "Pulsa E o haz clic en VAXUR // HQ para abrir el portal" },
     ],
-    focus: { creationId: "c-vaxur-central-fountain", zoom: 1.12 },
+    focus: { creationId: "c-vaxur-central-fountain", zoom: 1.35 },
   },
   {
     id: "offices",
-    kicker: "02 · LAS 4 INSTALACIONES PRINCIPALES",
-    title: "Studio, AI, Innova y Numbers",
-    body: "Alrededor de la plaza central se levantan las 4 sedes de VAXUR. Todas tienen interiores 3D transitables con estaciones interactivas y 6 escritorios de trabajo. Acércate a la fachada de cualquiera y pulsa E (o toca el aviso flotante) para entrar.",
+    kicker: "02 · PABELLONES ARQUITECTÓNICOS",
+    title: "Anfiteatro, Studio, AI e Innova",
+    body: "Alrededor del monolito se articulan el Anfiteatro abierto con pantalla holográfica (Numbers), el Pabellón acristalado de reuniones (Studio), el Laboratorio Neural (AI) y el Estudio de diseño técnico (Innova). Acércate y pulsa E para entrar en cualquiera.",
     officePreviewChips: [
-      { id: "c-vaxur-studio", label: "VAXUR Studio" },
-      { id: "c-vaxur-ai", label: "VAXUR AI" },
-      { id: "c-vaxur-innova", label: "VAXUR Innova" },
-      { id: "c-vaxur-numbers", label: "VAXUR Numbers" },
+      { id: "c-vaxur-numbers", label: "Anfiteatro · Numbers" },
+      { id: "c-vaxur-studio", label: "Pabellón · Studio" },
+      { id: "c-vaxur-ai", label: "Laboratorio · AI" },
+      { id: "c-vaxur-innova", label: "Estudio · Innova" },
     ],
     highlights: [
-      { label: "Entrar / Salir", text: "Pulsa E en la puerta (o botón Salir en móvil)" },
-      { label: "Estaciones", text: "Explora cada panel interactivo dentro de las oficinas" },
+      { label: "Entrar / Salir", text: "Pulsa E en el umbral esmeralda o usa el botón Salir de la sala" },
+      { label: "Vista Interior Pan", text: "Explora cada sala desde arriba con corte automático de muros" },
     ],
-    focus: { creationId: "c-vaxur-studio", zoom: 1.38 },
+    focus: { creationId: "c-vaxur-numbers", zoom: 1.48 },
   },
   {
     id: "controls",
-    kicker: "03 · CONTROLES, EXPLORAR Y 3ª PERSONA",
-    title: "Explora desde arriba o camina en 3ª persona",
-    body: "Alterna arriba entre Explorar (Pan y Orbitar unificados) y Caminar (siempre en 3ª persona). Incluso en vista Explorar puedes mover tu avatar con las flechas o WASD, entrar en las oficinas y cambiar a vista panorámica interior sin salir de la sala. Al hacer zoom in bajarás automáticamente a Caminar.",
+    kicker: "03 · NAVEGACIÓN PAN Y WALK",
+    title: "Control de precisión en ordenador y móvil",
+    body: "Usa el HUD técnico superior para alternar entre Pan (paneo + orbitar con clic derecho o Shift) y Walk (3ª persona). Incluso en vista Pan puedes mover tu avatar con las flechas o WASD, entrar en pabellones y cambiar a vista panorámica interior sin salir de la sala.",
     highlights: [
-      { label: "Explorar", text: "Arrastrar = Pan · Clic der. / Shift = Orbitar · Flechas / WASD = mover avatar · E = entrar / interactuar" },
-      { label: "Caminar y Móvil", text: "3ª persona · Espacio saltar · Esc volver a Explorar (sin salir de la sala) · Joystick táctil en móvil" },
+      { label: "Modo Pan", text: "Arrastrar = Pan · Clic der. / Shift = Orbitar · Flechas / WASD = mover avatar · E = interactuar" },
+      { label: "Modo Walk", text: "3ª persona · Zoom in automático · Esc vuelve a Pan sin sacarte de la sala" },
     ],
-    focus: { creationId: "c-vaxur-ai", zoom: 1.32 },
+    focus: { creationId: "c-vaxur-ai", zoom: 1.45 },
   },
   {
     id: "multiplayer",
-    kicker: "04 · MULTIJUGADOR, CHAT Y AMIGOS",
-    title: "Conecta físicamente con quien esté en línea",
-    body: "Verás a los demás usuarios caminando en tiempo real por la isla y dentro de las oficinas. Apunta o toca cualquier avatar (se iluminará su silueta) para ver su ficha, saludarle, enviar o aceptar amistad o abrir un chat privado 1 a 1.",
+    kicker: "04 · EQUIPO, PRESENCIA Y CHAT",
+    title: "Presencia en directo con roles y auras de estado",
+    body: "Cada miembro del equipo aparece con su rol (ej. ADMIN, DEV, SOPORTE) y una peana luminosa blanca o verde esmeralda según esté activo o en llamada. Abre el panel Equipo arriba o la barra inferior Chat • Vaxur HQ para coordinarte.",
     highlights: [
-      { label: "Chat interno (T)", text: "Canal por isla y por oficina, con bocadillos 3D sobre tu avatar" },
-      { label: "Panel Amigos", text: "Directorio en vivo, solicitudes, chat privado y botón Ir a su sala" },
+      { label: "Chat • Vaxur HQ (T)", text: "Barra inferior discreta con canales por sede y mensajes privados" },
+      { label: "Panel Equipo", text: "Directorio en vivo, conexiones, chat 1 a 1 y botón Ir a su sala" },
     ],
-    focus: { creationId: "c-vaxur-innova", zoom: 1.34 },
+    focus: { creationId: "c-vaxur-innova", zoom: 1.45 },
   },
   {
     id: "voice",
-    kicker: "05 · SALAS DE VOZ POR OFICINA",
-    title: "Audio en directo al estilo Discord",
-    body: "Al entrar en VAXUR Studio, AI, Innova o Numbers se activa automáticamente la sala de voz WebRTC de ese edificio. Habla en directo con los compañeros que estén en tu misma oficina, silencia tu micrófono o ensordece el audio cuando necesites foco.",
+    kicker: "05 · SALAS DE VOZ POR PABELLÓN",
+    title: "Audio espacial por oficina en tiempo real",
+    body: "Al entrar en cualquier pabellón se activa automáticamente su canal de voz WebRTC. El aura bajo tu avatar se ilumina en esmeralda al hablar y puedes silenciar el micrófono o ensordecer audio en un clic.",
     highlights: [
-      { label: "Voz por sala", text: "Solo escuchas a quienes comparten oficina contigo" },
-      { label: "Controles rápidos", text: "Conectar, silenciar micro, ensordecer y estado de voz en vivo" },
+      { label: "Voz por sala", text: "Comunicación aislada para el equipo dentro de tu mismo pabellón" },
+      { label: "Controles rápidos", text: "Conectar, silenciar micro, ensordecer y estado en vivo" },
     ],
-    focus: { creationId: "c-vaxur-numbers", zoom: 1.4 },
+    focus: { creationId: "c-vaxur-studio", zoom: 1.48 },
   },
   {
     id: "coop",
     kicker: "06 · TRABAJO COOPERATIVO, GITHUB Y LINEAR",
-    title: "Siéntate en un escritorio y sincroniza tu trabajo",
-    body: "Dentro de cada oficina hay 6 escritorios ejecutivos. Acércate a una silla y pulsa E para sentarte: abrirás el panel colaborativo donde puedes gestionar tareas en Firestore o conectar repositorios de GitHub Issues y proyectos de Linear con cronómetro de sesión en vivo.",
+    title: "Mesas técnicas sincronizadas con tus repositorios",
+    body: "Dentro de cada pabellón dispones de 6 puestos ejecutivos. Siéntate con E para abrir tu consola colaborativa: gestiona tareas en Firestore o vincula GitHub Issues y Linear con cronómetro de sesión en vivo.",
     highlights: [
-      { label: "GitHub & Linear", text: "Importa issues y asígnalos a tu escritorio actual" },
-      { label: "Estado en equipo", text: "Tu tarea activa y tiempo trabajado aparecen en el Directorio Online" },
+      { label: "GitHub & Linear", text: "Asigna issues en directo a tu estación de trabajo" },
+      { label: "Visibilidad de equipo", text: "Tu tarea activa y sala aparecen en el directorio Equipo" },
     ],
-    focus: { creationId: "c-vaxur-studio", zoom: 1.56 },
+    focus: { creationId: "c-vaxur-innova", zoom: 1.56 },
   },
   {
     id: "progression",
-    kicker: "07 · PARCELAS, VEHÍCULOS Y PROGRESIÓN",
-    title: "Explora la isla y sube tu nivel VAXUR",
-    body: "Rodeando el campus descubrirás 8 Parcelas de Proyecto VAXUR, monumentos y vehículos transitables. Explorar instalaciones y registrar sesiones suma XP y sube tu Nivel, guardado en tu Perfil (arriba-derecha) junto a tu avatar 3D y tu historial de actividad.",
+    kicker: "07 · CABINAS FOCUS Y PERFIL",
+    title: "Cabinas acristaladas individuales listas para trabajar",
+    body: "En el perímetro del plano CAD encontrarás 8 cabinas individuales acristaladas para proyectos y trabajo en foco. Edita tu perfil, rol y apariencia desde la barra superior en cualquier momento.",
     highlights: [
-      { label: "Perfil en la nube", text: "Cambia tu avatar, división o repite esta guía cuando quieras" },
-      { label: "Todo listo", text: "Pulsa Finalizar para iniciar el descenso a VAXUR LAND" },
+      { label: "Perfil técnico", text: "Actualiza tu nombre, rol, vestimenta o repite esta guía" },
+      { label: "Listo para entrar", text: "Pulsa Finalizar para iniciar el acceso a VAXUR HQ" },
     ],
-    focus: { creationId: "c-vaxur-project-plot-01", zoom: 1.25 },
+    focus: { creationId: "c-vaxur-project-plot-01", zoom: 1.42 },
   },
 ];
 
@@ -357,7 +367,7 @@ export function createOnboardingAndTourController({
           <div class="vx-login-mark">
             <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
           </div>
-          <div class="vx-login-kicker">VAXUR LAND</div>
+          <div class="vx-login-kicker">VAXUR HQ</div>
           <h1 class="vx-login-title">Preparando acceso…</h1>
           <p class="vx-login-sub">Verificando tu sesión de Google antes de entrar al campus 3D.</p>
           <div class="vx-ob-loader" aria-hidden="true"><span class="pill-spinner"></span></div>
@@ -374,7 +384,7 @@ export function createOnboardingAndTourController({
             <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
           </div>
           <div class="vx-login-kicker">INNOVACIÓN · DESARROLLO · FUTURO</div>
-          <h1 id="vx-login-title" class="vx-login-title">Bienvenido a VAXUR LAND</h1>
+          <h1 id="vx-login-title" class="vx-login-title">Bienvenido a VAXUR HQ</h1>
           <p class="vx-login-sub">
             Inicia sesión con tu cuenta de Google para crear tu perfil, configurar tu avatar 3D y explorar la tierra de VAXUR.
           </p>
@@ -810,7 +820,7 @@ export function createOnboardingAndTourController({
       : "";
 
     tourEl.innerHTML = `
-      <div class="vx-tour-card" role="dialog" aria-label="Guía de VAXUR LAND">
+      <div class="vx-tour-card" role="dialog" aria-label="Guía de VAXUR HQ">
         <div class="vx-tour-top">
           <span class="vx-tour-kicker">${escapeHtml(step.kicker)}</span>
           <span class="vx-tour-counter">${tourStep + 1} / ${TOUR_STEPS.length}</span>

@@ -5648,3 +5648,879 @@ body[data-og-capture="1"] .vx-tour-overlay {
 
 
 
+
+/* ==========================================================================
+   VAXUR HQ — Matte-Black 1px Technical CAD Interface Theme (branch: new-view)
+   Palette: Matte Black (#0a0d0f), Graphite (#141a1d), Crisp White (#eef2f1),
+   Emerald Accent (#10b981 / #34d399), 1px Technical Hairlines.
+   ========================================================================== */
+
+body.vaxur-hq-theme {
+  --hq-bg: #080b0d;
+  --hq-surface: rgba(10, 14, 16, 0.90);
+  --hq-surface-solid: #0c1012;
+  --hq-surface-elevated: #12181b;
+  --hq-surface-hover: #182024;
+  --hq-border: rgba(255, 255, 255, 0.11);
+  --hq-border-strong: rgba(255, 255, 255, 0.22);
+  --hq-border-emerald: rgba(52, 211, 153, 0.42);
+  --hq-ink: #eef3f1;
+  --hq-ink-muted: #8b9895;
+  --hq-ink-subtle: #64716e;
+  --hq-emerald: #10b981;
+  --hq-emerald-bright: #34d399;
+  --hq-emerald-soft: rgba(16, 185, 129, 0.14);
+  --hq-danger: #ef4444;
+  --hq-shadow: 0 12px 32px rgba(0, 0, 0, 0.52);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Override legacy variables so all subcomponents inherit matte-black CAD tones */
+  --white: #0c1012;
+  --ink: #eef3f1;
+  --ink-muted: #8b9895;
+  --ink-subtle: #64716e;
+  --border: rgba(255, 255, 255, 0.11);
+  --border-strong: rgba(255, 255, 255, 0.22);
+  --surface-soft: #12181b;
+  --hud-glass: rgba(10, 14, 16, 0.90);
+  --hud-glass-strong: rgba(11, 15, 18, 0.95);
+  --hud-border: rgba(255, 255, 255, 0.12);
+  --hud-ink: #eef3f1;
+  --hud-ink-muted: #8b9895;
+  --hud-active-bg: #10b981;
+  --hud-active-ink: #05110c;
+  --hud-shadow: 0 10px 28px rgba(0, 0, 0, 0.48);
+
+  background: var(--hq-bg);
+  color: var(--hq-ink);
+  font-family: var(--font-sans);
+}
+
+/* ── Top-Left Technical Brand Bar ("VAXUR HQ  +") ─────────────────────────── */
+body.vaxur-hq-theme .hq-brand-cluster {
+  position: fixed;
+  top: max(14px, env(safe-area-inset-top, 14px));
+  left: max(14px, env(safe-area-inset-left, 14px));
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.vaxur-hq-theme[data-og-capture="1"] .hq-brand-cluster,
+body.vaxur-hq-theme[data-login-gate="1"] .hq-brand-cluster {
+  display: none !important;
+}
+
+body.vaxur-hq-theme .hq-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  min-height: 40px;
+  padding: 5px 7px 5px 15px;
+  background: var(--hq-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--hq-border);
+  border-radius: 11px;
+  box-shadow: var(--hq-shadow);
+}
+
+body.vaxur-hq-theme .hq-brand-wordmark {
+  font-family: var(--font-sans);
+  font-size: 0.88rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--hq-emerald-bright);
+  white-space: nowrap;
+}
+
+body.vaxur-hq-theme .hq-icon-plus-btn {
+  appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--hq-ink);
+  font-family: var(--font-mono);
+  font-size: 1rem;
+  font-weight: 500;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+body.vaxur-hq-theme .hq-icon-plus-btn:hover {
+  background: var(--hq-emerald-soft);
+  border-color: var(--hq-border-emerald);
+  color: var(--hq-emerald-bright);
+}
+
+body.vaxur-hq-theme .madrid-time-btn {
+  position: static;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+  background: var(--hq-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  box-shadow: var(--hq-shadow);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+body.vaxur-hq-theme .madrid-time-btn:hover {
+  background: var(--hq-surface-hover);
+  border-color: var(--hq-border-strong);
+  transform: none;
+}
+
+body.vaxur-hq-theme .madrid-time-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hq-emerald-bright);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+}
+
+body.vaxur-hq-theme .madrid-phase-label {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--hq-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  font-weight: 500;
+}
+
+/* ── Top-Right Technical Navigation Bar (Pan | Walk | Compass | Equipo | Profile) */
+body.vaxur-hq-theme .cam-controls {
+  top: max(14px, env(safe-area-inset-top, 14px));
+  right: max(14px, env(safe-area-inset-right, 14px));
+  gap: 7px;
+}
+
+body.vaxur-hq-theme .cam-mode-group {
+  background: var(--hq-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--hq-border);
+  border-radius: 11px;
+  padding: 4px;
+  gap: 4px;
+  min-height: 40px;
+  box-shadow: var(--hq-shadow);
+}
+
+body.vaxur-hq-theme .cam-mode-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hq-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  gap: 6px;
+}
+
+body.vaxur-hq-theme .cam-mode-btn:hover:not(.is-active) {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .cam-mode-btn.is-active {
+  background: var(--hq-emerald);
+  color: #05110c;
+  font-weight: 700;
+  box-shadow: 0 0 14px rgba(16, 185, 129, 0.28);
+}
+
+body.vaxur-hq-theme .cam-recenter-btn,
+body.vaxur-hq-theme .online-pill {
+  min-height: 40px;
+  border-radius: 11px;
+  background: var(--hq-surface);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  padding: 0 12px;
+  box-shadow: var(--hq-shadow);
+}
+
+body.vaxur-hq-theme .cam-recenter-btn:hover {
+  background: var(--hq-surface-hover);
+  border-color: var(--hq-border-strong);
+  color: #ffffff;
+  transform: none;
+}
+
+body.vaxur-hq-theme .hq-compass-btn {
+  width: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+body.vaxur-hq-theme .cam-avatar-btn {
+  padding: 0 12px 0 8px;
+  gap: 7px;
+  font-family: var(--font-sans);
+}
+
+body.vaxur-hq-theme .hq-profile-name {
+  color: var(--hq-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+body.vaxur-hq-theme .hq-profile-sep {
+  color: var(--hq-ink-subtle);
+  font-size: 0.75rem;
+}
+
+body.vaxur-hq-theme .hq-profile-role {
+  color: var(--hq-emerald-bright);
+  font-family: var(--font-mono);
+  font-size: 0.71rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+body.vaxur-hq-theme .profile-btn-img {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1px solid rgba(52, 211, 153, 0.45);
+}
+
+body.vaxur-hq-theme .avatar-swatch-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+
+body.vaxur-hq-theme .friends-badge {
+  background: var(--hq-emerald);
+  color: #05110c;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .online-pill {
+  gap: 6px;
+  padding: 0 11px;
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .live-dot {
+  background: var(--hq-emerald-bright);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.75);
+}
+
+/* ── Bottom Discreet Technical Status & Chat Bar ("Chat • Vaxur HQ   +") ──── */
+body.vaxur-hq-theme .vx-chat-wrap,
+body.vaxur-hq-theme[data-in-interior="1"] .vx-chat-wrap {
+  position: fixed;
+  top: auto;
+  left: 50%;
+  right: auto;
+  bottom: max(14px, env(safe-area-inset-bottom, 14px));
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 28px));
+  z-index: 22;
+  background: var(--hq-surface);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--hq-border);
+  border-radius: 13px;
+  padding: 8px 10px;
+  box-shadow: var(--hq-shadow);
+}
+
+body.vaxur-hq-theme .vx-chat-wrap.is-collapsed,
+body.vaxur-hq-theme[data-in-interior="1"] .vx-chat-wrap.is-collapsed {
+  padding: 6px 10px 6px 16px;
+}
+
+body.vaxur-hq-theme .vx-chat-head {
+  min-height: 30px;
+  cursor: pointer;
+}
+
+body.vaxur-hq-theme .vx-chat-channel {
+  font-family: var(--font-sans);
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--hq-emerald-bright);
+}
+
+body.vaxur-hq-theme .vx-chat-toggle {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--hq-ink);
+  font-family: var(--font-mono);
+  font-size: 0.96rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+body.vaxur-hq-theme .vx-chat-toggle:hover {
+  background: var(--hq-emerald-soft);
+  border-color: var(--hq-border-emerald);
+  color: var(--hq-emerald-bright);
+}
+
+body.vaxur-hq-theme .vx-chat-log {
+  margin-top: 8px;
+  padding: 8px 6px;
+  max-height: 185px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-chat-msg {
+  color: var(--hq-ink);
+  font-size: 0.82rem;
+}
+
+body.vaxur-hq-theme .vx-chat-msg strong {
+  color: var(--hq-emerald-bright);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+}
+
+body.vaxur-hq-theme .vx-chat-empty {
+  color: var(--hq-ink-muted);
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+}
+
+body.vaxur-hq-theme .vx-chat-form {
+  margin-top: 6px;
+  gap: 7px;
+}
+
+body.vaxur-hq-theme .vx-chat-form input {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hq-border);
+  border-radius: 9px;
+  color: var(--hq-ink);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
+}
+
+body.vaxur-hq-theme .vx-chat-form input::placeholder {
+  color: var(--hq-ink-subtle);
+}
+
+body.vaxur-hq-theme .vx-chat-form input:focus {
+  border-color: var(--hq-border-emerald);
+  background: rgba(16, 185, 129, 0.06);
+  outline: none;
+}
+
+body.vaxur-hq-theme .vx-chat-send-btn {
+  background: var(--hq-emerald);
+  color: #05110c;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .vx-chat-send-btn:hover {
+  background: var(--hq-emerald-bright);
+}
+
+/* ── Prompts, Hover Cards, Toasts & Mobile Controls ───────────────────────── */
+body.vaxur-hq-theme .interact-prompt {
+  bottom: max(70px, calc(env(safe-area-inset-bottom, 0px) + 70px));
+  background: var(--hq-surface-solid);
+  border: 1px solid var(--hq-border-emerald);
+  border-radius: 11px;
+  color: var(--hq-ink);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  box-shadow: var(--hq-shadow);
+}
+
+body.vaxur-hq-theme .interact-key {
+  background: var(--hq-emerald);
+  color: #05110c;
+  border: none;
+  border-radius: 6px;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .walk-esc-hint,
+body.vaxur-hq-theme .hover-card,
+body.vaxur-hq-theme .weave-toast,
+body.vaxur-hq-theme .dock-pill,
+body.vaxur-hq-theme .bottom-builder,
+body.vaxur-hq-theme .vx-player-card {
+  background: var(--hq-surface-solid);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--hq-border);
+  border-radius: 12px;
+  color: var(--hq-ink);
+  box-shadow: var(--hq-shadow);
+}
+
+body.vaxur-hq-theme .walk-esc-key {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--hq-emerald-bright);
+  font-family: var(--font-mono);
+}
+
+body.vaxur-hq-theme .hover-name {
+  color: var(--hq-ink);
+  font-weight: 600;
+}
+
+body.vaxur-hq-theme .hover-status,
+body.vaxur-hq-theme .hover-feed {
+  color: var(--hq-ink-muted);
+}
+
+body.vaxur-hq-theme .bottom-dock {
+  bottom: max(70px, calc(env(safe-area-inset-bottom, 0px) + 70px));
+}
+
+body.vaxur-hq-theme .bottom-builder textarea {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .primary-btn {
+  background: var(--hq-emerald);
+  color: #05110c;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .mobile-action-pad {
+  bottom: max(70px, calc(env(safe-area-inset-bottom, 0px) + 70px));
+}
+
+body.vaxur-hq-theme .mobile-action-btn,
+body.vaxur-hq-theme .mobile-action-pill {
+  background: var(--hq-surface);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+  font-family: var(--font-mono);
+}
+
+body.vaxur-hq-theme .mobile-action-btn.is-primary {
+  background: var(--hq-emerald);
+  border-color: var(--hq-emerald);
+  color: #05110c;
+}
+
+body.vaxur-hq-theme .mobile-action-pill:hover {
+  border-color: var(--hq-border-emerald);
+  color: var(--hq-emerald-bright);
+}
+
+body.vaxur-hq-theme .walk-joystick {
+  bottom: max(72px, calc(env(safe-area-inset-bottom, 0px) + 72px));
+  background: rgba(10, 14, 16, 0.72);
+  border: 1px solid var(--hq-border);
+}
+
+body.vaxur-hq-theme .walk-joy-chevron {
+  stroke: #eef3f1;
+}
+
+/* ── Equipo Drawer, Voice Dock, Desk Panel, Profile Modal & Station Modals ── */
+body.vaxur-hq-theme .vx-friends-drawer,
+body.vaxur-hq-theme .vx-voice-dock,
+body.vaxur-hq-theme .vx-desk-panel,
+body.vaxur-hq-theme .avatar-dialog,
+body.vaxur-hq-theme .vx-station-card {
+  background: var(--hq-surface-solid);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68);
+}
+
+body.vaxur-hq-theme .vx-voice-dock {
+  bottom: max(70px, calc(env(safe-area-inset-bottom, 0px) + 70px));
+}
+
+body.vaxur-hq-theme .vx-drawer-head,
+body.vaxur-hq-theme .vx-drawer-tabs,
+body.vaxur-hq-theme .vx-drawer-search,
+body.vaxur-hq-theme .vx-desk-head,
+body.vaxur-hq-theme .vx-desk-tabs {
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+body.vaxur-hq-theme .vx-drawer-title,
+body.vaxur-hq-theme .vx-desk-title,
+body.vaxur-hq-theme .vx-friend-name,
+body.vaxur-hq-theme .vx-player-card-name,
+body.vaxur-hq-theme .vx-prof-display-name,
+body.vaxur-hq-theme .vx-station-title {
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-drawer-sub,
+body.vaxur-hq-theme .vx-friend-sub,
+body.vaxur-hq-theme .vx-friends-section-title,
+body.vaxur-hq-theme .vx-friends-empty,
+body.vaxur-hq-theme .vx-player-card-meta,
+body.vaxur-hq-theme .vx-prof-email,
+body.vaxur-hq-theme .vx-prof-xp-text {
+  color: var(--hq-ink-muted);
+}
+
+body.vaxur-hq-theme .vx-drawer-tab,
+body.vaxur-hq-theme .vx-desk-tab,
+body.vaxur-hq-theme .cb-tab-btn,
+body.vaxur-hq-theme .vx-station-tab {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--hq-ink-muted);
+  font-family: var(--font-mono);
+}
+
+body.vaxur-hq-theme .vx-drawer-tab.is-active,
+body.vaxur-hq-theme .vx-desk-tab.is-active,
+body.vaxur-hq-theme .cb-tab-btn.is-active,
+body.vaxur-hq-theme .vx-station-tab.is-active {
+  background: var(--hq-emerald);
+  border-color: var(--hq-emerald);
+  color: #05110c;
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .vx-sf-input,
+body.vaxur-hq-theme .cb-name-input,
+body.vaxur-hq-theme .vx-dm-form input,
+body.vaxur-hq-theme .vx-desk-form input,
+body.vaxur-hq-theme .vx-desk-form select,
+body.vaxur-hq-theme .vx-ob-input {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-sf-input:focus,
+body.vaxur-hq-theme .cb-name-input:focus,
+body.vaxur-hq-theme .vx-ob-input:focus {
+  border-color: var(--hq-border-emerald);
+  background: rgba(16, 185, 129, 0.06);
+  outline: none;
+}
+
+body.vaxur-hq-theme .vx-friend-card,
+body.vaxur-hq-theme .vx-task-card,
+body.vaxur-hq-theme .vx-dm-msg,
+body.vaxur-hq-theme .vx-prof-card,
+body.vaxur-hq-theme .vx-station-block {
+  background: var(--hq-surface-elevated);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-dm-msg.is-me {
+  background: rgba(16, 185, 129, 0.16);
+  border-color: var(--hq-border-emerald);
+  color: #eef3f1;
+}
+
+body.vaxur-hq-theme .vx-btn-primary,
+body.vaxur-hq-theme .vx-voice-btn.is-primary,
+body.vaxur-hq-theme .vx-player-card-btn.is-primary,
+body.vaxur-hq-theme .cb-btn-primary {
+  background: var(--hq-emerald);
+  border: 1px solid var(--hq-emerald);
+  color: #05110c;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .vx-btn-ghost,
+body.vaxur-hq-theme .vx-voice-btn,
+body.vaxur-hq-theme .vx-player-card-btn,
+body.vaxur-hq-theme .cb-btn-secondary,
+body.vaxur-hq-theme .vx-icon-close,
+body.vaxur-hq-theme .cb-close-btn {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-prof-div-badge,
+body.vaxur-hq-theme .vx-prof-level-tag {
+  background: var(--hq-emerald-soft);
+  border: 1px solid var(--hq-border-emerald);
+  color: var(--hq-emerald-bright);
+  font-family: var(--font-mono);
+}
+
+body.vaxur-hq-theme .vx-prof-xp-track {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+body.vaxur-hq-theme .vx-prof-xp-fill {
+  background: var(--hq-emerald);
+}
+
+body.vaxur-hq-theme .cb-stage {
+  background: radial-gradient(circle at 50% 42%, #182321 0%, #0b0f11 100%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+body.vaxur-hq-theme .cb-panel,
+body.vaxur-hq-theme .cb-footer {
+  background: var(--hq-surface-solid);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+body.vaxur-hq-theme .cb-chip-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink-muted);
+}
+
+body.vaxur-hq-theme .cb-chip-btn.is-active {
+  background: var(--hq-emerald);
+  border-color: var(--hq-emerald);
+  color: #05110c;
+  font-weight: 700;
+}
+
+/* ── Matte-Black 1px Login Gate, Onboarding Wizard & Guided HQ Tour ──────── */
+body.vaxur-hq-theme .vx-login-gate {
+  background: rgba(6, 9, 11, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+body.vaxur-hq-theme .vx-ob-card,
+body.vaxur-hq-theme .vx-tour-card {
+  background: rgba(11, 15, 17, 0.96);
+  border: 1px solid var(--hq-border);
+  border-radius: 16px;
+  color: var(--hq-ink);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.74);
+}
+
+body.vaxur-hq-theme .vx-login-kicker,
+body.vaxur-hq-theme .vx-ob-step-kicker,
+body.vaxur-hq-theme .vx-tour-kicker {
+  color: var(--hq-emerald-bright);
+  font-family: var(--font-mono);
+  letter-spacing: 0.1em;
+}
+
+body.vaxur-hq-theme .vx-login-title,
+body.vaxur-hq-theme .vx-ob-title,
+body.vaxur-hq-theme .vx-tour-title {
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-login-sub,
+body.vaxur-hq-theme .vx-ob-sub,
+body.vaxur-hq-theme .vx-tour-body,
+body.vaxur-hq-theme .vx-ob-label,
+body.vaxur-hq-theme .vx-ob-step-count,
+body.vaxur-hq-theme .vx-tour-counter {
+  color: var(--hq-ink-muted);
+}
+
+body.vaxur-hq-theme .vx-login-mark {
+  background: var(--hq-surface-elevated);
+  border: 1px solid var(--hq-border-emerald);
+}
+
+body.vaxur-hq-theme .vx-ob-google-btn,
+body.vaxur-hq-theme .vx-ob-btn-primary {
+  background: var(--hq-emerald);
+  border: 1px solid var(--hq-emerald);
+  color: #05110c;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+body.vaxur-hq-theme .vx-ob-google-btn:hover,
+body.vaxur-hq-theme .vx-ob-btn-primary:hover {
+  background: var(--hq-emerald-bright);
+}
+
+body.vaxur-hq-theme .vx-ob-btn-ghost,
+body.vaxur-hq-theme .vx-ob-div-card,
+body.vaxur-hq-theme .vx-ob-seg-btn,
+body.vaxur-hq-theme .vx-tour-highlight,
+body.vaxur-hq-theme .vx-tour-chip {
+  background: var(--hq-surface-elevated);
+  border: 1px solid var(--hq-border);
+  color: var(--hq-ink);
+}
+
+body.vaxur-hq-theme .vx-ob-div-card.is-selected,
+body.vaxur-hq-theme .vx-ob-seg-btn.is-active,
+body.vaxur-hq-theme .vx-tour-chip.is-active {
+  background: var(--hq-emerald-soft);
+  border-color: var(--hq-emerald);
+  color: var(--hq-emerald-bright);
+}
+
+body.vaxur-hq-theme .vx-ob-div-desc,
+body.vaxur-hq-theme .vx-tour-highlight span {
+  color: var(--hq-ink-muted);
+}
+
+body.vaxur-hq-theme .vx-tour-highlight strong {
+  color: var(--hq-emerald-bright);
+  font-family: var(--font-mono);
+}
+
+body.vaxur-hq-theme .vx-ob-progress-track,
+body.vaxur-hq-theme .vx-tour-dots span {
+  background: rgba(255, 255, 255, 0.10);
+}
+
+body.vaxur-hq-theme .vx-ob-progress-fill,
+body.vaxur-hq-theme .vx-tour-dots span.is-active {
+  background: var(--hq-emerald);
+}
+
+body.vaxur-hq-theme .vx-ob-avatar-stage {
+  background: radial-gradient(circle at 50% 42%, #192522 0%, #0b0f11 100%);
+  border: 1px solid var(--hq-border);
+}
+
+/* ── Responsive Mobile Portrait & Landscape Alignment (Matches image.png) ─── */
+@media (max-width: 820px) {
+  body.vaxur-hq-theme .cam-controls {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: max(8px, env(safe-area-inset-left, 8px));
+    right: max(8px, env(safe-area-inset-right, 8px));
+    justify-content: center;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+
+  body.vaxur-hq-theme .cam-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  body.vaxur-hq-theme .hq-brand-cluster {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 48px);
+    left: max(8px, env(safe-area-inset-left, 8px));
+    right: max(8px, env(safe-area-inset-right, 8px));
+    justify-content: space-between;
+  }
+
+  body.vaxur-hq-theme .hq-brand-pill {
+    min-height: 36px;
+    padding: 4px 6px 4px 12px;
+    gap: 12px;
+  }
+
+  body.vaxur-hq-theme .madrid-time-btn {
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 0.68rem;
+  }
+
+  body.vaxur-hq-theme .cam-mode-group,
+  body.vaxur-hq-theme .cam-recenter-btn,
+  body.vaxur-hq-theme .online-pill {
+    min-height: 36px;
+    flex-shrink: 0;
+  }
+
+  body.vaxur-hq-theme .hq-compass-btn {
+    width: 36px;
+  }
+
+  body.vaxur-hq-theme .cam-mode-btn {
+    min-height: 28px;
+    padding: 0 9px;
+    font-size: 0.72rem;
+  }
+
+  body.vaxur-hq-theme .vx-chat-wrap,
+  body.vaxur-hq-theme[data-in-interior="1"] .vx-chat-wrap,
+  body.vaxur-hq-theme[data-walk-mobile="1"] .vx-chat-wrap {
+    top: auto;
+    left: max(10px, env(safe-area-inset-left, 10px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    bottom: max(10px, env(safe-area-inset-bottom, 10px));
+    transform: none;
+    width: auto;
+  }
+
+  body.vaxur-hq-theme .walk-joystick {
+    bottom: max(68px, calc(env(safe-area-inset-bottom, 0px) + 68px));
+  }
+
+  body.vaxur-hq-theme .mobile-action-pad {
+    bottom: max(68px, calc(env(safe-area-inset-bottom, 0px) + 68px));
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  body.vaxur-hq-theme .hq-brand-cluster {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: max(10px, env(safe-area-inset-left, 10px));
+    right: auto;
+  }
+
+  body.vaxur-hq-theme .madrid-time-btn {
+    display: none;
+  }
+
+  body.vaxur-hq-theme .cam-controls {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 10px));
+  }
+
+  body.vaxur-hq-theme .vx-chat-wrap,
+  body.vaxur-hq-theme[data-in-interior="1"] .vx-chat-wrap,
+  body.vaxur-hq-theme[data-walk-mobile="1"] .vx-chat-wrap {
+    width: min(360px, 50vw);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+  }
+}

@@ -1383,22 +1383,38 @@ export function createInteriorAndTransitSystem({
     while (doorwayBeaconsGroup.children.length) {
       doorwayBeaconsGroup.remove(doorwayBeaconsGroup.children[0]);
     }
-    const sharedLayer3Mat = getVoxelMaterialForLayer(3);
+    const baseMat = new THREE.MeshStandardMaterial({
+      color: 0x0d1215,
+      roughness: 0.45,
+      metalness: 0.65,
+    });
+    const stripMat = new THREE.MeshBasicMaterial({
+      color: 0x34d399,
+      transparent: true,
+      opacity: 0.85,
+    });
+    const padGeo = new THREE.BoxGeometry(2.8, 0.03, 0.72);
+    const lineGeo = new THREE.BoxGeometry(2.4, 0.04, 0.08);
 
     for (const ent of enterable) {
       const trig = getBuildingDoorwayTrigger(ent);
       if (!trig) continue;
-      const m = new THREE.Mesh(doorMatGeo, sharedLayer3Mat);
-      m.castShadow = false;
-      m.receiveShadow = true;
+      const g = new THREE.Group();
+      const pad = new THREE.Mesh(padGeo, baseMat);
+      pad.receiveShadow = true;
+      g.add(pad);
+      const line = new THREE.Mesh(lineGeo, stripMat);
+      line.position.set(0, 0.015, 0.24);
+      g.add(line);
+
       const frontX = Math.sin(trig.buildingYaw);
       const frontZ = Math.cos(trig.buildingYaw);
-      const matDist = trig.footprintRadius + 0.42;
-      m.position.set(ent.x + frontX * matDist, 0.014, ent.z + frontZ * matDist);
-      m.rotation.y = trig.buildingYaw;
-      m.matrixAutoUpdate = false;
-      m.updateMatrix();
-      doorwayBeaconsGroup.add(m);
+      const matDist = trig.footprintRadius + 0.48;
+      g.position.set(ent.x + frontX * matDist, 0.018, ent.z + frontZ * matDist);
+      g.rotation.y = trig.buildingYaw;
+      g.matrixAutoUpdate = false;
+      g.updateMatrix();
+      doorwayBeaconsGroup.add(g);
     }
   }
 

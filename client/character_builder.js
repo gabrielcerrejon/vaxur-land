@@ -137,16 +137,16 @@ export function createCharacterBuilderController({
               <div class="vx-prof-email">Sin iniciar sesión</div>
             </div>
           </div>
-          <span class="vx-prof-div-badge">Explorer</span>
+          <span class="vx-prof-div-badge">ADMIN</span>
         </div>
         <canvas class="cb-preview-canvas" aria-label="Vista 3D de tu perfil"></canvas>
         <div class="vx-prof-xp-bar-wrap">
           <div class="vx-prof-xp-meta">
-            <span class="vx-prof-level-tag">NVL 1</span>
-            <span class="vx-prof-xp-text">0 / 100 XP</span>
+            <span class="vx-prof-level-tag">VAXUR // HQ</span>
+            <span class="vx-prof-xp-text">PERFIL ACTIVO</span>
           </div>
           <div class="vx-prof-xp-track">
-            <div class="vx-prof-xp-fill" style="width: 4%"></div>
+            <div class="vx-prof-xp-fill" style="width: 100%"></div>
           </div>
         </div>
       </div>
@@ -157,7 +157,7 @@ export function createCharacterBuilderController({
             id="cb-name-input"
             name="characterName"
             class="cb-name-input"
-            placeholder="Nombre en VAXUR LAND"
+            placeholder="Nombre en VAXUR HQ"
             maxlength="24"
             aria-label="Nombre de perfil"
             autocomplete="off"
@@ -228,7 +228,11 @@ export function createCharacterBuilderController({
     const cleanName = (profileMeta.displayName || draft.name || "VAXUR Member").trim();
     if (profDisplayNameEl) profDisplayNameEl.textContent = cleanName;
     if (profEmailEl) profEmailEl.textContent = profileMeta.email || "Cuenta de Google conectada";
-    if (profDivBadgeEl) profDivBadgeEl.textContent = profileMeta.division || "Explorer";
+    const roleBadge =
+      !profileMeta.division || profileMeta.division.toLowerCase() === "explorer"
+        ? "ADMIN"
+        : String(profileMeta.division).toUpperCase();
+    if (profDivBadgeEl) profDivBadgeEl.textContent = roleBadge;
 
     if (profileMeta.photoURL && profAvatarImg) {
       profAvatarImg.src = profileMeta.photoURL;
@@ -242,12 +246,9 @@ export function createCharacterBuilderController({
       }
     }
 
-    const lvl = Math.max(1, Number(profileMeta.level) || 1);
-    const totalXp = Math.max(0, Number(profileMeta.xp) || 0);
-    const xpInLevel = totalXp % 100;
-    if (profLevelTagEl) profLevelTagEl.textContent = `NVL ${lvl}`;
-    if (profXpTextEl) profXpTextEl.textContent = `${xpInLevel} / 100 XP`;
-    if (profXpFillEl) profXpFillEl.style.width = `${Math.max(4, Math.min(100, xpInLevel))}%`;
+    if (profLevelTagEl) profLevelTagEl.textContent = "VAXUR // HQ";
+    if (profXpTextEl) profXpTextEl.textContent = `ROL · ${roleBadge}`;
+    if (profXpFillEl) profXpFillEl.style.width = "100%";
   }
 
   // ---------------- Dedicated Mini 3D Preview Stage ----------------

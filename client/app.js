@@ -67,7 +67,7 @@ const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
 const profileBtnLabel = document.getElementById("profile-btn-label");
-const profileBtnLvl = document.getElementById("profile-btn-lvl");
+const profileBtnRole = document.getElementById("profile-btn-role");
 const onlinePill = document.getElementById("online-pill");
 const onlineCountEl = document.getElementById("online-count");
 const interactPromptBtn = document.getElementById("interact-prompt");
@@ -113,13 +113,10 @@ function syncMadridTimeBadge(info) {
   }
   madridTimeBtn.hidden = false;
   if (madridTimeLabel) {
-    madridTimeLabel.textContent = `MADRID ${info.timeText || "--:--"}`;
+    madridTimeLabel.textContent = `MAD ${info.timeText || "--:--"}`;
   }
   if (madridPhaseLabel) {
-    madridPhaseLabel.textContent =
-      info.override && info.override !== "auto"
-        ? `${info.phaseLabel} (Vista)`
-        : info.phaseLabel || "Auto";
+    madridPhaseLabel.textContent = info.phaseLabel || "Estudio HQ";
   }
 }
 
@@ -282,6 +279,12 @@ function syncAvatarSwatchDot(app) {
   avatarSwatchDot.style.backgroundColor = swatchColor;
 }
 
+function resolveProfileRoleTag(profile) {
+  const raw = String(profile?.role || profile?.division || "").trim();
+  if (!raw || raw.toLowerCase() === "explorer") return "ADMIN";
+  return raw.slice(0, 14).toUpperCase();
+}
+
 function syncProfileButtonUI(profile) {
   if (profile && profile.photoURL && profileBtnImg) {
     profileBtnImg.src = profile.photoURL;
@@ -291,18 +294,21 @@ function syncProfileButtonUI(profile) {
     if (profileBtnImg) profileBtnImg.hidden = true;
     if (avatarSwatchDot) avatarSwatchDot.hidden = false;
   }
+  const displayName =
+    profile?.appearance?.name ||
+    profile?.displayName ||
+    "Vaxur ADMIN";
+  const roleTag = resolveProfileRoleTag(profile);
   if (profileBtnLabel) {
-    const shortName = profile?.appearance?.name || profile?.displayName?.split(/\s+/)[0] || "Profile";
-    profileBtnLabel.textContent = shortName.slice(0, 14);
+    profileBtnLabel.textContent = displayName.slice(0, 18);
   }
-  if (profileBtnLvl) {
-    if (profile) {
-      profileBtnLvl.textContent = `NVL ${profile.level || 1}`;
-      profileBtnLvl.hidden = false;
-    } else {
-      profileBtnLvl.hidden = true;
-    }
+  if (profileBtnRole) {
+    profileBtnRole.textContent = roleTag;
   }
+  engine?.setLocalProfileMeta?.({
+    name: displayName.slice(0, 20),
+    role: roleTag,
+  });
 }
 
 function syncWalkPerspectiveUI() {
@@ -835,7 +841,7 @@ stationController = createVaxurStationController({
     if (myCreationId) {
       uiState = "placed";
       syncDockUI();
-      showToast("Ya tienes un proyecto activo en VAXUR LAND.", 3600);
+      showToast("Ya tienes un proyecto activo en VAXUR HQ.", 3600);
       return;
     }
     chosenSpot = { x: Number(x) || 0, z: Number(z) || 0 };
@@ -902,8 +908,8 @@ let roomChatMessages = [];
 let localFallbackChatMessages = [];
 
 function formatChatChannelLabel(roomId) {
-  if (!roomId || roomId === "global") return "Chat · Isla VAXUR";
-  return `Chat · ${OFFICE_NAMES[roomId] || roomId}`;
+  if (!roomId || roomId === "global") return "Chat • Vaxur HQ";
+  return `Chat • ${OFFICE_NAMES[roomId] || roomId}`;
 }
 
 function renderRoomChatLog() {
@@ -911,7 +917,7 @@ function renderRoomChatLog() {
   const list = roomChatMessages.length > 0 ? roomChatMessages : localFallbackChatMessages;
   if (list.length === 0) {
     chatLogEl.innerHTML = `<div class="vx-chat-empty">Sin mensajes en ${escapeChatHtml(
-      activeChatRoomId === "global" ? "la isla" : OFFICE_NAMES[activeChatRoomId] || "esta sala",
+      activeChatRoomId === "global" ? "Vaxur HQ" : OFFICE_NAMES[activeChatRoomId] || "esta sala",
     )} todavía. Pulsa T para escribir.</div>`;
     return;
   }
@@ -919,7 +925,7 @@ function renderRoomChatLog() {
     .slice(-30)
     .map(
       (m) =>
-        `<div class="vx-chat-msg"><strong>${escapeChatHtml(m.fromHandle || m.name || "Explorer")}:</strong><span>${escapeChatHtml(m.text)}</span></div>`,
+        `<div class="vx-chat-msg"><strong>${escapeChatHtml(m.fromHandle || m.name || "Miembro")}:</strong><span>${escapeChatHtml(m.text)}</span></div>`,
     )
     .join("");
   chatLogEl.scrollTop = chatLogEl.scrollHeight;
@@ -960,7 +966,7 @@ function appendChatMessage(senderName, text) {
     return;
   }
   localFallbackChatMessages.push({
-    fromHandle: senderName || "Explorer",
+    fromHandle: senderName || "Miembro",
     text,
     createdAtMs: now,
   });
@@ -970,7 +976,7 @@ function appendChatMessage(senderName, text) {
   renderRoomChatLog();
 }
 
-let chatCollapsed = window.innerWidth <= 820 || window.innerHeight <= 540;
+let chatCollapsed = true;
 
 function applyChatCollapsedState() {
   chatWrapEl?.classList.toggle("is-collapsed", chatCollapsed);
@@ -1235,7 +1241,7 @@ onboardingTour = createOnboardingAndTourController({
     engine?.startIntroAnimation?.();
     if (currentProfile) {
       const firstName = (currentProfile.appearance?.name || currentProfile.displayName || "").split(/\s+/)[0];
-      showToast(firstName ? `Bienvenido a VAXUR LAND, ${firstName}` : "Bienvenido a VAXUR LAND", 3200);
+      showToast(firstName ? `Bienvenido a VAXUR HQ, ${firstName}` : "Bienvenido a VAXUR HQ", 3200);
     }
   },
 });
@@ -2012,7 +2018,7 @@ function handleWorldMessage(msg) {
       msg.creation.id !== myCreationId &&
       uiState !== "building"
     ) {
-      showToast(`Someone added "${msg.creation.name}" to VAXUR LAND!`, 4200);
+      showToast(`Someone added "${msg.creation.name}" to VAXUR HQ!`, 4200);
     }
   }
 }
