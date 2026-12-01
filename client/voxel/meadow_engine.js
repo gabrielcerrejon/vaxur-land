@@ -4157,6 +4157,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return 14 + (CLAMP_BOUND - 14) * Math.pow(t, 0.85);
   }
   function clampTarget() {
+    if (interiorSystem?.isInside?.()) {
+      const b = interiorSystem.getCurrentRoomBounds?.() || { walkHalfX: 8.45, walkHalfZ: 8.45 };
+      const limX = Math.max(6, (b.walkHalfX || 8.45) + 1.6);
+      const limZ = Math.max(6, (b.walkHalfZ || 8.45) + 1.6);
+      cam.goalTx = Math.max(INTERIOR_ORIGIN.x - limX, Math.min(INTERIOR_ORIGIN.x + limX, cam.goalTx));
+      cam.goalTz = Math.max(INTERIOR_ORIGIN.z - limZ, Math.min(INTERIOR_ORIGIN.z + limZ, cam.goalTz));
+      cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
+      return;
+    }
     const maxR = getMaxPanRadius(cam.goalZoom);
     const dist = Math.hypot(cam.goalTx, cam.goalTz);
     if (dist > maxR && dist > 1e-6) {
@@ -4411,8 +4420,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return setWalkPerspective();
   }
 
+  const interiorFloorPlaneMath = new THREE.Plane(new THREE.Vector3(0, 1, 0), -INTERIOR_ORIGIN.y);
+
   function screenToGround(clientX, clientY) {
-    if (fp.active && interiorSystem?.isInside?.()) return null;
+    const inside = Boolean(interiorSystem?.isInside?.());
+    if (fp.active && inside) return null;
     const rect = canvas.getBoundingClientRect();
     const ndcX = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     const ndcY = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
@@ -4420,7 +4432,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (fp.active && raycaster.ray.direction.y >= -0.015) {
       return null;
     }
-    if (raycaster.ray.intersectPlane(groundPlaneMath, tmpHit)) {
+    const plane = inside ? interiorFloorPlaneMath : groundPlaneMath;
+    if (raycaster.ray.intersectPlane(plane, tmpHit)) {
       return [tmpHit.x, tmpHit.z];
     }
     return null;
@@ -5658,7 +5671,6 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function triggerLocalJump() {
-    if (!fp.active) return false;
     if (interiorSystem.isRiding()) {
       hopOffCurrentVehicle();
       return true;
@@ -5698,7 +5710,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     const room = interiorSystem.getCurrentRoomId();
     const rideState = interiorSystem.getRidingState();
     const seatPose = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
-    const mode = fp.active ? "walk" : "aerial";
+    const mode = fp.active || fp.horizSpeed > 0.1 || Boolean(room) ? "walk" : "aerial";
 
     if (room) {
       const lx = seatPose ? seatPose.x : fp.localX;
@@ -5905,7 +5917,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function refreshInteractionTarget() {
-    if (ogMode) {
+    if (ogMode || introSweep.active) {
       activeInteractionTarget = null;
       if (lastInteractionPromptKey !== "") {
         lastInteractionPromptKey = "";
@@ -5927,9 +5939,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       pitch: fp.pitch,
     });
     let targetedPeerId = null;
-    if (fp.active && !target) {
+    if (!target) {
       const localRoomId = interiorSystem.getCurrentRoomId();
-      const locked = document.pointerLockElement === canvas;
+      const locked = fp.active && document.pointerLockElement === canvas;
       let aimedPeer = null;
       if (locked) {
         const rect = canvas.getBoundingClientRect();
@@ -5996,12 +6008,35 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     };
   }
 
+  function frameInteriorPanCamera(instant = false) {
+    const startAz = 0.56;
+    const startEl = 0.78;
+    const aspect = (canvas.clientWidth || window.innerWidth) / Math.max(1, canvas.clientHeight || window.innerHeight);
+    const startZoom = aspect < 0.75 ? 1.85 : aspect < 1.15 ? 2.35 : 2.75;
+    cam.goalTx = INTERIOR_ORIGIN.x + fp.localX * 0.45;
+    cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
+    cam.goalTz = INTERIOR_ORIGIN.z + fp.localZ * 0.45;
+    cam.goalAz = startAz;
+    cam.goalEl = startEl;
+    cam.goalZoom = startZoom;
+    if (instant) {
+      cam.tx = cam.goalTx;
+      cam.ty = cam.goalTy;
+      cam.tz = cam.goalTz;
+      cam.az = cam.goalAz;
+      cam.el = cam.goalEl;
+      cam.zoom = cam.goalZoom;
+    }
+    interiorSystem.setActiveRoomCutaway?.(true, cam.az);
+  }
+
   function enterBuildingById(id) {
     if (!id) return false;
     const ent = ensureCreationBuilt(id);
     if (ent?.data && !canEnterCreation(ent.data)) return false;
 
-    cancelIntroSweep("walk");
+    const stayInPanView = !fp.active;
+    cancelIntroSweep(stayInPanView ? "pan" : "walk");
     if (interiorSystem.isRiding()) {
       hopOffCurrentVehicle();
     } else if (interiorSystem.isSitting() && !interiorSystem.isInside()) {
@@ -6032,9 +6067,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     activePointers.clear();
     fpTouchLook = null;
 
-    fp.active = true;
     hasWalkedOnce = true;
-    dragMode = "walk";
     fp.settleT = 1;
     fp.localX = res.spawnLocal.x;
     fp.localY = res.spawnLocal.y || 0;
@@ -6050,9 +6083,30 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.y = INTERIOR_ORIGIN.y + fp.localY + FP_EYE_HEIGHT;
 
     localAvatarRig.setFirstPersonMode(false);
+    syncActiveLighting();
+
+    if (stayInPanView) {
+      fp.active = false;
+      dragMode = "pan";
+      skyDome.visible = false;
+      frameInteriorPanCamera(true);
+      syncComposerCamera(camera);
+      canvas.style.cursor = idleCursor();
+      lastUnlockedFpMouse = null;
+      callbacks.onDragModeChange?.("pan");
+      callbacks.onInteriorChange?.({
+        roomId: res.roomId,
+        name: res.creation?.name || "",
+      });
+      refreshInteractionTarget();
+      return true;
+    }
+
+    fp.active = true;
+    dragMode = "walk";
+    interiorSystem.setActiveRoomCutaway?.(false, 0);
     skyDome.visible = true;
     skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
-    syncActiveLighting();
     positionWalkCamera(
       INTERIOR_ORIGIN.x + fp.localX,
       fp.y,
@@ -6074,6 +6128,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function exitCurrentBuilding() {
     if (!interiorSystem.isInside()) return false;
+    interiorSystem.setActiveRoomCutaway?.(false, 0);
     const res = interiorSystem.exitBuilding();
     if (!res?.ok || !res.exteriorPose) return false;
 
@@ -6101,6 +6156,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       skyDome.visible = true;
       skyDome.position.set(fp.x, 0, fp.z);
       positionWalkCamera(fp.x, fp.y, fp.z);
+    } else {
+      skyDome.visible = false;
+      cam.tx = cam.goalTx = fp.x;
+      cam.ty = cam.goalTy = 0;
+      cam.tz = cam.goalTz = fp.z;
+      cam.el = cam.goalEl = HOME_EL;
+      cam.az = cam.goalAz = HOME_AZ;
+      cam.zoom = cam.goalZoom = Math.max(getHomeZoom(), 1.15);
+      syncComposerCamera(camera);
     }
     callbacks.onSeatChange?.(null);
     callbacks.onInteriorChange?.(null);
@@ -6400,10 +6464,44 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fpJoystick.fwd = 0;
     fpTouchLook = null;
 
+    if (interiorSystem.isInside()) {
+      interiorSystem.setActiveRoomCutaway?.(false, 0);
+      hasWalkedOnce = true;
+      fp.active = true;
+      fp.thirdPerson = true;
+      fp.settleT = 1;
+      fp.vx = 0;
+      fp.vz = 0;
+      fp.jumpY = 0;
+      fp.jumpVy = 0;
+      const floorY = interiorSystem.getInteriorFloorHeight?.(fp.localX, fp.localZ) || 0;
+      fp.localY = floorY;
+      fp.y = INTERIOR_ORIGIN.y + floorY + FP_EYE_HEIGHT;
+      localAvatarRig.setFirstPersonMode(false);
+      syncActiveLighting();
+      skyDome.visible = true;
+      skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
+      positionWalkCamera(
+        INTERIOR_ORIGIN.x + fp.localX,
+        fp.y,
+        INTERIOR_ORIGIN.z + fp.localZ,
+        { inside: true },
+      );
+      syncComposerCamera(fpCamera);
+      canvas.style.cursor = idleCursor();
+      lastUnlockedFpMouse = null;
+      clearInteractiveHover();
+      callbacks.onHoverCreation?.(null, 0, 0, null);
+      refreshInteractionTarget();
+      requestWalkPointerLock();
+      return;
+    }
+
     const stayedAtStandingAvatar =
       (!hasWalkedOnce && Math.hypot(cam.goalTx - HOME_TX, cam.goalTz - HOME_TZ) < 2.5) ||
       (lastExitCamTarget &&
-        Math.hypot(cam.goalTx - lastExitCamTarget.x, cam.goalTz - lastExitCamTarget.z) < 2.5);
+        Math.hypot(cam.goalTx - lastExitCamTarget.x, cam.goalTz - lastExitCamTarget.z) < 2.5) ||
+      Math.hypot(cam.goalTx - fp.x, cam.goalTz - fp.z) < 6.0;
 
     if (stayedAtStandingAvatar && isWalkPointClear(fp.x, fp.z, 0.1)) {
       const [rx, rz] = resolveWalkPosition(fp.x, fp.z, fp.feetY);
@@ -6425,6 +6523,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
     hasWalkedOnce = true;
     fp.active = true;
+    fp.thirdPerson = true;
     localAvatarRig.setFirstPersonMode(false);
     syncActiveLighting();
     skyDome.visible = true;
@@ -6440,18 +6539,19 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function exitFirstPerson(toHome = false) {
-    if (interiorSystem.isInside()) {
+    if (toHome && interiorSystem.isInside()) {
       exitCurrentBuilding();
     }
     if (interiorSystem.isRiding()) {
       hopOffCurrentVehicle();
     }
-    if (interiorSystem.isSitting()) {
+    if (toHome && interiorSystem.isSitting()) {
       const wake = interiorSystem.standUp();
       if (wake?.ok && wake.pose && !wake.pose.isInterior) {
         fp.x = wake.pose.x;
         fp.z = wake.pose.z;
       }
+      callbacks.onSeatChange?.(null);
     }
     if (!fp.active) return;
     fp.active = false;
@@ -6474,7 +6574,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     skyDome.visible = false;
     syncComposerCamera(camera);
 
-    if (!toHome) {
+    if (interiorSystem.isInside()) {
+      // Stay INSIDE the room in overhead Pan/Orbit cutaway view!
+      frameInteriorPanCamera(true);
+    } else if (!toHome) {
       const aheadX = Math.max(-CLAMP_BOUND, Math.min(CLAMP_BOUND, fp.x - Math.sin(fp.yaw) * 6.5));
       const aheadZ = Math.max(-CLAMP_BOUND, Math.min(CLAMP_BOUND, fp.z - Math.cos(fp.yaw) * 6.5));
       lastExitCamTarget = { x: aheadX, z: aheadZ };
@@ -6495,7 +6598,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function setDragMode(mode) {
-    const next = mode === "walk" ? "walk" : mode === "orbit" ? "orbit" : "pan";
+    const next = mode === "walk" ? "walk" : "pan";
     cancelIntroSweep(next);
     if (next === "walk") {
       dragMode = "walk";
@@ -6504,7 +6607,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (fp.active) {
         exitFirstPerson(false);
       }
-      dragMode = next;
+      dragMode = "pan";
       if (!pointerGesture && activePointers.size === 0) {
         canvas.style.cursor = idleCursor();
       }
@@ -6529,9 +6632,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function zoomAt(factor, clientX, clientY) {
-    const next = Math.min(3.4, Math.max(MIN_ORTHO_ZOOM, cam.goalZoom * factor));
+    const inside = Boolean(interiorSystem?.isInside?.());
+    const minZ = inside ? 1.35 : MIN_ORTHO_ZOOM;
+    const maxZ = inside ? 5.2 : 3.4;
+    const next = Math.min(maxZ, Math.max(minZ, cam.goalZoom * factor));
     const p = screenToGround(clientX, clientY);
-    if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < 135) {
+    if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < (inside ? 22 : 135)) {
       const k = 1 - cam.goalZoom / next;
       cam.goalTx += (p[0] - cam.goalTx) * k;
       cam.goalTz += (p[1] - cam.goalTz) * k;
@@ -6539,7 +6645,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     cam.goalZoom = next;
     clampTarget();
 
-    // Zooming in closely always drops seamlessly into 3rd-person Walk mode
+    // Zooming in closely always drops seamlessly into 3rd-person Walk mode (outdoors OR inside a room!)
     const blocked =
       ogMode ||
       fp.active ||
@@ -6549,13 +6655,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       document.body?.dataset?.loginGate === "1" ||
       document.body?.dataset?.tourActive === "1" ||
       document.body?.dataset?.stationOpen === "1";
-    if (!blocked && factor > 1.002 && next >= 2.45) {
-      const targetX = p && Math.hypot(p[0], p[1]) < 145 ? p[0] : cam.goalTx;
-      const targetZ = p && Math.hypot(p[0], p[1]) < 145 ? p[1] : cam.goalTz;
+    const walkThreshold = inside ? 4.35 : 2.45;
+    if (!blocked && factor > 1.002 && next >= walkThreshold) {
       fp.thirdPerson = true;
-      lastExitCamTarget = null;
-      cam.tx = cam.goalTx = targetX;
-      cam.tz = cam.goalTz = targetZ;
+      if (!inside) {
+        const targetX = p && Math.hypot(p[0], p[1]) < 145 ? p[0] : cam.goalTx;
+        const targetZ = p && Math.hypot(p[0], p[1]) < 145 ? p[1] : cam.goalTz;
+        lastExitCamTarget = null;
+        cam.tx = cam.goalTx = targetX;
+        cam.tz = cam.goalTz = targetZ;
+      }
       setDragMode("walk");
       callbacks.onDragModeChange?.("walk");
     }
@@ -6563,14 +6672,27 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function applyOrbitDelta(dxPx, dyPx) {
     cam.goalAz -= dxPx * 0.0068;
-    cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, cam.goalEl + dyPx * 0.0054));
-    cam.goalTy = lowAngleTargetY(cam.goalEl);
+    if (interiorSystem?.isInside?.()) {
+      cam.goalEl = Math.max(0.38, Math.min(1.28, cam.goalEl + dyPx * 0.0054));
+      cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
+    } else {
+      cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, cam.goalEl + dyPx * 0.0054));
+      cam.goalTy = lowAngleTargetY(cam.goalEl);
+    }
   }
 
-  function recenterCamera() {
+  function recenterCamera({ exitInterior = false } = {}) {
     cancelIntroSweep();
     if (interiorSystem.isInside()) {
-      exitCurrentBuilding();
+      if (exitInterior) {
+        exitCurrentBuilding();
+      } else {
+        if (fp.active) {
+          exitFirstPerson(false);
+        }
+        frameInteriorPanCamera(false);
+        return;
+      }
     }
     if (interiorSystem.isRiding()) {
       hopOffCurrentVehicle();
@@ -6788,7 +6910,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
     hadMultiTouch = false;
     multiPrev = null;
-    const isOrbit = dragMode === "orbit" || e.button === 2 || e.button === 1 || e.altKey;
+    const isOrbit =
+      dragMode === "orbit" || e.button === 2 || e.button === 1 || e.altKey || e.shiftKey;
     pointerGesture = {
       id: e.pointerId,
       kind: isOrbit ? "orbit" : "pan",
@@ -6891,8 +7014,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           Math.abs(p1.vy - p2.vy) < Math.abs(p1.vy + p2.vy) * 0.65;
 
         if (isParallelVerticalTilt) {
-          cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, cam.goalEl + dMidY * 0.0085));
-          cam.goalTy = lowAngleTargetY(cam.goalEl);
+          if (interiorSystem?.isInside?.()) {
+            cam.goalEl = Math.max(0.38, Math.min(1.28, cam.goalEl + dMidY * 0.0085));
+            cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
+          } else {
+            cam.goalEl = Math.max(MIN_EL, Math.min(MAX_EL, cam.goalEl + dMidY * 0.0085));
+            cam.goalTy = lowAngleTargetY(cam.goalEl);
+          }
           panByPixels(-dMidX * 0.4, 0);
         } else {
           if (multiPrev.dist > 14 && cur.dist > 14) {
@@ -6978,6 +7106,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     remotePlayers.setHoveredPeer(null);
     callbacks.onHoverRemotePlayer?.(null, x, y);
 
+    if (interiorSystem.isInside()) {
+      clearInteractiveHover();
+      lastHoveredCreationId = null;
+      callbacks.onHoverCreation?.(null, x, y, null);
+      canvas.style.cursor = idleCursor();
+      return;
+    }
+
     const iHit = pickInteractiveAt(x, y);
     if (iHit) {
       if (hoveredInteractiveEnt && hoveredInteractiveEnt !== iHit.ent) {
@@ -7010,6 +7146,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       callbacks.onSelectRemotePlayer?.(pickedPeer);
       return;
     }
+    if (interiorSystem.isInside()) return;
     const iHit = pickInteractiveAt(clientX, clientY);
     if (iHit) {
       highlightedId = iHit.ent.id;
@@ -7066,7 +7203,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       const [remId, remPos] = activePointers.entries().next().value;
       pointerGesture = {
         id: remId,
-        kind: dragMode === "orbit" ? "orbit" : "pan",
+        kind: "pan",
         button: 0,
         startX: remPos.x,
         startY: remPos.y,
@@ -7092,6 +7229,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     canvas.style.cursor = idleCursor();
 
     if (wasClick) {
+      if (interiorSystem.isInside()) {
+        const pickedPeer = pickRemotePlayerAt(e.clientX, e.clientY);
+        if (pickedPeer) {
+          remotePlayers.setHoveredPeer(pickedPeer.id);
+          callbacks.onSelectRemotePlayer?.(pickedPeer);
+        }
+        return;
+      }
+
       if (spotState.mode === "picking" || spotState.mode === "staked") {
         const pickedExisting = spotState.mode === "staked" ? pickCreationAt(e.clientX, e.clientY) : null;
         if (!pickedExisting) {
@@ -7216,46 +7362,30 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       return;
     }
 
-    if (fp.active) {
-      if (e.code === "Space" && e.target?.matches?.("button, a")) return;
-
-      if (e.code === "Space") {
-        e.preventDefault();
-        if (!e.repeat && interiorSystem.isRiding()) {
-          hopOffCurrentVehicle();
-          return;
-        }
-        if (!e.repeat && interiorSystem.isSitting()) {
-          const wake = interiorSystem.standUp();
-          if (wake?.ok && wake.pose) {
-            if (wake.pose.isInterior) {
-              fp.localX = wake.pose.x;
-              fp.localY = 0;
-              fp.localZ = wake.pose.z;
-            } else {
-              fp.x = wake.pose.x;
-              fp.z = wake.pose.z;
-            }
-            callbacks.onSeatChange?.(null);
-          }
-          refreshInteractionTarget();
-          return;
-        }
-        if (!e.repeat) {
-          if (fp.jumpY <= 0.015) {
-            fp.jumpVy = 5.45;
-            fp.jumpsUsed = 1;
-          } else if (fp.jumpsUsed < 2) {
-            // Double jump mid-air boost!
-            fp.jumpVy = 5.15;
-            fp.jumpsUsed = 2;
-          }
-        }
+    if (e.code === "Space" && !e.target?.matches?.("button, a")) {
+      e.preventDefault();
+      if (!e.repeat) {
+        cancelIntroSweep();
+        triggerLocalJump();
       }
+      return;
+    }
 
+    if (
+      e.key === "ArrowUp" ||
+      e.key === "ArrowDown" ||
+      e.key === "ArrowLeft" ||
+      e.key === "ArrowRight" ||
+      lowerKey === "w" ||
+      lowerKey === "a" ||
+      lowerKey === "s" ||
+      lowerKey === "d" ||
+      e.code === "ShiftLeft" ||
+      e.code === "ShiftRight"
+    ) {
+      cancelIntroSweep();
       if (e.code) pressedKeys.add(e.code);
       if (lowerKey) pressedKeys.add(lowerKey);
-
       if (
         e.key === "ArrowUp" ||
         e.key === "ArrowDown" ||
@@ -7267,28 +7397,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       return;
     }
 
-    if (
-      e.key === "ArrowLeft" ||
-      e.key === "ArrowRight" ||
-      e.key === "ArrowUp" ||
-      e.key === "ArrowDown" ||
-      lowerKey === "a" ||
-      lowerKey === "d" ||
-      lowerKey === "w" ||
-      lowerKey === "s" ||
-      lowerKey === "q" ||
-      lowerKey === "e"
-    ) {
-      cancelIntroSweep();
+    if (fp.active) {
+      if (e.code) pressedKeys.add(e.code);
+      if (lowerKey) pressedKeys.add(lowerKey);
+      return;
     }
-    const step = 7 / Math.max(0.5, cam.zoom);
-    if (e.key === "ArrowLeft" || lowerKey === "a") cam.goalTx -= step;
-    else if (e.key === "ArrowRight" || lowerKey === "d") cam.goalTx += step;
-    else if (e.key === "ArrowUp" || lowerKey === "w") cam.goalTz -= step;
-    else if (e.key === "ArrowDown" || lowerKey === "s") cam.goalTz += step;
-    else if (lowerKey === "q") cam.goalAz -= 0.14;
-    else if (lowerKey === "e") cam.goalAz += 0.14;
-    clampTarget();
   });
 
   function focusOn(x, z, zoom = 1.45) {
@@ -7324,10 +7437,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (!ent) return;
     highlightedId = id;
     ent.triggerEyeSpinFlourish?.();
+    if (interiorSystem.isInside()) {
+      exitCurrentBuilding();
+    }
     if (fp.active) {
-      if (interiorSystem.isInside()) {
-        exitCurrentBuilding();
-      }
       if (interiorSystem.isRiding()) {
         hopOffCurrentVehicle();
       }
@@ -7404,16 +7517,18 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function syncActiveLighting() {
     if (interiorSystem.isInside()) {
-      sun.intensity = 0.36;
-      hemi.intensity = 0.78;
-      rim.intensity = 0.24;
-      renderer.toneMappingExposure = 1.14;
+      sun.intensity = 0.42;
+      hemi.intensity = 0.92;
+      rim.intensity = 0.28;
+      renderer.toneMappingExposure = 1.16;
+      if (scene.fog) scene.fog.density = 0;
       if (bloomPass) bloomPass.strength = 0.22;
     } else {
       sun.intensity = currentAtmo.sunIntensity;
       hemi.intensity = currentAtmo.hemiIntensity;
       rim.intensity = currentAtmo.rimIntensity;
       renderer.toneMappingExposure = currentAtmo.exposure;
+      if (scene.fog) scene.fog.density = currentAtmo.fogDensity;
       if (bloomPass) bloomPass.strength = currentAtmo.bloomStrength;
     }
   }
@@ -8098,11 +8213,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           cam.az = introSweep.fromAz + (HOME_AZ - introSweep.fromAz) * e;
           cam.el = introSweep.fromEl + (HOME_EL - introSweep.fromEl) * e;
         } else if (introSweep.elapsed < walkStart) {
-          // Stage 2: Click "Orbit" button & sweep a full 360° around the town
+          // Stage 2: Sweep a full 360° around the town in unified Explorar (Pan+Orbit) mode
           if (!introSweep.firedOrbit) {
             introSweep.firedOrbit = true;
-            dragMode = "orbit";
-            callbacks.onIntroDemoStep?.("orbit");
+            dragMode = "pan";
+            callbacks.onIntroDemoStep?.("pan");
           }
           const e = smootherstep01((introSweep.elapsed - orbitStart) / introSweep.orbitDurSec);
           cam.tx = HOME_TX;
@@ -8303,6 +8418,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
         const azDeltaFromHome = wrapPi(cam.az - HOME_AZ);
         const isHome =
+          !interiorSystem.isInside() &&
           !introSweep.active &&
           Math.abs(azDeltaFromHome) < 0.03 &&
           Math.abs(cam.el - HOME_EL) < 0.03 &&
@@ -8329,35 +8445,191 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           });
         }
 
-        oceanMesh.position.set(cam.tx, -0.56, cam.tz);
-        grassUniforms.uFocusXZ.value.set(cam.tx, cam.tz);
-        const lowHorizonT = Math.max(0, Math.min(1, (cam.el - 0.14) / 0.24));
-        const lowHorizonSmooth = lowHorizonT * lowHorizonT * (3 - 2 * lowHorizonT);
-        grassUniforms.uHorizonRange.value.set(
-          72 + (145 - 72) * lowHorizonSmooth,
-          142 + (295 - 142) * lowHorizonSmooth,
-        );
-        updateTexelSnappedSun(cam.tx, cam.tz);
+        if (interiorSystem.isInside()) {
+          interiorSystem.setActiveRoomCutaway?.(true, cam.az);
+        } else {
+          oceanMesh.position.set(cam.tx, -0.56, cam.tz);
+          grassUniforms.uFocusXZ.value.set(cam.tx, cam.tz);
+          const lowHorizonT = Math.max(0, Math.min(1, (cam.el - 0.14) / 0.24));
+          const lowHorizonSmooth = lowHorizonT * lowHorizonT * (3 - 2 * lowHorizonT);
+          grassUniforms.uHorizonRange.value.set(
+            72 + (145 - 72) * lowHorizonSmooth,
+            142 + (295 - 142) * lowHorizonSmooth,
+          );
+          updateTexelSnappedSun(cam.tx, cam.tz);
+        }
       }
 
       if (!fp.active) {
-        const avatarGroundY = getIslandGroundHeight(fp.x, fp.z);
-        fp.feetY = avatarGroundY;
-        fp.horizSpeed = 0;
-        fp.sprinting = false;
-        localAvatarRig.root.visible = !ogMode;
-        localAvatarRig.root.position.set(fp.x, avatarGroundY, fp.z);
-        localAvatarRig.applyPose({
-          dt,
-          t,
-          yaw: fp.yaw,
-          pitch: 0,
-          speed: 0,
-          anim: waveTimer > 0 ? "wave" : "idle",
-          jumpY: 0,
-          waveTimer,
-          isFirstPerson: swoopHideHead,
-        });
+        const insidePan = interiorSystem.isInside();
+        let panFwd = 0;
+        let panRight = 0;
+        if (!introSweep.active && !ogMode) {
+          if (isKeyDown("ArrowUp", "arrowup", "KeyW", "w")) panFwd += 1;
+          if (isKeyDown("ArrowDown", "arrowdown", "KeyS", "s")) panFwd -= 1;
+          if (isKeyDown("ArrowRight", "arrowright", "KeyD", "d")) panRight += 1;
+          if (isKeyDown("ArrowLeft", "arrowleft", "KeyA", "a")) panRight -= 1;
+        }
+        const panMoveMag = Math.hypot(panFwd, panRight);
+        const panCrouch = isKeyDown("ShiftLeft", "ShiftRight", "shift");
+
+        if (panMoveMag > 0.01 && interiorSystem.isSitting()) {
+          const wake = interiorSystem.handleMovementWake(panMoveMag, fp.jumpY > 0.02 || fp.jumpVy > 0);
+          if (wake?.ok && wake.pose) {
+            if (wake.pose.isInterior) {
+              fp.localX = wake.pose.x;
+              fp.localY = 0;
+              fp.localZ = wake.pose.z;
+            } else {
+              fp.x = wake.pose.x;
+              fp.z = wake.pose.z;
+            }
+            callbacks.onSeatChange?.(null);
+          }
+        }
+
+        const seatPosePan = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
+        if (seatPosePan) {
+          fp.vx = 0;
+          fp.vz = 0;
+          fp.horizSpeed = 0;
+          fp.sprinting = false;
+          fp.jumpY = 0;
+          fp.jumpVy = 0;
+          fp.yaw = fp.goalYaw = seatPosePan.yaw;
+          if (insidePan) {
+            fp.localX = seatPosePan.x;
+            fp.localY = seatPosePan.y;
+            fp.localZ = seatPosePan.z;
+            localAvatarRig.root.position.set(
+              INTERIOR_ORIGIN.x + seatPosePan.x,
+              INTERIOR_ORIGIN.y + seatPosePan.y,
+              INTERIOR_ORIGIN.z + seatPosePan.z,
+            );
+          } else {
+            fp.x = seatPosePan.x;
+            fp.z = seatPosePan.z;
+            fp.feetY = seatPosePan.y;
+            localAvatarRig.root.position.set(seatPosePan.x, seatPosePan.y, seatPosePan.z);
+          }
+          localAvatarRig.root.visible = !ogMode;
+          localAvatarRig.applyPose({
+            dt,
+            t,
+            yaw: seatPosePan.yaw,
+            pitch: 0,
+            speed: 0,
+            anim: "sit",
+            jumpY: 0,
+            waveTimer,
+            isFirstPerson: false,
+          });
+        } else {
+          // Camera-relative movement direction along cam.az
+          let desiredVx = 0;
+          let desiredVz = 0;
+          if (panMoveMag > 0.01) {
+            const nf = panFwd / panMoveMag;
+            const nr = panRight / panMoveMag;
+            const dirX = -Math.sin(cam.az) * nf + Math.cos(cam.az) * nr;
+            const dirZ = -Math.cos(cam.az) * nf - Math.sin(cam.az) * nr;
+            const moveSpeed = insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8);
+            desiredVx = dirX * moveSpeed;
+            desiredVz = dirZ * moveSpeed;
+            const targetYaw = Math.atan2(-dirX, -dirZ);
+            fp.yaw = fp.yaw + wrapPi(targetYaw - fp.yaw) * (1 - Math.exp(-dt * 14));
+            fp.goalYaw = fp.yaw;
+          }
+
+          const velDamp = 1 - Math.exp(-dt * 14);
+          fp.vx += (desiredVx - fp.vx) * velDamp;
+          fp.vz += (desiredVz - fp.vz) * velDamp;
+          fp.horizSpeed = Math.hypot(fp.vx, fp.vz);
+          fp.sprinting = fp.horizSpeed > (insidePan ? 5.1 : 6.8);
+          fp.crouching = panCrouch && fp.jumpY <= 0.02;
+
+          if (fp.jumpY > 0 || fp.jumpVy > 0) {
+            fp.jumpY += fp.jumpVy * dt;
+            fp.jumpVy -= 15.5 * dt;
+            if (fp.jumpY <= 0) {
+              fp.jumpY = 0;
+              fp.jumpVy = 0;
+              fp.jumpsUsed = 0;
+            }
+          }
+
+          if (insidePan) {
+            const prevLx = fp.localX;
+            const prevLz = fp.localZ;
+            if (fp.horizSpeed > 0.02) {
+              const [nlx, nlz] = interiorSystem.resolveInteriorWalkPosition(
+                fp.localX + fp.vx * dt,
+                fp.localZ + fp.vz * dt,
+              );
+              fp.localX = nlx;
+              fp.localZ = nlz;
+              cam.goalTx += (fp.localX - prevLx) * 0.72;
+              cam.goalTz += (fp.localZ - prevLz) * 0.72;
+              clampTarget();
+            }
+            const floorY = interiorSystem.getInteriorFloorHeight?.(fp.localX, fp.localZ) || 0;
+            fp.localY = floorY;
+            fp.y = INTERIOR_ORIGIN.y + floorY + FP_EYE_HEIGHT + fp.jumpY;
+            localAvatarRig.root.visible = !ogMode;
+            localAvatarRig.root.position.set(
+              INTERIOR_ORIGIN.x + fp.localX,
+              INTERIOR_ORIGIN.y + floorY + fp.jumpY,
+              INTERIOR_ORIGIN.z + fp.localZ,
+            );
+          } else {
+            const prevX = fp.x;
+            const prevZ = fp.z;
+            if (fp.horizSpeed > 0.02) {
+              const [nx, nz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY);
+              fp.x = nx;
+              fp.z = nz;
+              const dCam = Math.hypot(fp.x - cam.goalTx, fp.z - cam.goalTz);
+              if (dCam > 18) {
+                const pull = 1 - Math.exp(-dt * 4.5);
+                cam.goalTx += (fp.x - cam.goalTx) * pull;
+                cam.goalTz += (fp.z - cam.goalTz) * pull;
+              } else {
+                cam.goalTx += fp.x - prevX;
+                cam.goalTz += fp.z - prevZ;
+              }
+              clampTarget();
+            }
+            const avatarGroundY = getIslandGroundHeight(fp.x, fp.z);
+            fp.feetY = avatarGroundY;
+            fp.y = avatarGroundY + FP_EYE_HEIGHT + fp.jumpY;
+            localAvatarRig.root.visible = !ogMode;
+            localAvatarRig.root.position.set(fp.x, avatarGroundY + fp.jumpY, fp.z);
+          }
+
+          const panAnim =
+            fp.jumpY > 0.03
+              ? "jump"
+              : fp.crouching
+                ? "crouch"
+                : fp.sprinting
+                  ? "run"
+                  : fp.horizSpeed > 0.25
+                    ? "walk"
+                    : waveTimer > 0
+                      ? "wave"
+                      : "idle";
+          localAvatarRig.applyPose({
+            dt,
+            t,
+            yaw: fp.yaw,
+            pitch: 0,
+            speed: fp.horizSpeed,
+            anim: panAnim,
+            jumpY: fp.jumpY,
+            waveTimer,
+            isFirstPerson: false,
+          });
+        }
       }
     }
 

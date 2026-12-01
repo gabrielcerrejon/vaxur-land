@@ -78,12 +78,12 @@ const TOUR_STEPS = [
   },
   {
     id: "controls",
-    kicker: "03 · CONTROLES Y 3ª PERSONA",
-    title: "Navega con fluidez en ordenador y móvil",
-    body: "Alterna arriba entre Pan, Orbit y Walk (siempre en 3ª persona con tu avatar visible). Al hacer zoom in con la rueda del ratón o pellizco en pantalla, bajarás automáticamente al suelo en 3ª persona.",
+    kicker: "03 · CONTROLES, EXPLORAR Y 3ª PERSONA",
+    title: "Explora desde arriba o camina en 3ª persona",
+    body: "Alterna arriba entre Explorar (Pan y Orbitar unificados) y Caminar (siempre en 3ª persona). Incluso en vista Explorar puedes mover tu avatar con las flechas o WASD, entrar en las oficinas y cambiar a vista panorámica interior sin salir de la sala. Al hacer zoom in bajarás automáticamente a Caminar.",
     highlights: [
-      { label: "Ordenador", text: "WASD mover · Ratón girar · Espacio saltar (x2) · E interactuar · Esc salir" },
-      { label: "Móvil", text: "Joystick izquierdo · Deslizar para girar · Botones Saltar, Saludar y Salir" },
+      { label: "Explorar", text: "Arrastrar = Pan · Clic der. / Shift = Orbitar · Flechas / WASD = mover avatar · E = entrar / interactuar" },
+      { label: "Caminar y Móvil", text: "3ª persona · Espacio saltar · Esc volver a Explorar (sin salir de la sala) · Joystick táctil en móvil" },
     ],
     focus: { creationId: "c-vaxur-ai", zoom: 1.32 },
   },

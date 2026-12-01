@@ -393,49 +393,62 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
   vox.box(-8, -1, H - 8, 8, 0, H - 3, "#10b981");
 
   // ── 2. Grand Architectural Shell (gy = 0..40) ─────────────────────────────
-  for (const [x0, z0, x1, z1] of [
-    [-H, -H, H, -H + 2],     // Rear (-Z)
-    [-H, H - 2, H, H],       // Front (+Z)
-    [-H, -H + 2, -H + 2, H - 2], // Left (-X)
-    [H - 2, -H + 2, H, H - 2],   // Right (+X)
-  ]) {
+  // Keep lower wainscoting + accent rail (gy = 0..9) always visible, while upper walls & ceiling
+  // live in dedicated cutaway meshes so Interior Pan/Orbit view stays completely unobstructed!
+  const wallNorthVox = new Vox(id.length * 41 + 3);
+  const wallSouthVox = new Vox(id.length * 43 + 5);
+  const wallWestVox = new Vox(id.length * 47 + 7);
+  const wallEastVox = new Vox(id.length * 53 + 11);
+  const ceilingVox = new Vox(id.length * 59 + 13);
+
+  const wallSpecs = [
+    { v: wallNorthVox, x0: -H, z0: -H, x1: H, z1: -H + 2 },           // Rear (-Z)
+    { v: wallSouthVox, x0: -H, z0: H - 2, x1: H, z1: H },             // Front (+Z)
+    { v: wallWestVox, x0: -H, z0: -H + 2, x1: -H + 2, z1: H - 2 },    // Left (-X)
+    { v: wallEastVox, x0: H - 2, z0: -H + 2, x1: H, z1: H - 2 },      // Right (+X)
+  ];
+  for (const { v, x0, z0, x1, z1 } of wallSpecs) {
     vox.box(x0, 0, z0, x1, 8, z1, cfg.wainscot);
     vox.box(x0, 8, z0, x1, 9, z1, cfg.bannerAccent, 0.75);
-    vox.box(x0, 9, z0, x1, CEIL - 2, z1, cfg.wall);
-    vox.box(x0, CEIL - 2, z0, x1, CEIL, z1, cfg.rafter);
+    v.box(x0, 9, z0, x1, CEIL - 2, z1, cfg.wall);
+    v.box(x0, CEIL - 2, z0, x1, CEIL, z1, cfg.rafter);
   }
 
-  // Corner structural pilasters
+  // Corner structural pilasters (lower part on main vox, upper part on north/south cutaway walls)
   for (const cx of [-H + 2, H - 4]) {
     for (const cz of [-H + 2, H - 4]) {
-      vox.box(cx, 0, cz, cx + 2, CEIL - 1, cz + 2, cfg.rafter);
+      vox.box(cx, 0, cz, cx + 2, 9, cz + 2, cfg.rafter);
+      const targetUpper = cz < 0 ? wallNorthVox : wallSouthVox;
+      targetUpper.box(cx, 9, cz, cx + 2, CEIL - 1, cz + 2, cfg.rafter);
     }
   }
 
-  // Panoramic tall emerald-tinted architectural windows along side walls
+  // Panoramic tall emerald-tinted architectural windows along side upper walls
   for (const wz of [-36, -12, 12]) {
-    vox.box(-H, 12, wz, -H + 2, 30, wz + 16, "#0d2e24", 0.58);
-    vox.box(H - 2, 12, wz, H, 30, wz + 16, "#0d2e24", 0.58);
+    wallWestVox.box(-H, 12, wz, -H + 2, 30, wz + 16, "#0d2e24", 0.58);
+    wallEastVox.box(H - 2, 12, wz, H, 30, wz + 16, "#0d2e24", 0.58);
   }
 
-  // Grand Front Exit Doorway on +Z
-  vox.box(-10, 0, H - 3, 10, 26, H, cfg.rafter);
-  vox.box(-8, 0, H - 2, 8, 24, H, "#0d1613");
-  vox.box(-6, 12, H - 2, 6, 22, H, "#00e599", 1.15);
-  vox.box(-7, 26, H - 3, 7, 28, H - 1, cfg.bannerAccent, 0.95);
+  // Grand Front Exit Doorway on +Z (threshold lower frame always visible, upper portal on South wall)
+  vox.box(-10, 0, H - 3, 10, 9, H, cfg.rafter);
+  vox.box(-8, 0, H - 2, 8, 9, H, "#0d1613");
+  wallSouthVox.box(-10, 9, H - 3, 10, 26, H, cfg.rafter);
+  wallSouthVox.box(-8, 9, H - 2, 8, 24, H, "#0d1613");
+  wallSouthVox.box(-6, 12, H - 2, 6, 22, H, "#00e599", 1.15);
+  wallSouthVox.box(-7, 26, H - 3, 7, 28, H - 1, cfg.bannerAccent, 0.95);
 
-  // Coffered High Ceiling with Wide Emerald-White Skylight Lantern
-  vox.box(-H, CEIL, -H, H, CEIL + 2, H, cfg.wainscot);
-  vox.box(-18, CEIL, -18, 18, CEIL + 2, 18, "#b8ffe8", 1.12);
+  // Coffered High Ceiling with Wide Emerald-White Skylight Lantern (hidden in overhead Pan view)
+  ceilingVox.box(-H, CEIL, -H, H, CEIL + 2, H, cfg.wainscot);
+  ceilingVox.box(-18, CEIL, -18, 18, CEIL + 2, 18, "#b8ffe8", 1.12);
   for (const rx of [-36, -18, 18, 36]) {
-    vox.box(rx - 1, CEIL - 1, -H + 2, rx + 1, CEIL, H - 2, cfg.rafter);
+    ceilingVox.box(rx - 1, CEIL - 1, -H + 2, rx + 1, CEIL, H - 2, cfg.rafter);
   }
   for (const rz of [-24, 24]) {
-    vox.box(-H + 2, CEIL - 1, rz - 1, H - 2, CEIL, rz + 1, cfg.rafter);
+    ceilingVox.box(-H + 2, CEIL - 1, rz - 1, H - 2, CEIL, rz + 1, cfg.rafter);
   }
 
-  // Main overhead welcome header plaque on Rear Wall (-Z)
-  addSign(
+  // Main overhead welcome header plaque on Rear Wall (-Z) — hides cleanly if camera views from -Z
+  const rearBannerMesh = addSign(
     {
       title: cfg.bannerTitle,
       subtitle: cfg.bannerSub,
@@ -947,11 +960,28 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     });
   }
 
-  // Bake coarse + fine interior voxel meshes
+  // Bake coarse + fine interior voxel meshes + cutaway upper shell meshes
   const mainMesh = registerMesh(
     buildVoxelMesh(vox, { scale: s, castShadow: false, receiveShadow: true }),
   );
   group.add(mainMesh);
+
+  const wallNorthMesh = registerMesh(
+    buildVoxelMesh(wallNorthVox, { scale: s, castShadow: false, receiveShadow: true }),
+  );
+  const wallSouthMesh = registerMesh(
+    buildVoxelMesh(wallSouthVox, { scale: s, castShadow: false, receiveShadow: true }),
+  );
+  const wallWestMesh = registerMesh(
+    buildVoxelMesh(wallWestVox, { scale: s, castShadow: false, receiveShadow: true }),
+  );
+  const wallEastMesh = registerMesh(
+    buildVoxelMesh(wallEastVox, { scale: s, castShadow: false, receiveShadow: true }),
+  );
+  const ceilingMesh = registerMesh(
+    buildVoxelMesh(ceilingVox, { scale: s, castShadow: false, receiveShadow: true }),
+  );
+  group.add(wallNorthMesh, wallSouthMesh, wallWestMesh, wallEastMesh, ceilingMesh);
 
   if (fineVox.size > 0) {
     const fineMesh = registerMesh(
@@ -988,6 +1018,26 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     boxObstacles,
     circleObstacles,
     hotspots,
+    setOverheadCutaway(enabled, camAz = 0) {
+      if (!enabled) {
+        ceilingMesh.visible = true;
+        wallNorthMesh.visible = true;
+        wallSouthMesh.visible = true;
+        wallWestMesh.visible = true;
+        wallEastMesh.visible = true;
+        if (rearBannerMesh) rearBannerMesh.visible = true;
+        return;
+      }
+      ceilingMesh.visible = false;
+      const sinA = Math.sin(camAz);
+      const cosA = Math.cos(camAz);
+      wallEastMesh.visible = sinA <= 0.12;
+      wallWestMesh.visible = sinA >= -0.12;
+      wallSouthMesh.visible = cosA <= 0.12;
+      const showNorth = cosA >= -0.12;
+      wallNorthMesh.visible = showNorth;
+      if (rearBannerMesh) rearBannerMesh.visible = showNorth;
+    },
     triggerKineticPulse(strength = 1.2) {
       kineticState.pulse = Math.min(2.2, Math.max(kineticState.pulse, strength));
     },

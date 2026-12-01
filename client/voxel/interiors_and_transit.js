@@ -2067,7 +2067,11 @@ export function createInteriorAndTransitSystem({
         const dz = exitDoorZ - lz;
         const d2 = Math.hypot(dx, dz);
         const dot2 = d2 > 1e-4 ? (dx * fwdX + dz * fwdZ) / d2 : 1;
-        if ((d2 < 1.85 && dot2 > -0.25) || (d2 < 3.4 && dot2 > 0.42) || d2 < 1.15) {
+        if (
+          (d2 < 1.85 && dot2 > -0.25) ||
+          (d2 < 3.4 && dot2 > 0.42) ||
+          d2 < (!fpActive ? 2.4 : 1.15)
+        ) {
           const score = d2 * (1.25 - 0.5 * Math.max(0, dot2));
           bestScore = score;
           best = {
@@ -2091,7 +2095,8 @@ export function createInteriorAndTransitSystem({
         const d3 = Math.hypot(dx, dy, dz) || 1;
         const dot3 = (dx * look3X + dy * look3Y + dz * look3Z) / d3;
 
-        if (dot2 < 0.24 && !(d2 < 1.35 && dot2 > -0.15)) continue;
+        if (fpActive && dot2 < 0.24 && !(d2 < 1.35 && dot2 > -0.15)) continue;
+        if (!fpActive && d2 > 2.45 && dot2 < 0.05) continue;
         const score = d2 * (1.35 - 0.58 * Math.max(0, dot3));
         if (score < bestScore) {
           bestScore = score;
@@ -2124,9 +2129,7 @@ export function createInteriorAndTransitSystem({
       return best;
     }
 
-    // Priority 4: Outdoors in 1st-person Walk mode
-    if (!fpActive) return null;
-
+    // Priority 4: Outdoors (works in both Walk 3rd-person AND Explorar Pan+Orbit view!)
     const wx = Number(worldX) || 0;
     const wy = Number(worldY) || FP_DEFAULT_EYE_HEIGHT;
     const wz = Number(worldZ) || 0;
@@ -2377,6 +2380,12 @@ export function createInteriorAndTransitSystem({
     }
   }
 
+  function setActiveRoomCutaway(enabled, camAz = 0) {
+    if (activeRoom && typeof activeRoom.setOverheadCutaway === "function") {
+      activeRoom.setOverheadCutaway(Boolean(enabled), camAz);
+    }
+  }
+
   return {
     // A. Building Interiors
     enterBuilding,
@@ -2388,6 +2397,7 @@ export function createInteriorAndTransitSystem({
     resolveInteriorWalkPosition,
     getInteriorFloorHeight,
     triggerActiveRoomPulse,
+    setActiveRoomCutaway,
 
     // B. Rideable Transit & Vehicles
     boardVehicle,

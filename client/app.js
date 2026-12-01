@@ -60,7 +60,6 @@ const hoverStatus = document.getElementById("hover-status");
 const weaveToast = document.getElementById("weave-toast");
 
 const camPanBtn = document.getElementById("cam-pan-btn");
-const camOrbitBtn = document.getElementById("cam-orbit-btn");
 const camWalkBtn = document.getElementById("cam-walk-btn");
 const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
@@ -131,6 +130,7 @@ const walkJoyDown = document.getElementById("walk-joy-down");
 const walkJoyLeft = document.getElementById("walk-joy-left");
 const walkJoyRight = document.getElementById("walk-joy-right");
 const mobileActionPad = document.getElementById("mobile-action-pad");
+const mobileActionRow = document.getElementById("mobile-action-row");
 const mobileJumpBtn = document.getElementById("mobile-jump-btn");
 const mobileWaveBtn = document.getElementById("mobile-wave-btn");
 const mobileExitRoomBtn = document.getElementById("mobile-exit-room-btn");
@@ -366,17 +366,21 @@ function resetWalkJoystick() {
 
 function syncWalkJoystickVisibility() {
   syncResponsiveViewportFlags();
-  const show = !isOgCapture && currentCamMode === "walk" && isMobileWalkViewport();
+  const showWalkMobile = !isOgCapture && currentCamMode === "walk" && isMobileWalkViewport();
+  const insideRoom = !isOgCapture && Boolean(engine?.isInsideBuilding?.());
   if (walkJoystick) {
-    walkJoystick.hidden = !show;
+    walkJoystick.hidden = !showWalkMobile;
   }
-  if (mobileActionPad) {
-    mobileActionPad.hidden = !show;
+  if (mobileActionRow) {
+    mobileActionRow.hidden = !showWalkMobile;
   }
   if (mobileExitRoomBtn) {
-    mobileExitRoomBtn.hidden = !show || !engine?.isInsideBuilding?.();
+    mobileExitRoomBtn.hidden = !insideRoom;
   }
-  if (show) {
+  if (mobileActionPad) {
+    mobileActionPad.hidden = !showWalkMobile && !insideRoom;
+  }
+  if (showWalkMobile) {
     document.body.dataset.walkMobile = "1";
   } else {
     delete document.body.dataset.walkMobile;
@@ -385,24 +389,20 @@ function syncWalkJoystickVisibility() {
 }
 
 function syncCameraModeUI(mode) {
-  currentCamMode = mode;
-  const isPan = mode === "pan";
-  const isOrbit = mode === "orbit";
-  const isWalk = mode === "walk";
+  const normalized = mode === "walk" ? "walk" : "pan";
+  currentCamMode = normalized;
+  const isExplore = normalized !== "walk";
+  const isWalk = normalized === "walk";
   if (camPanBtn) {
-    camPanBtn.classList.toggle("is-active", isPan);
-    camPanBtn.setAttribute("aria-pressed", isPan ? "true" : "false");
-  }
-  if (camOrbitBtn) {
-    camOrbitBtn.classList.toggle("is-active", isOrbit);
-    camOrbitBtn.setAttribute("aria-pressed", isOrbit ? "true" : "false");
+    camPanBtn.classList.toggle("is-active", isExplore);
+    camPanBtn.setAttribute("aria-pressed", isExplore ? "true" : "false");
   }
   if (camWalkBtn) {
     camWalkBtn.classList.toggle("is-active", isWalk);
     camWalkBtn.setAttribute("aria-pressed", isWalk ? "true" : "false");
   }
   syncWalkJoystickVisibility();
-  syncWalkPerspectiveUI(engine?.isThirdPerson?.() === false ? "first" : "third");
+  syncWalkPerspectiveUI("third");
   if (walkEscHintBtn) {
     walkEscHintBtn.hidden = isOgCapture || !isWalk || isMobileWalkViewport();
   }
@@ -411,8 +411,9 @@ function syncCameraModeUI(mode) {
 const demoClickTimers = new WeakMap();
 
 function triggerCameraButtonClickFX(mode) {
-  syncCameraModeUI(mode);
-  const btn = mode === "walk" ? camWalkBtn : mode === "orbit" ? camOrbitBtn : camPanBtn;
+  const normalized = mode === "walk" ? "walk" : "pan";
+  syncCameraModeUI(normalized);
+  const btn = normalized === "walk" ? camWalkBtn : camPanBtn;
   if (!btn || isOgCapture) return;
   const prevTimer = demoClickTimers.get(btn);
   if (prevTimer) clearTimeout(prevTimer);
@@ -617,9 +618,7 @@ engine = createMeadowWorldEngine(
       mpClient?.forcePoseSync();
       if (roomInfo) {
         document.body.dataset.inInterior = "1";
-        if (mobileExitRoomBtn) {
-          mobileExitRoomBtn.hidden = document.body.dataset.walkMobile !== "1";
-        }
+        syncWalkJoystickVisibility();
         if (uiState === "picking" || uiState === "composing") {
           hideError();
           chosenSpot = null;
@@ -641,9 +640,7 @@ engine = createMeadowWorldEngine(
         }
       } else {
         delete document.body.dataset.inInterior;
-        if (mobileExitRoomBtn) {
-          mobileExitRoomBtn.hidden = true;
-        }
+        syncWalkJoystickVisibility();
         stationController?.close();
         voiceManager?.leaveRoom?.(false);
         void workspaceUI?.handleSeatChange?.(null);
@@ -1326,16 +1323,13 @@ if (isOgCapture) {
 
 camPanBtn?.addEventListener("click", () => {
   engine.setDragMode("pan");
-});
-
-camOrbitBtn?.addEventListener("click", () => {
-  engine.setDragMode("orbit");
+  camPanBtn.blur();
 });
 
 camWalkBtn?.addEventListener("click", () => {
   hoverCard.hidden = true;
   if (engine.isFirstPerson()) {
-    engine.setDragMode("pan");
+    camWalkBtn.blur();
     return;
   }
   if (uiState === "picking" || uiState === "composing") {
