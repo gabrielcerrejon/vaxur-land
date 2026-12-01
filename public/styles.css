@@ -1,19 +1,19 @@
 :root {
-  --white: #0c1411;
-  --ink: #f1f7f4;
-  --ink-muted: #9eb3aa;
-  --ink-subtle: #6b8077;
-  --border: rgba(16, 185, 129, 0.22);
-  --border-strong: rgba(16, 185, 129, 0.36);
-  --surface-soft: #111d18;
-  --meadow-accent: #00e599;
-  --vaxur-emerald: #10b981;
-  --vaxur-magenta: #ec4899;
-  --danger: #f87171;
-  --radius-xl: 18px;
+  --white: #ffffff;
+  --ink: #111318;
+  --ink-muted: #525866;
+  --ink-subtle: #868e96;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+  --surface-soft: #f4f5f7;
+  --meadow-accent: #111318;
+  --vaxur-emerald: #111318;
+  --vaxur-magenta: #111318;
+  --danger: #e5484d;
+  --radius-xl: 20px;
   --radius-md: 12px;
-  --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.08);
-  --shadow-pill: 0 10px 28px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --shadow-card: 0 24px 64px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.06);
+  --shadow-pill: 0 8px 26px rgba(15, 23, 42, 0.12), 0 1px 2px rgba(15, 23, 42, 0.05);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
 }
 
@@ -3550,6 +3550,1371 @@ body[data-walk-mobile="1"] .vx-chat-wrap {
 .vx-player-card-btn:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+/* ==========================================================================
+   VAXUR LAND — CLEAN APPLE SAN FRANCISCO WHITE HUD (DESKTOP + MOBILE)
+   Zero black-and-green buttons. Frosted translucent white surfaces, crisp
+   graphite ink, SF Pro typography, and proportional portrait + landscape UX.
+   ========================================================================== */
+
+:root {
+  --hud-glass: rgba(255, 255, 255, 0.86);
+  --hud-glass-strong: rgba(255, 255, 255, 0.94);
+  --hud-glass-hover: rgba(255, 255, 255, 0.98);
+  --hud-surface-subtle: rgba(15, 23, 42, 0.055);
+  --hud-surface-subtle-hover: rgba(15, 23, 42, 0.1);
+  --hud-border: rgba(15, 23, 42, 0.085);
+  --hud-border-hover: rgba(15, 23, 42, 0.16);
+  --hud-ink: #111318;
+  --hud-ink-2: #4b5563;
+  --hud-ink-3: #7c8594;
+  --hud-active-bg: #111318;
+  --hud-active-ink: #ffffff;
+  --hud-shadow: 0 8px 26px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --hud-shadow-lg: 0 24px 64px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+  --hud-blur: blur(24px) saturate(185%);
+}
+
+html,
+body {
+  font-family: var(--font-sans);
+  color: var(--hud-ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* ── Top-Left Madrid Solar Clock & Top-Right Camera Toolbar ────────────── */
+.madrid-time-btn,
+.cam-mode-group,
+.cam-recenter-btn,
+.online-pill {
+  background: var(--hud-glass);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow);
+  color: var(--hud-ink);
+  font-family: var(--font-sans);
+  letter-spacing: -0.015em;
+  border-radius: 999px;
+}
+
+.madrid-time-btn {
+  padding: 6px 14px;
+  min-height: 38px;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.madrid-time-btn:hover,
+.cam-recenter-btn:hover {
+  background: var(--hud-glass-hover);
+  border-color: var(--hud-border-hover);
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.14), 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.madrid-time-dot {
+  background: #111318;
+  box-shadow: none;
+  opacity: 0.78;
+}
+
+.madrid-phase-label {
+  color: var(--hud-ink-2);
+  font-weight: 600;
+}
+
+.cam-mode-group {
+  padding: 3px;
+  gap: 2px;
+}
+
+.cam-mode-btn {
+  color: var(--hud-ink-2);
+  font-family: var(--font-sans);
+  font-size: 0.81rem;
+  font-weight: 550;
+  letter-spacing: -0.014em;
+  padding: 6px 12px;
+  min-height: 32px;
+  border-radius: 999px;
+}
+
+.cam-mode-btn:hover:not(.is-active) {
+  color: var(--hud-ink);
+  background: var(--hud-surface-subtle);
+}
+
+.cam-mode-btn.is-active {
+  background: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+  font-weight: 600;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
+}
+
+.cam-mode-btn.is-demo-click::after {
+  border-color: rgba(17, 19, 24, 0.35);
+  border-radius: 999px;
+}
+
+.cam-recenter-btn {
+  min-height: 38px;
+  padding: 6px 13px 6px 11px;
+  font-size: 0.81rem;
+  font-weight: 550;
+}
+
+.cam-avatar-btn {
+  padding: 5px 12px 5px 9px;
+}
+
+.avatar-swatch-dot {
+  border-color: rgba(15, 23, 42, 0.16);
+}
+
+.profile-btn-img {
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.profile-btn-lvl {
+  background: var(--hud-surface-subtle);
+  color: var(--hud-ink-2);
+  border: 1px solid var(--hud-border);
+  border-radius: 999px;
+  font-weight: 650;
+}
+
+.online-pill {
+  min-height: 38px;
+  padding: 6px 12px 6px 10px;
+  font-weight: 600;
+}
+
+.live-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18);
+}
+
+.friends-badge {
+  background: #111318;
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.friends-badge.is-alert {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+/* ── Bottom Dock, Interaction Prompt, Esc Hint, Hover Card & Toast ─────── */
+.dock-pill,
+.interact-prompt,
+.walk-esc-hint,
+.hover-card,
+.weave-toast {
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow);
+  color: var(--hud-ink);
+  font-family: var(--font-sans);
+  letter-spacing: -0.015em;
+}
+
+.dock-pill {
+  border-radius: 999px;
+  padding: 11px 22px;
+  font-weight: 600;
+}
+
+.dock-pill:hover {
+  background: #ffffff;
+  border-color: var(--hud-border-hover);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.15);
+}
+
+.dock-pill-add {
+  background: var(--hud-glass-strong);
+  color: var(--hud-ink);
+}
+
+.interact-prompt {
+  border-radius: 999px;
+  padding: 9px 18px 9px 11px;
+  font-weight: 600;
+}
+
+.interact-prompt:hover {
+  background: #ffffff;
+  border-color: var(--hud-border-hover);
+}
+
+.interact-key,
+.walk-esc-key {
+  background: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+  border: none;
+  border-radius: 8px;
+  font-family: var(--font-sans);
+  font-weight: 650;
+  box-shadow: none;
+}
+
+.walk-esc-hint {
+  border-radius: 999px;
+  color: var(--hud-ink-2);
+}
+
+.walk-esc-hint:hover {
+  background: #ffffff;
+  color: var(--hud-ink);
+  border-color: var(--hud-border-hover);
+}
+
+.hover-card {
+  border-radius: 14px;
+}
+
+.hover-name {
+  color: var(--hud-ink);
+  font-weight: 650;
+}
+
+.hover-feed,
+.hover-status {
+  color: var(--hud-ink-2);
+}
+
+.weave-toast {
+  border-radius: 999px;
+  font-weight: 550;
+}
+
+/* ── Bottom Builder Box ────────────────────────────────────────────────── */
+.bottom-builder {
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow-lg);
+  color: var(--hud-ink);
+  border-radius: 20px;
+}
+
+.spot-chip-btn,
+.icon-close-btn {
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 999px;
+}
+
+.spot-chip-btn:hover,
+.icon-close-btn:hover {
+  background: var(--hud-surface-subtle-hover);
+  border-color: var(--hud-border-hover);
+}
+
+.drop-tile,
+#prompt-input {
+  background: #f5f6f8;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 12px;
+}
+
+.drop-tile:hover,
+.drop-tile.dragover,
+#prompt-input:focus {
+  border-color: rgba(17, 19, 24, 0.32);
+  background: #ffffff;
+}
+
+.drop-tile-empty,
+.upload-disclaimer {
+  color: var(--hud-ink-2);
+}
+
+.upload-disclaimer a {
+  color: var(--hud-ink);
+}
+
+.primary-btn {
+  background: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+  border: none;
+  border-radius: 12px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+}
+
+.primary-btn:hover:not(:disabled) {
+  background: #1f2430;
+}
+
+.pill-spinner {
+  border-color: rgba(15, 23, 42, 0.16);
+  border-top-color: #111318;
+}
+
+/* ── Mobile Walk Joystick & Ergonomic Action Pad ───────────────────────── */
+.walk-joystick {
+  background: var(--hud-glass);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow);
+}
+
+.walk-joystick.is-active {
+  background: var(--hud-glass-strong);
+  border-color: var(--hud-border-hover);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+.walk-joy-chevron {
+  stroke: #111318;
+  stroke-opacity: 0.24;
+}
+
+.walk-joy-chevron.is-lit {
+  stroke-opacity: 0.88;
+}
+
+.mobile-action-pad {
+  position: fixed;
+  right: max(16px, calc(env(safe-area-inset-right, 0px) + 16px));
+  bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 22px));
+  z-index: 14;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+body[data-og-capture="1"] .mobile-action-pad {
+  display: none !important;
+}
+
+.mobile-action-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.mobile-action-btn {
+  appearance: none;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  color: var(--hud-ink);
+  box-shadow: var(--hud-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 0.12s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.mobile-action-btn .cam-icon {
+  width: 21px;
+  height: 21px;
+}
+
+.mobile-action-btn.is-primary {
+  width: 58px;
+  height: 58px;
+  background: #ffffff;
+  color: #111318;
+  border-color: rgba(15, 23, 42, 0.12);
+}
+
+.mobile-action-btn:active,
+.mobile-action-btn.is-pressed {
+  transform: scale(0.91);
+  background: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+}
+
+.mobile-action-pill {
+  pointer-events: auto;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--hud-border);
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  color: var(--hud-ink);
+  font-family: var(--font-sans);
+  font-size: 0.8rem;
+  font-weight: 600;
+  box-shadow: var(--hud-shadow);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mobile-action-pill:active {
+  transform: scale(0.95);
+  background: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+}
+
+/* ── Internal Chat Panel & Player Interaction Card ─────────────────────── */
+.vx-chat-wrap {
+  background: var(--hud-glass);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow);
+  border-radius: 18px;
+  color: var(--hud-ink);
+  padding: 10px;
+}
+
+.vx-chat-wrap.is-collapsed {
+  width: auto;
+  min-width: 0;
+  padding: 6px 10px 6px 14px;
+  border-radius: 999px;
+}
+
+.vx-chat-head {
+  cursor: pointer;
+}
+
+.vx-chat-channel {
+  color: var(--hud-ink);
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+}
+
+.vx-chat-toggle {
+  border: 1px solid var(--hud-border);
+  background: var(--hud-surface-subtle);
+  color: var(--hud-ink);
+  border-radius: 999px;
+}
+
+.vx-chat-toggle:hover {
+  border-color: var(--hud-border-hover);
+  background: var(--hud-surface-subtle-hover);
+  color: var(--hud-ink);
+}
+
+.vx-chat-empty {
+  color: var(--hud-ink-3);
+}
+
+.vx-chat-msg {
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  color: var(--hud-ink);
+}
+
+.vx-chat-msg strong {
+  color: var(--hud-ink);
+  font-weight: 700;
+}
+
+.vx-chat-form {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+}
+
+.vx-chat-form:focus-within {
+  border-color: rgba(17, 19, 24, 0.34);
+  background: #ffffff;
+}
+
+.vx-chat-form input {
+  color: var(--hud-ink);
+}
+
+.vx-chat-form input::placeholder {
+  color: var(--hud-ink-3);
+}
+
+.vx-chat-send-btn {
+  background: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+  border-radius: 9px;
+  font-weight: 600;
+}
+
+.vx-chat-send-btn:hover {
+  background: #232733;
+  color: #ffffff;
+}
+
+.vx-player-card {
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow-lg);
+  color: var(--hud-ink);
+  border-radius: 18px;
+}
+
+.vx-player-card-avatar {
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+}
+
+.vx-player-card-name {
+  color: var(--hud-ink);
+}
+
+.vx-player-card-sub {
+  color: var(--hud-ink-2);
+}
+
+.vx-player-card-btn {
+  border: 1px solid var(--hud-border);
+  background: var(--hud-surface-subtle);
+  color: var(--hud-ink);
+  border-radius: 11px;
+}
+
+.vx-player-card-btn:hover:not(:disabled) {
+  background: var(--hud-surface-subtle-hover);
+  border-color: var(--hud-border-hover);
+}
+
+.vx-player-card-btn.is-primary {
+  background: var(--hud-active-bg);
+  border-color: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+}
+
+.vx-player-card-btn.is-primary:hover:not(:disabled) {
+  background: #232733;
+}
+
+/* ── Friends Drawer, Voice Dock, Desk Panel & Shared Controls ──────────── */
+.vx-voice-dock,
+.vx-friends-drawer,
+.vx-desk-panel {
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow-lg);
+  color: var(--hud-ink);
+  border-radius: 20px;
+}
+
+.vx-drawer-head,
+.vx-desk-head,
+.vx-voice-head {
+  border-bottom-color: var(--hud-border);
+}
+
+.vx-drawer-title,
+.vx-desk-title,
+.vx-voice-channel-name,
+.vx-voice-name,
+.vx-friend-info strong,
+.vx-task-title,
+.vx-desk-active-title {
+  color: var(--hud-ink);
+}
+
+.vx-drawer-sub,
+.vx-friends-section-title,
+.vx-friend-sub,
+.vx-friend-lvl,
+.vx-desk-kicker,
+.vx-desk-active-meta,
+.vx-task-meta,
+.vx-voice-channel-kicker,
+.vx-voice-state,
+.vx-voice-disconnected-hint,
+.vx-friends-empty,
+.vx-ext-note {
+  color: var(--hud-ink-2);
+}
+
+.vx-drawer-tabs {
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.vx-drawer-tab {
+  color: var(--hud-ink-2);
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+}
+
+.vx-drawer-tab.is-active {
+  background: #ffffff;
+  color: var(--hud-ink);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+.vx-sf-input {
+  background: #f5f6f8;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 11px;
+}
+
+.vx-sf-input:focus {
+  background: #ffffff;
+  border-color: rgba(17, 19, 24, 0.34);
+}
+
+.vx-sf-input::placeholder {
+  color: var(--hud-ink-3);
+}
+
+.vx-icon-close {
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 999px;
+}
+
+.vx-icon-close:hover {
+  background: var(--hud-surface-subtle-hover);
+  border-color: var(--hud-border-hover);
+  color: var(--hud-ink);
+}
+
+.vx-friend-card,
+.vx-task-row,
+.vx-voice-member,
+.vx-desk-active-card,
+.vx-desk-empty-active,
+.vx-voice-work-strip,
+.vx-voice-notice {
+  background: rgba(15, 23, 42, 0.035);
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  color: var(--hud-ink);
+  border-radius: 14px;
+}
+
+.vx-friend-avatar,
+.vx-voice-avatar {
+  background: var(--hud-surface-subtle);
+  color: var(--hud-ink);
+  border: 1px solid var(--hud-border);
+}
+
+.vx-presence-dot {
+  border-color: #ffffff;
+  background: #cbd5e1;
+}
+
+.vx-presence-dot.is-online {
+  background: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.22);
+}
+
+.vx-friend-task,
+.vx-task-key,
+.vx-desk-live-badge,
+.vx-voice-work-timer {
+  color: var(--hud-ink);
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+}
+
+.vx-self-tag {
+  background: var(--hud-surface-subtle);
+  color: var(--hud-ink-2);
+  border: 1px solid var(--hud-border);
+  border-radius: 999px;
+}
+
+.vx-mini-btn,
+.vx-voice-btn {
+  background: #ffffff;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 10px;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.vx-mini-btn:hover:not(:disabled),
+.vx-voice-btn:hover:not(:disabled) {
+  background: #f5f6f8;
+  border-color: var(--hud-border-hover);
+  color: var(--hud-ink);
+}
+
+.vx-mini-btn.is-primary,
+.vx-voice-btn.is-active {
+  background: var(--hud-active-bg);
+  border-color: var(--hud-active-bg);
+  color: var(--hud-active-ink);
+}
+
+.vx-mini-btn.is-primary:hover:not(:disabled),
+.vx-voice-btn.is-active:hover:not(:disabled) {
+  background: #232733;
+  color: #ffffff;
+}
+
+.vx-mini-btn.is-ghost {
+  background: var(--hud-surface-subtle);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.vx-voice-btn.is-danger {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.28);
+  color: #dc2626;
+}
+
+.vx-voice-signal-dot,
+.vx-voice-work-dot {
+  background: #22c55e;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+}
+
+.vx-voice-count {
+  background: var(--hud-surface-subtle);
+  color: var(--hud-ink);
+  border: 1px solid var(--hud-border);
+}
+
+.vx-dm-bubble {
+  background: #f3f4f6;
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  color: var(--hud-ink);
+}
+
+.vx-dm-bubble.is-mine {
+  background: var(--hud-active-bg);
+  border-color: var(--hud-active-bg);
+  color: #ffffff;
+}
+
+.vx-dm-bubble.is-mine .vx-dm-meta,
+.vx-dm-bubble.is-mine .vx-dm-meta strong {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.vx-dm-meta strong {
+  color: var(--hud-ink);
+}
+
+.vx-dm-form {
+  border-top-color: var(--hud-border);
+}
+
+/* ── Profile / Avatar Dialog, Station Modal & Login Gate ───────────────── */
+.avatar-dialog,
+.vx-station-card,
+.vx-login-card {
+  background: var(--hud-glass-strong);
+  backdrop-filter: var(--hud-blur);
+  -webkit-backdrop-filter: var(--hud-blur);
+  border: 1px solid var(--hud-border);
+  box-shadow: var(--hud-shadow-lg);
+  color: var(--hud-ink);
+  border-radius: 22px;
+}
+
+.avatar-dialog::backdrop,
+.vx-station-backdrop,
+.vx-login-gate {
+  background: rgba(15, 23, 42, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.cb-stage {
+  background: linear-gradient(180deg, #f7f8fa 0%, #eef1f5 100%);
+  border-right-color: var(--hud-border);
+}
+
+.cb-panel,
+.vx-station-body {
+  background: transparent;
+  color: var(--hud-ink);
+}
+
+.cb-name-input,
+.vx-prof-textarea {
+  background: #f5f6f8;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+}
+
+.cb-name-input:focus,
+.vx-prof-textarea:focus {
+  background: #ffffff;
+  border-color: rgba(17, 19, 24, 0.34);
+}
+
+.cb-close-btn,
+.vx-close-btn {
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 999px;
+}
+
+.cb-close-btn:hover,
+.vx-close-btn:hover {
+  background: var(--hud-surface-subtle-hover);
+  color: var(--hud-ink);
+}
+
+.cb-tabs,
+.vx-station-tabs,
+.vx-seg-row {
+  background: var(--hud-surface-subtle);
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.cb-tab-btn,
+.vx-tab-btn,
+.vx-seg-btn {
+  background: transparent;
+  border: none;
+  color: var(--hud-ink-2);
+  border-radius: 9px;
+}
+
+.cb-tab-btn.is-active,
+.vx-tab-btn.is-active,
+.vx-seg-btn.is-active {
+  background: #ffffff;
+  color: var(--hud-ink);
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+.cb-group-card,
+.vx-panel-block,
+.vx-portal-div,
+.vx-act-live-card,
+.vx-act-stat,
+.vx-act-row {
+  background: #f7f8fa;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 14px;
+}
+
+.cb-chip {
+  background: #ffffff;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink-2);
+  border-radius: 999px;
+}
+
+.cb-chip.is-active {
+  background: var(--hud-active-bg);
+  border-color: var(--hud-active-bg);
+  color: #ffffff;
+}
+
+.cb-btn-secondary,
+.vx-btn,
+.vx-web-chip,
+.vx-prof-signout-btn {
+  background: #ffffff;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+  border-radius: 11px;
+}
+
+.cb-btn-secondary:hover,
+.vx-btn:hover,
+.vx-web-chip:hover {
+  background: #f5f6f8;
+  border-color: var(--hud-border-hover);
+}
+
+.cb-btn-primary,
+.vx-btn.is-primary,
+.vx-portal-div-cta {
+  background: var(--hud-active-bg);
+  border-color: var(--hud-active-bg);
+  color: #ffffff;
+  border-radius: 11px;
+}
+
+.cb-btn-primary:hover,
+.vx-btn.is-primary:hover,
+.vx-portal-div-cta:hover {
+  background: #232733;
+}
+
+.vx-kicker,
+.vx-login-kicker,
+.vx-portal-num,
+.vx-prof-level-tag,
+.vx-act-row-time,
+.vx-act-stat-val {
+  color: var(--hud-ink-2);
+}
+
+.vx-title,
+.vx-login-title,
+.vx-portal-headline,
+.vx-portal-div-title,
+.vx-prof-display-name,
+.vx-block-title,
+.vx-act-live-title,
+.vx-act-row-title {
+  color: var(--hud-ink);
+}
+
+.vx-lead,
+.vx-body,
+.vx-meta-line,
+.vx-login-sub,
+.vx-portal-div-desc,
+.vx-prof-email,
+.vx-prof-xp-meta,
+.vx-act-live-sub,
+.vx-act-stat-label,
+.vx-act-row-meta {
+  color: var(--hud-ink-2);
+}
+
+.vx-prof-div-badge {
+  background: #ffffff;
+  border: 1px solid var(--hud-border);
+  color: var(--hud-ink);
+}
+
+.vx-prof-xp-track {
+  background: rgba(15, 23, 42, 0.08);
+}
+
+.vx-prof-xp-fill {
+  background: var(--hud-active-bg);
+}
+
+.vx-login-mark {
+  background: #f5f6f8;
+  border: 1px solid var(--hud-border);
+  box-shadow: none;
+}
+
+.vx-google-btn {
+  background: var(--hud-active-bg);
+  color: #ffffff;
+  border: none;
+  border-radius: 14px;
+  font-family: var(--font-sans);
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.18);
+}
+
+.vx-google-btn:hover:not(:disabled) {
+  background: #232733;
+}
+
+/* ==========================================================================
+   MOBILE PORTRAIT RESPONSIVE LAYOUT (<= 768px)
+   Every HUD control accessible, proportional, and strictly non-overlapping.
+   ========================================================================== */
+@media (max-width: 768px) {
+  /* Row 1: Unified top camera & social bar */
+  .cam-controls {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: max(10px, env(safe-area-inset-left, 10px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    max-width: none;
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+
+  .cam-controls::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cam-mode-group {
+    flex-shrink: 0;
+    padding: 2px;
+  }
+
+  .cam-mode-btn {
+    min-height: 32px;
+    padding: 5px 9px;
+    font-size: 0.76rem;
+    gap: 4px;
+  }
+
+  .cam-recenter-btn,
+  .online-pill {
+    flex-shrink: 0;
+    min-height: 36px;
+    padding: 5px 10px;
+    font-size: 0.76rem;
+    gap: 5px;
+  }
+
+  #recenter-btn,
+  #friends-btn {
+    padding: 0 10px;
+  }
+
+  #recenter-btn > span,
+  #friends-btn > span:not(.friends-badge),
+  .cam-avatar-btn > span:not(.avatar-swatch-dot) {
+    display: none;
+  }
+
+  #recenter-btn {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .cam-avatar-btn {
+    padding: 0 9px;
+  }
+
+  /* Row 2 Left: Compact Madrid solar clock — never collides with Row 1 */
+  .madrid-time-btn {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 44px);
+    left: max(10px, env(safe-area-inset-left, 10px));
+    min-height: 30px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    gap: 6px;
+  }
+
+  /* Row 2 Right: Compact Chat Pill (expands cleanly without blocking joystick) */
+  .vx-chat-wrap,
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 44px);
+    left: auto;
+    right: max(10px, env(safe-area-inset-right, 10px));
+    bottom: auto;
+    width: min(310px, calc(100vw - 20px));
+    z-index: 24;
+  }
+
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    width: auto;
+    min-height: 30px;
+    padding: 4px 8px 4px 11px;
+  }
+
+  .vx-chat-log {
+    max-height: 28dvh;
+  }
+
+  /* Bottom-left Walk Joystick */
+  .walk-joystick {
+    left: max(16px, calc(env(safe-area-inset-left, 0px) + 16px));
+    bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 20px));
+    width: 108px;
+    height: 108px;
+  }
+
+  /* Bottom-right Action Pad */
+  .mobile-action-pad {
+    right: max(16px, calc(env(safe-area-inset-right, 0px) + 16px));
+    bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 22px));
+  }
+
+  .mobile-action-btn {
+    width: 48px;
+    height: 48px;
+  }
+
+  .mobile-action-btn.is-primary {
+    width: 54px;
+    height: 54px;
+  }
+
+  /* Contextual Interaction Prompt centered cleanly above bottom controls */
+  body[data-walk-mobile="1"] .interact-prompt {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(140px, calc(env(safe-area-inset-bottom, 0px) + 140px));
+    max-width: calc(100vw - 32px);
+    font-size: 0.84rem;
+    padding: 9px 16px;
+  }
+
+  /* Bottom Dock in Pan/Orbit vs Walk */
+  .bottom-dock {
+    bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) + 18px));
+  }
+
+  body[data-walk-mobile="1"] .bottom-dock {
+    display: none;
+  }
+
+  /* Voice Dock positioned cleanly above joystick when inside office */
+  .vx-voice-dock {
+    left: max(10px, env(safe-area-inset-left, 10px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    width: auto;
+    bottom: max(142px, calc(env(safe-area-inset-bottom, 0px) + 142px));
+    max-height: 36dvh;
+    overflow-y: auto;
+  }
+
+  /* Friends Drawer, Desk Panel & Player Card full-width proportional sheets */
+  .vx-friends-drawer,
+  .vx-desk-panel {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 48px);
+    left: max(10px, env(safe-area-inset-left, 10px));
+    right: max(10px, env(safe-area-inset-right, 10px));
+    bottom: max(12px, env(safe-area-inset-bottom, 12px));
+    width: auto;
+    max-height: none;
+  }
+
+  .vx-player-card {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 84px);
+    width: min(320px, calc(100vw - 20px));
+  }
+
+  .avatar-dialog {
+    width: calc(100vw - 20px);
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+  }
+
+  .vx-station-card {
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 24px);
+  }
+}
+
+/* ==========================================================================
+   MOBILE LANDSCAPE RESPONSIVE LAYOUT (Horizontal Phones)
+   Ultra-clean single top row, compact proportional touch controls, safe-area
+   notch clearance, and scrollable drawers so every element stays accessible.
+   ========================================================================== */
+@media (max-height: 540px) and (orientation: landscape), (max-height: 460px) {
+  /* Single horizontal top bar: Clock on left, Camera + Social on right */
+  .madrid-time-btn {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: max(12px, env(safe-area-inset-left, 12px));
+    min-height: 32px;
+    padding: 4px 10px;
+    font-size: 0.72rem;
+    gap: 5px;
+  }
+
+  .cam-controls {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    left: auto;
+    right: max(12px, env(safe-area-inset-right, 12px));
+    max-width: calc(100vw - 175px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 5px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .cam-mode-group {
+    padding: 2px;
+  }
+
+  .cam-mode-btn {
+    min-height: 28px;
+    padding: 4px 8px;
+    font-size: 0.73rem;
+    gap: 4px;
+  }
+
+  .cam-recenter-btn,
+  .online-pill {
+    min-height: 32px;
+    padding: 4px 9px;
+    font-size: 0.73rem;
+  }
+
+  #recenter-btn > span,
+  #friends-btn > span:not(.friends-badge),
+  .cam-avatar-btn > span:not(.avatar-swatch-dot) {
+    display: none;
+  }
+
+  #recenter-btn {
+    width: 32px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  /* Chat tucked cleanly below Madrid clock on the left */
+  .vx-chat-wrap,
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px);
+    left: max(12px, env(safe-area-inset-left, 12px));
+    right: auto;
+    bottom: auto;
+    width: min(290px, 44vw);
+    padding: 7px;
+    z-index: 24;
+  }
+
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    width: auto;
+    padding: 4px 8px 4px 10px;
+  }
+
+  .vx-chat-log {
+    max-height: 26dvh;
+  }
+
+  /* Compact ergonomic joystick & right action pad */
+  .walk-joystick {
+    left: max(16px, calc(env(safe-area-inset-left, 0px) + 14px));
+    bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+    width: 90px;
+    height: 90px;
+  }
+
+  .mobile-action-pad {
+    right: max(16px, calc(env(safe-area-inset-right, 0px) + 14px));
+    bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+    gap: 7px;
+  }
+
+  .mobile-action-row {
+    gap: 8px;
+  }
+
+  .mobile-action-btn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .mobile-action-btn.is-primary {
+    width: 48px;
+    height: 48px;
+  }
+
+  .mobile-action-btn .cam-icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  .mobile-action-pill {
+    min-height: 30px;
+    padding: 4px 11px;
+    font-size: 0.74rem;
+  }
+
+  /* Interaction Prompt centered cleanly at bottom between joystick and action pad */
+  .interact-prompt,
+  body[data-in-interior="1"] .interact-prompt,
+  body[data-walk-mobile="1"] .interact-prompt {
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: max(14px, calc(env(safe-area-inset-bottom, 0px) + 14px));
+    max-width: calc(100vw - 260px);
+    padding: 7px 14px;
+    font-size: 0.78rem;
+  }
+
+  .bottom-dock {
+    bottom: max(12px, calc(env(safe-area-inset-bottom, 0px) + 12px));
+  }
+
+  body[data-walk-mobile="1"] .bottom-dock {
+    display: none;
+  }
+
+  .dock-pill {
+    padding: 8px 16px;
+    font-size: 0.8rem;
+  }
+
+  /* Compact Voice Dock in top-right below top bar */
+  .vx-voice-dock {
+    left: auto;
+    right: max(12px, env(safe-area-inset-right, 12px));
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px);
+    bottom: auto;
+    width: min(260px, 42vw);
+    max-height: calc(100dvh - 116px);
+    overflow-y: auto;
+  }
+
+  /* Drawers & Modals comfortably fit short landscape viewports */
+  .vx-friends-drawer,
+  .vx-desk-panel {
+    top: max(8px, env(safe-area-inset-top, 8px));
+    bottom: max(8px, env(safe-area-inset-bottom, 8px));
+    right: max(12px, env(safe-area-inset-right, 12px));
+    left: auto;
+    width: min(360px, 56vw);
+    max-height: calc(100dvh - 16px);
+  }
+
+  .vx-dm-thread {
+    min-height: 110px;
+    max-height: calc(100dvh - 150px);
+  }
+
+  .vx-player-card {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 40px);
+    width: min(310px, 52vw);
+    padding: 10px 12px;
+  }
+
+  .avatar-dialog {
+    width: min(680px, calc(100vw - 24px));
+    max-height: calc(100dvh - 16px);
+    overflow-y: auto;
+  }
+
+  .vx-station-card {
+    width: min(760px, calc(100vw - 24px));
+    max-height: calc(100dvh - 16px);
+  }
+
+  .vx-login-card {
+    padding: 20px 22px;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+  }
 }
 
 

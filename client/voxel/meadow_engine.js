@@ -5640,6 +5640,43 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return true;
   }
 
+  function triggerLocalJump() {
+    if (!fp.active) return false;
+    if (interiorSystem.isRiding()) {
+      hopOffCurrentVehicle();
+      return true;
+    }
+    if (interiorSystem.isSitting()) {
+      const wake = interiorSystem.standUp();
+      if (wake?.ok && wake.pose) {
+        if (wake.pose.isInterior) {
+          fp.localX = wake.pose.x;
+          fp.localY = 0;
+          fp.localZ = wake.pose.z;
+        } else {
+          fp.x = wake.pose.x;
+          fp.z = wake.pose.z;
+        }
+        callbacks.onSeatChange?.(null);
+      }
+      refreshInteractionTarget();
+      return true;
+    }
+    if (fp.jumpY <= 0.015) {
+      fp.jumpVy = 5.45;
+      fp.jumpsUsed = 1;
+      callbacks.onLocalEmote?.("jump");
+      return true;
+    }
+    if (fp.jumpsUsed < 2) {
+      fp.jumpVy = 5.15;
+      fp.jumpsUsed = 2;
+      callbacks.onLocalEmote?.("jump");
+      return true;
+    }
+    return false;
+  }
+
   function getLocalMultiplayerPose() {
     const room = interiorSystem.getCurrentRoomId();
     const rideState = interiorSystem.getRidingState();
@@ -6734,10 +6771,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           fpTouchLook.moved = true;
         }
         if (fpTouchLook.moved) {
-          fp.goalYaw -= dx * 0.0092;
+          const cdx = Math.max(-48, Math.min(48, dx));
+          const cdy = Math.max(-48, Math.min(48, dy));
+          fp.goalYaw -= cdx * 0.0076;
           fp.goalPitch = Math.max(
             FP_MIN_PITCH,
-            Math.min(FP_MAX_PITCH, fp.goalPitch - dy * 0.0072),
+            Math.min(FP_MAX_PITCH, fp.goalPitch - cdy * 0.0062),
           );
         }
         return;
@@ -8408,6 +8447,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     setLocalAppearance,
     getLocalAppearance,
     triggerLocalWave,
+    triggerLocalJump,
     getLocalMultiplayerPose,
     syncMultiplayerWelcome,
     upsertRemotePlayer,

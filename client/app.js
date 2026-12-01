@@ -130,6 +130,10 @@ const walkJoyUp = document.getElementById("walk-joy-up");
 const walkJoyDown = document.getElementById("walk-joy-down");
 const walkJoyLeft = document.getElementById("walk-joy-left");
 const walkJoyRight = document.getElementById("walk-joy-right");
+const mobileActionPad = document.getElementById("mobile-action-pad");
+const mobileJumpBtn = document.getElementById("mobile-jump-btn");
+const mobileWaveBtn = document.getElementById("mobile-wave-btn");
+const mobileExitRoomBtn = document.getElementById("mobile-exit-room-btn");
 
 // UI states: "idle" | "picking" | "composing" | "building" | "ready" | "placed"
 let uiState = "idle";
@@ -344,7 +348,16 @@ function updateOnlinePill(count) {
 function isMobileWalkViewport() {
   if (sawTouchInput) return true;
   if (window.matchMedia?.("(pointer: coarse)")?.matches) return true;
-  return window.innerWidth <= 768;
+  return window.innerWidth <= 820 || window.innerHeight <= 520;
+}
+
+function syncResponsiveViewportFlags() {
+  const isMobileLandscape = window.innerHeight <= 540 && window.innerWidth > window.innerHeight;
+  if (isMobileLandscape) {
+    document.body.dataset.mobileLandscape = "1";
+  } else {
+    delete document.body.dataset.mobileLandscape;
+  }
 }
 
 function resetWalkJoystick() {
@@ -359,9 +372,16 @@ function resetWalkJoystick() {
 }
 
 function syncWalkJoystickVisibility() {
+  syncResponsiveViewportFlags();
   const show = !isOgCapture && currentCamMode === "walk" && isMobileWalkViewport();
   if (walkJoystick) {
     walkJoystick.hidden = !show;
+  }
+  if (mobileActionPad) {
+    mobileActionPad.hidden = !show;
+  }
+  if (mobileExitRoomBtn) {
+    mobileExitRoomBtn.hidden = !show || !engine?.isInsideBuilding?.();
   }
   if (show) {
     document.body.dataset.walkMobile = "1";
@@ -604,6 +624,9 @@ engine = createMeadowWorldEngine(
       mpClient?.forcePoseSync();
       if (roomInfo) {
         document.body.dataset.inInterior = "1";
+        if (mobileExitRoomBtn) {
+          mobileExitRoomBtn.hidden = document.body.dataset.walkMobile !== "1";
+        }
         if (uiState === "picking" || uiState === "composing") {
           hideError();
           chosenSpot = null;
@@ -625,6 +648,9 @@ engine = createMeadowWorldEngine(
         }
       } else {
         delete document.body.dataset.inInterior;
+        if (mobileExitRoomBtn) {
+          mobileExitRoomBtn.hidden = true;
+        }
         stationController?.close();
         voiceManager?.leaveRoom?.(false);
         void workspaceUI?.handleSeatChange?.(null);
@@ -880,7 +906,6 @@ let activeChatRoomId = "global";
 let unsubRoomChat = null;
 let roomChatMessages = [];
 let localFallbackChatMessages = [];
-let chatCollapsed = false;
 
 function formatChatChannelLabel(roomId) {
   if (!roomId || roomId === "global") return "Chat · Isla VAXUR";
@@ -951,13 +976,20 @@ function appendChatMessage(senderName, text) {
   renderRoomChatLog();
 }
 
-chatToggleBtnEl?.addEventListener("click", () => {
-  chatCollapsed = !chatCollapsed;
+let chatCollapsed = window.innerWidth <= 820 || window.innerHeight <= 540;
+
+function applyChatCollapsedState() {
   chatWrapEl?.classList.toggle("is-collapsed", chatCollapsed);
   if (chatToggleBtnEl) {
     chatToggleBtnEl.textContent = chatCollapsed ? "+" : "–";
     chatToggleBtnEl.setAttribute("aria-label", chatCollapsed ? "Expandir chat" : "Minimizar chat");
   }
+}
+applyChatCollapsedState();
+
+chatWrapEl?.querySelector?.(".vx-chat-head")?.addEventListener("click", () => {
+  chatCollapsed = !chatCollapsed;
+  applyChatCollapsedState();
 });
 
 let selectedRemotePeer = null;
@@ -1122,6 +1154,10 @@ window.addEventListener("keydown", (e) => {
   if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "t" || e.key === "T")) {
     if (chatWrapEl && !chatWrapEl.hidden && chatInputEl) {
       e.preventDefault();
+      if (chatCollapsed) {
+        chatCollapsed = false;
+        applyChatCollapsedState();
+      }
       engine?.releaseWalkPointerLock?.();
       chatInputEl.focus();
     }
@@ -1285,6 +1321,49 @@ window.addEventListener("resize", () => {
     walkEscHintBtn.hidden = isOgCapture || currentCamMode !== "walk" || isMobileWalkViewport();
   }
 });
+
+window.addEventListener("orientationchange", () => {
+  setTimeout(() => {
+    syncWalkJoystickVisibility();
+    if (walkEscHintBtn) {
+      walkEscHintBtn.hidden = isOgCapture || currentCamMode !== "walk" || isMobileWalkViewport();
+    }
+  }, 80);
+});
+
+syncResponsiveViewportFlags();
+
+if (mobileJumpBtn) {
+  mobileJumpBtn.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    mobileJumpBtn.classList.add("is-pressed");
+    engine?.triggerLocalJump?.();
+  });
+  const releaseJump = () => mobileJumpBtn.classList.remove("is-pressed");
+  mobileJumpBtn.addEventListener("pointerup", releaseJump);
+  mobileJumpBtn.addEventListener("pointercancel", releaseJump);
+}
+
+if (mobileWaveBtn) {
+  mobileWaveBtn.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    e.preventDefault();
+    mobileWaveBtn.classList.add("is-pressed");
+    engine?.triggerLocalWave?.();
+    mpClient?.sendEmote("wave");
+  });
+  const releaseWave = () => mobileWaveBtn.classList.remove("is-pressed");
+  mobileWaveBtn.addEventListener("pointerup", releaseWave);
+  mobileWaveBtn.addEventListener("pointercancel", releaseWave);
+}
+
+if (mobileExitRoomBtn) {
+  mobileExitRoomBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    engine?.exitCurrentBuilding?.();
+  });
+}
 
 window.addEventListener("blur", () => {
   if (joyPointerId !== null) resetWalkJoystick();
