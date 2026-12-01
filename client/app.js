@@ -5,6 +5,10 @@ import { createVaxurStationController } from "./vaxur_stations.js";
 import { createOfficeVoiceManager } from "./voice_chat.js";
 import { createWorkspaceUI } from "./workspace_ui.js";
 import {
+  createOnboardingAndTourController,
+  hasCompletedOnboarding,
+} from "./onboarding_tour.js";
+import {
   grantExplorerXp,
   saveUserProfile,
   sendRoomChatMessage,
@@ -58,8 +62,6 @@ const weaveToast = document.getElementById("weave-toast");
 const camPanBtn = document.getElementById("cam-pan-btn");
 const camOrbitBtn = document.getElementById("cam-orbit-btn");
 const camWalkBtn = document.getElementById("cam-walk-btn");
-const camViewBtn = document.getElementById("cam-view-btn");
-const camViewLabel = document.getElementById("cam-view-label");
 const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
 const avatarBtn = document.getElementById("avatar-btn");
@@ -84,9 +86,7 @@ const madridTimeBtn = document.getElementById("madrid-time-btn");
 const madridTimeLabel = document.getElementById("madrid-time-label");
 const madridPhaseLabel = document.getElementById("madrid-phase-label");
 const loginGateEl = document.getElementById("vaxur-login-gate");
-const googleLoginBtn = document.getElementById("vx-google-login-btn");
-const googleLoginLabel = document.getElementById("vx-google-login-label");
-const loginErrorEl = document.getElementById("vx-login-error");
+const tourOverlayEl = document.getElementById("vaxur-tour-overlay");
 const chatWrapEl = document.getElementById("vaxur-chat-wrap");
 const chatChannelLabelEl = document.getElementById("vx-chat-channel-label");
 const chatToggleBtnEl = document.getElementById("vx-chat-toggle-btn");
@@ -305,15 +305,8 @@ function syncProfileButtonUI(profile) {
   }
 }
 
-function syncWalkPerspectiveUI(pref) {
-  const isThird = pref !== "first";
-  if (camViewBtn) {
-    camViewBtn.hidden = isOgCapture || currentCamMode !== "walk";
-    camViewBtn.classList.toggle("is-third", isThird);
-  }
-  if (camViewLabel) {
-    camViewLabel.textContent = isThird ? "3rd" : "1st";
-  }
+function syncWalkPerspectiveUI() {
+  // 1st-person view removed: walking is strictly 3rd-person always
 }
 
 async function rewardExplorationXp(amount, reasonLabel) {
@@ -680,7 +673,7 @@ engine = createMeadowWorldEngine(
       syncMadridTimeBadge(info);
     },
   },
-  { ogMode: isOgCapture },
+  { ogMode: isOgCapture, deferIntro: !isOgCapture },
 );
 
 syncMadridTimeBadge(engine.getMadridTimeInfo?.());
@@ -710,6 +703,8 @@ interactPromptBtn?.addEventListener("click", (e) => {
   interactPromptBtn.blur();
 });
 
+let onboardingTour = null;
+
 characterBuilder = createCharacterBuilderController({
   dialogEl: avatarDialog,
   onChange(app) {
@@ -731,14 +726,22 @@ characterBuilder = createCharacterBuilderController({
       }
     }
   },
-  onCameraViewChange(pref) {
-    engine?.setWalkPerspective?.(pref);
-    syncWalkPerspectiveUI(pref);
+  onCameraViewChange() {
+    engine?.setWalkPerspective?.("third");
   },
   onSolarPrefChange(pref) {
     currentSolarOverride = pref;
     const info = engine?.setTimePhaseOverride?.(pref);
     if (info) syncMadridTimeBadge(info);
+  },
+  onReplayTour() {
+    if (engine?.isInsideBuilding?.()) {
+      engine.exitCurrentBuilding?.();
+    }
+    if (engine?.isFirstPerson?.()) {
+      engine.setDragMode?.("pan");
+    }
+    onboardingTour?.startPlanetTour?.(0);
   },
   async onSignOut() {
     try {
@@ -870,12 +873,6 @@ avatarBtn?.addEventListener("click", () => {
   resetWalkJoystick();
   engine?.releaseWalkPointerLock?.();
   characterBuilder?.open(engine?.getLocalAppearance?.(), currentProfile);
-});
-
-camViewBtn?.addEventListener("click", () => {
-  if (!engine) return;
-  engine.toggleWalkPerspective?.();
-  camViewBtn.blur();
 });
 
 walkEscHintBtn?.addEventListener("click", () => {
@@ -1164,52 +1161,99 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-// ---------------- Firebase Google Login Gate ----------------
-function setLoginGateVisible(visible) {
-  if (!loginGateEl) return;
-  const shouldShow = !isOgCapture && Boolean(visible);
-  loginGateEl.hidden = !shouldShow;
-  if (shouldShow) {
-    document.body.dataset.loginGate = "1";
-    engine?.releaseWalkPointerLock?.();
-  } else {
-    delete document.body.dataset.loginGate;
-  }
-}
+// ---------------- Clean Apple SF Login Gate, Minimalist Onboarding & Planet Guided Tour ----------------
+let playedWorldEntryIntro = false;
+
+onboardingTour = createOnboardingAndTourController({
+  gateEl: loginGateEl,
+  tourEl: tourOverlayEl,
+  async onSignInGoogle() {
+    await signInWithGoogle();
+  },
+  async onSaveOnboardingProfile(patch) {
+    if (patch?.appearance) {
+      engine?.setLocalAppearance?.(patch.appearance);
+      syncAvatarSwatchDot(patch.appearance);
+      mpClient?.sendProfile?.(patch.appearance);
+    }
+    if (patch?.solarPref) {
+      currentSolarOverride = patch.solarPref;
+      const info = engine?.setTimePhaseOverride?.(patch.solarPref);
+      if (info) syncMadridTimeBadge(info);
+    }
+    if (currentUser && currentProfile) {
+      try {
+        currentProfile = await saveUserProfile(currentProfile, patch);
+        characterBuilder?.setProfile?.(currentProfile);
+        syncProfileButtonUI(currentProfile);
+        mpClient?.setAuthUser?.(currentUser, currentProfile);
+        return currentProfile;
+      } catch {
+        currentProfile = { ...currentProfile, ...patch };
+        characterBuilder?.setProfile?.(currentProfile);
+        syncProfileButtonUI(currentProfile);
+        return currentProfile;
+      }
+    }
+    return currentProfile;
+  },
+  onPreviewAppearance(app) {
+    engine?.setLocalAppearance?.(app);
+    syncAvatarSwatchDot(app);
+  },
+  onPreviewSolar(pref) {
+    currentSolarOverride = pref;
+    const info = engine?.setTimePhaseOverride?.(pref);
+    if (info) syncMadridTimeBadge(info);
+  },
+  onFocusTourTarget(focus) {
+    if (!engine || !focus) return;
+    if (engine.isInsideBuilding?.()) {
+      engine.exitCurrentBuilding?.();
+    }
+    if (engine.isFirstPerson?.()) {
+      engine.setDragMode?.("pan");
+    }
+    if (focus.creationId) {
+      engine.focusCreationById?.(focus.creationId);
+    } else if (typeof focus.x === "number" && typeof focus.z === "number") {
+      engine.focusOn?.(focus.x, focus.z, focus.zoom || 1.25);
+    }
+  },
+  onTourVisibilityChange({ gateActive, tourActive }) {
+    if (gateActive || tourActive) {
+      engine?.releaseWalkPointerLock?.();
+      hoverCard.hidden = true;
+      closePlayerInteractionCard();
+    }
+    if (chatWrapEl) {
+      chatWrapEl.hidden = isOgCapture || !currentUser || gateActive || tourActive;
+    }
+  },
+  onFinishTour() {
+    if (chatWrapEl && currentUser && !isOgCapture) {
+      chatWrapEl.hidden = false;
+    }
+    playedWorldEntryIntro = true;
+    engine?.startIntroAnimation?.();
+    if (currentProfile) {
+      const firstName = (currentProfile.appearance?.name || currentProfile.displayName || "").split(/\s+/)[0];
+      showToast(firstName ? `Bienvenido a VAXUR LAND, ${firstName}` : "Bienvenido a VAXUR LAND", 3200);
+    }
+  },
+});
 
 if (isOgCapture) {
-  setLoginGateVisible(false);
+  onboardingTour.hideAll();
 } else {
-  setLoginGateVisible(true);
-  googleLoginBtn?.addEventListener("click", async () => {
-    if (loginErrorEl) loginErrorEl.hidden = true;
-    if (googleLoginBtn) googleLoginBtn.disabled = true;
-    if (googleLoginLabel) googleLoginLabel.textContent = "Conectando con Google…";
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      const code = err?.code || "";
-      if (loginErrorEl) {
-        loginErrorEl.textContent =
-          code === "auth/popup-closed-by-user"
-            ? "Cerraste la ventana de Google antes de completar el acceso."
-            : code === "auth/popup-blocked"
-              ? "El navegador bloqueó el popup de Google. Permite popups para continuar."
-              : "No se pudo iniciar sesión con Google. Inténtalo de nuevo.";
-        loginErrorEl.hidden = false;
-      }
-      if (googleLoginBtn) googleLoginBtn.disabled = false;
-      if (googleLoginLabel) googleLoginLabel.textContent = "Continuar con Google";
-    }
-  });
+  onboardingTour.showChecking();
 
   subscribeAuthState(({ user, profile, error }) => {
     currentUser = user;
     currentProfile = profile;
-    if (googleLoginBtn) googleLoginBtn.disabled = false;
-    if (googleLoginLabel) googleLoginLabel.textContent = "Continuar con Google";
 
     if (!user || !profile) {
+      playedWorldEntryIntro = false;
       if (presenceHeartbeatTimer) {
         clearInterval(presenceHeartbeatTimer);
         presenceHeartbeatTimer = null;
@@ -1225,22 +1269,17 @@ if (isOgCapture) {
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
       syncProfileButtonUI(null);
-      setLoginGateVisible(true);
+      if (engine?.isInsideBuilding?.()) engine.exitCurrentBuilding?.();
+      if (engine?.isFirstPerson?.()) engine.setDragMode?.("pan");
+      onboardingTour.showLogin();
       return;
     }
-
-    setLoginGateVisible(false);
-    if (loginErrorEl) loginErrorEl.hidden = true;
-    if (chatWrapEl) chatWrapEl.hidden = false;
 
     if (profile.appearance) {
       engine?.setLocalAppearance?.(profile.appearance);
       syncAvatarSwatchDot(profile.appearance);
     }
-    if (profile.cameraViewPref) {
-      engine?.setWalkPerspective?.(profile.cameraViewPref);
-      syncWalkPerspectiveUI(profile.cameraViewPref);
-    }
+    engine?.setWalkPerspective?.("third");
     if (profile.solarPref) {
       currentSolarOverride = profile.solarPref;
       const info = engine?.setTimePhaseOverride?.(profile.solarPref);
@@ -1267,10 +1306,20 @@ if (isOgCapture) {
       }
     }, 20_000);
 
-    if (error) {
-      showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
+    if (!hasCompletedOnboarding(user.uid)) {
+      onboardingTour.startOnboardingForProfile(user, profile);
     } else {
-      showToast(`Bienvenido a VAXUR LAND, ${profile.displayName.split(/\s+/)[0]}`, 3000);
+      onboardingTour.enterDirectlyAsReturningUser(user, profile);
+      if (chatWrapEl) chatWrapEl.hidden = false;
+      if (!playedWorldEntryIntro) {
+        playedWorldEntryIntro = true;
+        engine?.startIntroAnimation?.();
+      }
+      if (error) {
+        showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
+      } else {
+        showToast(`Bienvenido de nuevo, ${(profile.appearance?.name || profile.displayName || "").split(/\s+/)[0]}`, 3000);
+      }
     }
   });
 }

@@ -4917,6 +4917,734 @@ body[data-og-capture="1"] .mobile-action-pad {
   }
 }
 
+/* ==========================================================================
+   APPLE SF WHITE LOGIN GATE, DYNAMIC ONBOARDING WIZARD & PLANET GUIDED TOUR
+   ========================================================================== */
+
+/* Strictly hide all gameplay HUD while in Login / Onboarding gate */
+body[data-login-gate="1"] .cam-controls,
+body[data-login-gate="1"] .madrid-time-btn,
+body[data-login-gate="1"] .bottom-dock,
+body[data-login-gate="1"] .vx-chat-wrap,
+body[data-login-gate="1"] .walk-joystick,
+body[data-login-gate="1"] .mobile-action-pad,
+body[data-login-gate="1"] .interact-prompt,
+body[data-login-gate="1"] .walk-esc-hint,
+body[data-login-gate="1"] .vx-voice-dock,
+body[data-login-gate="1"] .vx-friends-drawer,
+body[data-login-gate="1"] .vx-desk-panel,
+body[data-login-gate="1"] .vx-player-card,
+body[data-login-gate="1"] .hover-card {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+/* Clean stage while Planet Tour is active */
+body[data-tour-active="1"] .bottom-dock,
+body[data-tour-active="1"] .vx-chat-wrap,
+body[data-tour-active="1"] .walk-joystick,
+body[data-tour-active="1"] .mobile-action-pad,
+body[data-tour-active="1"] .interact-prompt,
+body[data-tour-active="1"] .walk-esc-hint,
+body[data-tour-active="1"] .vx-voice-dock,
+body[data-tour-active="1"] .vx-friends-drawer,
+body[data-tour-active="1"] .vx-desk-panel,
+body[data-tour-active="1"] .vx-player-card,
+body[data-tour-active="1"] .hover-card {
+  display: none !important;
+}
+
+body[data-og-capture="1"] .vx-tour-overlay {
+  display: none !important;
+}
+
+/* Full-screen clean white Apple-like entry veil */
+.vx-login-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(20px, env(safe-area-inset-top, 20px))
+    max(16px, env(safe-area-inset-right, 16px))
+    max(20px, env(safe-area-inset-bottom, 20px))
+    max(16px, env(safe-area-inset-left, 16px));
+  background: radial-gradient(
+      circle at 20% 15%,
+      rgba(255, 255, 255, 0.98) 0%,
+      rgba(244, 246, 250, 0.95) 55%,
+      rgba(235, 239, 246, 0.94) 100%
+    );
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  overflow-y: auto;
+}
+
+.vx-ob-card {
+  position: relative;
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 36px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 28px;
+  box-shadow: 0 28px 80px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+  color: #111318;
+  font-family: var(--font-sans);
+  overflow: hidden;
+  animation: vx-ob-enter 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-ob-card-sm {
+  width: min(420px, 100%);
+  padding: 36px 32px 32px;
+  text-align: center;
+  align-items: center;
+  gap: 12px;
+}
+
+.vx-ob-card-wide {
+  width: min(740px, 100%);
+}
+
+@keyframes vx-ob-enter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.vx-ob-loader {
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vx-ob-progress-track {
+  width: 100%;
+  height: 3px;
+  background: rgba(15, 23, 42, 0.06);
+  flex-shrink: 0;
+}
+
+.vx-ob-progress-fill {
+  height: 100%;
+  background: #111318;
+  transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-ob-body {
+  padding: 28px 30px 20px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.vx-ob-step-head {
+  margin-bottom: 22px;
+}
+
+.vx-ob-kicker {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+
+.vx-ob-title {
+  margin: 0 0 6px;
+  font-size: clamp(1.38rem, 2.8vw, 1.75rem);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: #111318;
+}
+
+.vx-ob-sub {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.48;
+  color: #525866;
+}
+
+.vx-ob-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vx-ob-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vx-ob-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #374151;
+}
+
+.vx-ob-opt {
+  font-weight: 450;
+  color: #868e96;
+}
+
+.vx-ob-input {
+  width: 100%;
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 14px;
+  background: #f5f6f8;
+  color: #111318;
+  font-family: var(--font-sans);
+  font-size: 0.95rem;
+  font-weight: 500;
+  padding: 12px 15px;
+  outline: none;
+  user-select: text;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vx-ob-input-lg {
+  font-size: 1.08rem;
+  font-weight: 600;
+  padding: 14px 16px;
+}
+
+.vx-ob-input:focus {
+  background: #ffffff;
+  border-color: #111318;
+  box-shadow: 0 0 0 3px rgba(17, 19, 24, 0.08);
+}
+
+.vx-ob-div-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.vx-ob-div-card {
+  appearance: none;
+  text-align: left;
+  padding: 13px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  background: #f7f8fa;
+  color: #111318;
+  font-family: var(--font-sans);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.vx-ob-div-card:hover {
+  background: #ffffff;
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+.vx-ob-div-card strong {
+  font-size: 0.9rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.vx-ob-div-card span {
+  font-size: 0.77rem;
+  line-height: 1.35;
+  color: #525866;
+}
+
+.vx-ob-div-card.is-selected {
+  background: #111318;
+  border-color: #111318;
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.16);
+}
+
+.vx-ob-div-card.is-selected span {
+  color: rgba(255, 255, 255, 0.76);
+}
+
+.vx-ob-solar-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vx-ob-seg-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.055);
+}
+
+.vx-ob-seg-btn {
+  appearance: none;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #4b5563;
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 8px 6px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.vx-ob-seg-btn.is-selected {
+  background: #ffffff;
+  color: #111318;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.1);
+}
+
+/* Step 3: Live 3D Avatar Preview + Quick Minimalist Controls */
+.vx-ob-avatar-layout {
+  display: grid;
+  grid-template-columns: 230px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.vx-ob-stage-wrap {
+  position: relative;
+  border-radius: 20px;
+  background: linear-gradient(180deg, #f7f8fa 0%, #edf0f5 100%);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  overflow: hidden;
+}
+
+.vx-ob-avatar-canvas {
+  width: 210px;
+  height: 240px;
+  display: block;
+  cursor: grab;
+  touch-action: none;
+}
+
+.vx-ob-avatar-canvas:active {
+  cursor: grabbing;
+}
+
+.vx-ob-random-btn {
+  appearance: none;
+  margin-top: 4px;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  color: #111318;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+}
+
+.vx-ob-random-btn:hover {
+  background: #f5f6f8;
+}
+
+.vx-ob-app-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+}
+
+.vx-ob-app-group {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vx-ob-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.vx-ob-swatch {
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid rgba(15, 23, 42, 0.12);
+  cursor: pointer;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+.vx-ob-swatch.is-selected {
+  transform: scale(1.12);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px #111318;
+}
+
+.vx-ob-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vx-ob-chip {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  background: #ffffff;
+  color: #4b5563;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 550;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.vx-ob-chip.is-selected {
+  background: #111318;
+  border-color: #111318;
+  color: #ffffff;
+}
+
+.vx-ob-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 30px 22px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+  background: rgba(250, 251, 253, 0.92);
+  flex-shrink: 0;
+}
+
+.vx-ob-foot-note {
+  font-size: 0.76rem;
+  color: #6b7280;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vx-ob-btn {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: #ffffff;
+  color: #111318;
+  font-family: var(--font-sans);
+  font-size: 0.86rem;
+  font-weight: 600;
+  letter-spacing: -0.014em;
+  padding: 10px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.12s ease, background-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.vx-ob-btn:hover:not(:disabled) {
+  background: #f5f6f8;
+  border-color: rgba(15, 23, 42, 0.22);
+}
+
+.vx-ob-btn.is-primary {
+  background: #111318;
+  border-color: #111318;
+  color: #ffffff;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
+}
+
+.vx-ob-btn.is-primary:hover:not(:disabled) {
+  background: #232733;
+  transform: translateY(-1px);
+}
+
+.vx-ob-btn:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+
+/* ── Interactive 7-Step Planet Guided Tour Overlay ───────────────────────── */
+.vx-tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 48;
+  pointer-events: none;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: max(16px, env(safe-area-inset-top, 16px))
+    max(16px, env(safe-area-inset-right, 16px))
+    max(24px, env(safe-area-inset-bottom, 24px))
+    max(16px, env(safe-area-inset-left, 16px));
+}
+
+.vx-tour-card {
+  pointer-events: auto;
+  width: min(560px, 100%);
+  padding: 22px 24px 20px;
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(26px) saturate(190%);
+  -webkit-backdrop-filter: blur(26px) saturate(190%);
+  border: 1px solid rgba(15, 23, 42, 0.09);
+  box-shadow: 0 24px 68px rgba(15, 23, 42, 0.2), 0 2px 6px rgba(15, 23, 42, 0.06);
+  color: #111318;
+  font-family: var(--font-sans);
+  animation: vx-ob-enter 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-tour-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.vx-tour-kicker {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #6b7280;
+}
+
+.vx-tour-counter {
+  font-size: 0.74rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: #525866;
+  background: rgba(15, 23, 42, 0.055);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.vx-tour-title {
+  margin: 0 0 7px;
+  font-size: clamp(1.15rem, 2.2vw, 1.38rem);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #111318;
+}
+
+.vx-tour-body {
+  margin: 0 0 14px;
+  font-size: 0.87rem;
+  line-height: 1.5;
+  color: #3f4754;
+}
+
+.vx-tour-office-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.vx-tour-office-chip {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.11);
+  background: #ffffff;
+  color: #111318;
+  font-family: var(--font-sans);
+  font-size: 0.76rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.vx-tour-office-chip:hover {
+  background: #111318;
+  color: #ffffff;
+  border-color: #111318;
+}
+
+.vx-tour-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.vx-tour-hl-item {
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.045);
+  border: 1px solid rgba(15, 23, 42, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.vx-tour-hl-item strong {
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: #111318;
+}
+
+.vx-tour-hl-item span {
+  font-size: 0.74rem;
+  line-height: 1.35;
+  color: #525866;
+}
+
+.vx-tour-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-bottom: 14px;
+}
+
+.vx-tour-dot {
+  appearance: none;
+  border: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.16);
+  padding: 0;
+  cursor: pointer;
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+
+.vx-tour-dot.is-done {
+  background: rgba(17, 19, 24, 0.45);
+}
+
+.vx-tour-dot.is-active {
+  width: 24px;
+  background: #111318;
+}
+
+.vx-tour-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Mobile Portrait Adjustments for Onboarding & Tour */
+@media (max-width: 700px) {
+  .vx-ob-card-sm {
+    padding: 28px 22px 24px;
+  }
+
+  .vx-ob-body {
+    padding: 22px 18px 16px;
+  }
+
+  .vx-ob-footer {
+    padding: 13px 18px 16px;
+  }
+
+  .vx-ob-div-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vx-ob-seg-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .vx-ob-avatar-layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .vx-ob-avatar-canvas {
+    width: 180px;
+    height: 196px;
+  }
+
+  .vx-tour-card {
+    padding: 16px 16px 15px;
+    border-radius: 20px;
+    max-height: 62dvh;
+    overflow-y: auto;
+  }
+
+  .vx-tour-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .vx-ob-btn {
+    padding: 9px 14px;
+    font-size: 0.82rem;
+  }
+}
+
+/* Mobile Landscape Adjustments for Onboarding & Tour */
+@media (max-height: 540px) and (orientation: landscape), (max-height: 460px) {
+  .vx-ob-card {
+    max-height: calc(100dvh - 16px);
+    border-radius: 20px;
+  }
+
+  .vx-ob-body {
+    padding: 14px 18px 12px;
+  }
+
+  .vx-ob-step-head {
+    margin-bottom: 12px;
+  }
+
+  .vx-ob-footer {
+    padding: 10px 18px 12px;
+  }
+
+  .vx-ob-avatar-layout {
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .vx-ob-avatar-canvas {
+    width: 150px;
+    height: 165px;
+  }
+
+  .vx-tour-overlay {
+    justify-content: flex-start;
+    padding: 10px 14px;
+  }
+
+  .vx-tour-card {
+    width: min(460px, 64vw);
+    padding: 13px 15px 12px;
+    max-height: calc(100dvh - 54px);
+    overflow-y: auto;
+  }
+
+  .vx-tour-body {
+    font-size: 0.8rem;
+    margin-bottom: 10px;
+  }
+
+  .vx-tour-highlights {
+    margin-bottom: 10px;
+  }
+}
+
+
 
 
 

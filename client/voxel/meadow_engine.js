@@ -3580,6 +3580,7 @@ function deBunchVehicleRoutes(creationEntities) {
 
 export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const ogMode = Boolean(options.ogMode);
+  const deferIntro = Boolean(options.deferIntro);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xcdebe3);
 
@@ -4013,7 +4014,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const prefersReducedMotion = Boolean(
     window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches,
   );
-  const runIntroOnBoot = !ogMode && !prefersReducedMotion;
+  const runIntroOnBoot = !ogMode && !prefersReducedMotion && !deferIntro;
   const initialHomeZoom = getHomeZoom();
 
   const sessionSpawnAng = Math.random() * Math.PI * 2;
@@ -4045,7 +4046,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     walkX: initialSpawnX,
     walkZ: initialSpawnZ,
     walkYaw: initialSpawnYaw,
-    walkPitch: 0.045,
+    walkPitch: -0.05,
   };
 
   const cam = {
@@ -4062,6 +4063,33 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     el: runIntroOnBoot ? introSweep.fromEl : HOME_EL,
     goalEl: HOME_EL,
   };
+
+  function startIntroAnimation() {
+    if (ogMode) return;
+    if (interiorSystem?.isInside?.()) {
+      exitCurrentBuilding();
+    }
+    if (fp.active) {
+      exitFirstPerson(true);
+    }
+    if (prefersReducedMotion) {
+      setDragMode("walk");
+      callbacks.onDragModeChange?.("walk");
+      return;
+    }
+    introSweep.elapsed = 0;
+    introSweep.firedPan = false;
+    introSweep.firedOrbit = false;
+    introSweep.firedWalk = false;
+    introSweep.usingFpCam = false;
+    introSweep.active = true;
+    cam.tx = cam.goalTx = introSweep.fromTx;
+    cam.ty = cam.goalTy = introSweep.fromTy;
+    cam.tz = cam.goalTz = introSweep.fromTz;
+    cam.zoom = cam.goalZoom = introSweep.fromZoom;
+    cam.az = cam.goalAz = introSweep.fromAz;
+    cam.el = cam.goalEl = introSweep.fromEl;
+  }
 
   function cancelIntroSweep(requestedMode = null) {
     if (!introSweep.active) return;
@@ -4098,9 +4126,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.jumpVy = 0;
         fp.settleT = 1;
         fp.active = true;
+        fp.thirdPerson = true;
         hasWalkedOnce = true;
         dragMode = "walk";
-        localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+        localAvatarRig.setFirstPersonMode(false);
         skyDome.visible = true;
         skyDome.position.set(fp.x, 0, fp.z);
         positionWalkCamera(fp.x, fp.y, fp.z);
@@ -4334,15 +4363,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     settleT: 1,
   };
 
-  function positionWalkCamera(eyeX, eyeY, eyeZ, { inside = false, swayX = 0, rightX = 1, rightZ = 0 } = {}) {
-    if (!fp.thirdPerson) {
-      localAvatarRig.setFirstPersonMode(true);
-      fpCamera.position.set(eyeX + rightX * swayX, eyeY, eyeZ + rightZ * swayX);
-      fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
-      fpCamera.updateMatrixWorld();
-      return;
-    }
-
+  function positionWalkCamera(eyeX, eyeY, eyeZ, { inside = false } = {}) {
+    fp.thirdPerson = true;
     localAvatarRig.setFirstPersonMode(false);
     const backDist = inside ? 3.25 : 4.55;
     const liftY = inside ? 0.58 : 0.92;
@@ -4379,19 +4401,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fpCamera.updateMatrixWorld();
   }
 
-  function setWalkPerspective(pref = "third") {
-    const nextThird = pref !== "first";
-    if (fp.thirdPerson === nextThird) return fp.thirdPerson ? "third" : "first";
-    fp.thirdPerson = nextThird;
-    if (fp.active) {
-      localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
-    }
-    callbacks.onWalkPerspectiveChange?.(fp.thirdPerson ? "third" : "first");
-    return fp.thirdPerson ? "third" : "first";
+  function setWalkPerspective() {
+    fp.thirdPerson = true;
+    localAvatarRig.setFirstPersonMode(false);
+    return "third";
   }
 
   function toggleWalkPerspective() {
-    return setWalkPerspective(fp.thirdPerson ? "first" : "third");
+    return setWalkPerspective();
   }
 
   function screenToGround(clientX, clientY) {
@@ -6032,7 +6049,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.sprinting = false;
     fp.y = INTERIOR_ORIGIN.y + fp.localY + FP_EYE_HEIGHT;
 
-    localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+    localAvatarRig.setFirstPersonMode(false);
     skyDome.visible = true;
     skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
     syncActiveLighting();
@@ -6127,7 +6144,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.horizSpeed = 0;
     fp.sprinting = false;
 
-    localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+    localAvatarRig.setFirstPersonMode(false);
     syncActiveLighting();
     skyDome.visible = true;
     skyDome.position.set(fp.x, 0, fp.z);
@@ -6408,7 +6425,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
     hasWalkedOnce = true;
     fp.active = true;
-    localAvatarRig.setFirstPersonMode(!fp.thirdPerson);
+    localAvatarRig.setFirstPersonMode(false);
     syncActiveLighting();
     skyDome.visible = true;
     skyDome.position.set(fp.x, 0, fp.z);
@@ -6521,6 +6538,27 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
     cam.goalZoom = next;
     clampTarget();
+
+    // Zooming in closely always drops seamlessly into 3rd-person Walk mode
+    const blocked =
+      ogMode ||
+      fp.active ||
+      introSweep.active ||
+      spotState.mode === "picking" ||
+      spotState.mode === "staked" ||
+      document.body?.dataset?.loginGate === "1" ||
+      document.body?.dataset?.tourActive === "1" ||
+      document.body?.dataset?.stationOpen === "1";
+    if (!blocked && factor > 1.002 && next >= 2.45) {
+      const targetX = p && Math.hypot(p[0], p[1]) < 145 ? p[0] : cam.goalTx;
+      const targetZ = p && Math.hypot(p[0], p[1]) < 145 ? p[1] : cam.goalTz;
+      fp.thirdPerson = true;
+      lastExitCamTarget = null;
+      cam.tx = cam.goalTx = targetX;
+      cam.tz = cam.goalTz = targetZ;
+      setDragMode("walk");
+      callbacks.onDragModeChange?.("walk");
+    }
   }
 
   function applyOrbitDelta(dxPx, dyPx) {
@@ -6560,12 +6598,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   canvas.addEventListener(
     "wheel",
     (e) => {
+      if (document.body?.dataset?.loginGate === "1") return;
       e.preventDefault();
       cancelIntroSweep();
       if (fp.active) {
+        fp.thirdPerson = true;
         if (e.ctrlKey || e.metaKey) {
           const baseFov = (canvas.clientWidth || 1280) / Math.max(1, canvas.clientHeight || 800) < 0.8 ? 72 : 62;
-          fpCamera.fov = Math.max(42, Math.min(82, fpCamera.fov * Math.exp(e.deltaY * 0.0035)));
+          fpCamera.fov = Math.max(48, Math.min(78, fpCamera.fov * Math.exp(e.deltaY * 0.0035)));
           fpCamera.updateProjectionMatrix();
           syncComposerCamera(fpCamera);
           if (Math.abs(fpCamera.fov - baseFov) < 0.4) fpCamera.fov = baseFov;
@@ -6696,6 +6736,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   canvas.addEventListener("pointerdown", (e) => {
+    if (document.body?.dataset?.loginGate === "1") return;
     cancelIntroSweep();
     try {
       canvas.setPointerCapture(e.pointerId);
@@ -7144,6 +7185,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   function isKeyboardBlockedByUi(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return true;
     if (document.body?.dataset?.loginGate === "1") return true;
+    if (document.body?.dataset?.tourActive === "1") return true;
     if (document.body?.dataset?.stationOpen === "1") return true;
     if (isEditableOrDialogElement(e.target)) return true;
     if (isEditableOrDialogElement(document.activeElement)) return true;
@@ -7160,12 +7202,6 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (triggerActiveInteraction()) {
         e.preventDefault();
       }
-      return;
-    }
-
-    if (!e.repeat && fp.active && (e.code === "KeyV" || lowerKey === "v")) {
-      e.preventDefault();
-      toggleWalkPerspective();
       return;
     }
 
@@ -7721,7 +7757,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: "ride",
           jumpY: 0,
           waveTimer,
-          isFirstPerson: !fp.thirdPerson,
+          isFirstPerson: false,
         });
       } else if (interiorSystem.isInside()) {
         fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
@@ -7761,7 +7797,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             anim: "sit",
             jumpY: 0,
             waveTimer,
-            isFirstPerson: !fp.thirdPerson,
+            isFirstPerson: false,
           });
         } else {
           const isCrouch = crouch && fp.jumpY <= 0.02;
@@ -7855,7 +7891,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             anim: indoorAnim,
             jumpY: fp.jumpY,
             waveTimer,
-            isFirstPerson: !fp.thirdPerson,
+            isFirstPerson: false,
           });
         }
         reportFpCameraChange(fp.x, fp.z);
@@ -7908,7 +7944,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: "sit",
           jumpY: 0,
           waveTimer,
-          isFirstPerson: !fp.thirdPerson,
+          isFirstPerson: false,
         });
       } else {
         fp.yaw += (fp.goalYaw - fp.yaw) * lookDamp;
@@ -8018,7 +8054,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           anim: walkAnim,
           jumpY: fp.jumpY,
           waveTimer,
-          isFirstPerson: !fp.thirdPerson,
+          isFirstPerson: false,
         });
       }
     } else {
@@ -8095,7 +8131,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           const rawW = (introSweep.elapsed - walkStart) / introSweep.walkDurSec;
           if (rawW < 1) {
             handledByFpSwoop = true;
-            swoopHideHead = rawW > 0.78;
+            swoopHideHead = false;
             const e = smootherstep01(rawW);
             const fov1 = getBaseFpFov();
             const lookDist1 = 14.0;
@@ -8208,13 +8244,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
             skyDome.visible = true;
             skyDome.position.set(fp.x, 0, fp.z);
+            fp.thirdPerson = true;
             fpCamera.fov = getBaseFpFov();
             fpCamera.near = 0.14;
             fpCamera.far = 820;
-            fpCamera.position.set(fp.x, fp.y, fp.z);
-            fpCamera.rotation.set(fp.pitch, fp.yaw, 0);
             fpCamera.updateProjectionMatrix();
-            fpCamera.updateMatrixWorld();
+            positionWalkCamera(fp.x, fp.y, fp.z);
             syncComposerCamera(fpCamera);
             canvas.style.cursor = idleCursor();
             callbacks.onDragModeChange?.("walk");
@@ -8238,7 +8273,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
               anim: waveTimer > 0 ? "wave" : "idle",
               jumpY: 0,
               waveTimer,
-              isFirstPerson: true,
+              isFirstPerson: false,
             });
           }
         }
@@ -8442,7 +8477,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     isFirstPerson: () => fp.active,
     setWalkPerspective,
     toggleWalkPerspective,
-    isThirdPerson: () => fp.thirdPerson,
+    isThirdPerson: () => true,
+    startIntroAnimation,
     releaseWalkPointerLock,
     setLocalAppearance,
     getLocalAppearance,

@@ -44,9 +44,9 @@ function createPedestalShadowTexture() {
   c.height = 128;
   const g = c.getContext("2d");
   const grad = g.createRadialGradient(64, 64, 8, 64, 64, 60);
-  grad.addColorStop(0.0, "rgba(0, 229, 153, 0.28)");
-  grad.addColorStop(0.55, "rgba(4, 18, 13, 0.22)");
-  grad.addColorStop(1.0, "rgba(4, 18, 13, 0.0)");
+  grad.addColorStop(0.0, "rgba(15, 23, 42, 0.16)");
+  grad.addColorStop(0.55, "rgba(15, 23, 42, 0.08)");
+  grad.addColorStop(1.0, "rgba(15, 23, 42, 0.0)");
   g.fillStyle = grad;
   g.fillRect(0, 0, 128, 128);
   const tex = new THREE.CanvasTexture(c);
@@ -61,6 +61,7 @@ export function createCharacterBuilderController({
   onCameraViewChange = null,
   onSolarPrefChange = null,
   onSignOut = null,
+  onReplayTour = null,
   getActiveWork = null,
 } = {}) {
   let dialogEl = providedDialogEl;
@@ -643,28 +644,7 @@ export function createCharacterBuilderController({
     bioCard.appendChild(bioArea);
     bodyEl.appendChild(bioCard);
 
-    // 3. Camera Perspective Preference (3rd Person / 1st Person)
-    const camCard = document.createElement("div");
-    camCard.className = "cb-group-card";
-    const camLabel = document.createElement("div");
-    camLabel.className = "vx-prof-field-label";
-    camLabel.textContent = "Cámara al caminar (tecla V)";
-    camCard.appendChild(camLabel);
-    camCard.appendChild(
-      createChipRow(
-        ["third", "first"],
-        profileMeta.cameraViewPref,
-        (pref) => {
-          profileMeta.cameraViewPref = pref;
-          onCameraViewChange?.(pref);
-          renderControls();
-        },
-        { third: "3ª Persona (ver perfil)", first: "1ª Persona" },
-      ),
-    );
-    bodyEl.appendChild(camCard);
-
-    // 4. Solar Lighting Preference
+    // 3. Solar Lighting Preference
     const solarCard = document.createElement("div");
     solarCard.className = "cb-group-card";
     const solarLabel = document.createElement("div");
@@ -685,6 +665,26 @@ export function createCharacterBuilderController({
       ),
     );
     bodyEl.appendChild(solarCard);
+
+    // 4. Interactive Guide Replay
+    if (onReplayTour) {
+      const tourCard = document.createElement("div");
+      tourCard.className = "cb-group-card vx-prof-acct-row";
+      const tourCopy = document.createElement("div");
+      tourCopy.className = "vx-prof-acct-meta";
+      tourCopy.textContent = "Guía interactiva de VAXUR LAND";
+      const tourBtn = document.createElement("button");
+      tourBtn.type = "button";
+      tourBtn.className = "vx-prof-signout-btn";
+      tourBtn.textContent = "Repetir tutorial";
+      tourBtn.addEventListener("click", () => {
+        close();
+        onReplayTour();
+      });
+      tourCard.appendChild(tourCopy);
+      tourCard.appendChild(tourBtn);
+      bodyEl.appendChild(tourCard);
+    }
 
     // 5. Google Session Actions
     if (profileMeta.uid) {
