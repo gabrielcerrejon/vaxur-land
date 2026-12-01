@@ -3,7 +3,7 @@
 // so admins can manage capacity limits, maintenance mode, adaptive sync cadence,
 // zone-scoped presence, and 7-day general chat retention in real time.
 
-import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, getDoc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
 import { db } from "./firebase_profile.js";
 
 const STORAGE_KEY = "vaxur_hq_server_config_v2";
@@ -139,8 +139,16 @@ export function getServerConfigSyncMeta() {
 
 let firestoreUnsub = null;
 
-export function startServerConfigSync() {
-  if (firestoreUnsub) return firestoreUnsub;
+export function startServerConfigSync({ forceRestart = false } = {}) {
+  if (firestoreUnsub) {
+    if (!forceRestart) return firestoreUnsub;
+    try {
+      firestoreUnsub();
+    } catch {
+      // ignore
+    }
+    firestoreUnsub = null;
+  }
   try {
     firestoreUnsub = onSnapshot(
       doc(db, "systemConfig", "server"),
@@ -154,6 +162,7 @@ export function startServerConfigSync() {
         }
       },
       (err) => {
+        firestoreUnsub = null;
         cloudSynced = false;
         cloudSyncError = err?.code || err?.message || "sync-error";
         console.warn("systemConfig/server listener fallback:", err?.message || err);
@@ -161,6 +170,7 @@ export function startServerConfigSync() {
       },
     );
   } catch (err) {
+    firestoreUnsub = null;
     cloudSynced = false;
     cloudSyncError = err?.message || "init-error";
   }
@@ -170,6 +180,24 @@ export function startServerConfigSync() {
       firestoreUnsub = null;
     }
   };
+}
+
+export async function refreshServerConfigFromCloud() {
+  try {
+    const docSnap = await getDoc(doc(db, "systemConfig", "server"));
+    cloudSynced = true;
+    cloudSyncError = "";
+    if (docSnap.exists()) {
+      currentConfig = normalizeServerConfig(docSnap.data());
+      persistCachedConfig();
+      notifyListeners();
+    }
+  } catch (err) {
+    cloudSynced = false;
+    cloudSyncError = err?.code || err?.message || "fetch-error";
+    console.warn("systemConfig/server refresh fallback:", err?.message || err);
+  }
+  return getServerConfig();
 }
 
 export function subscribeServerConfig(callback) {

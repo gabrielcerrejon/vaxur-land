@@ -14,6 +14,7 @@ import {
 } from "./campus_config.js";
 import {
   getServerConfig,
+  refreshServerConfigFromCloud,
   startServerConfigSync,
   subscribeServerConfig,
 } from "./server_control.js";
@@ -433,9 +434,40 @@ function renderServerGateOverlay(reason, onlineOthersCount) {
   serverGateEl.hidden = false;
 }
 
+let pendingWorldEntry = null;
+
+function completeAuthenticatedWorldEntry(entry) {
+  if (!entry || !entry.user || !entry.profile) return;
+  const { user, profile, error } = entry;
+  if (!hasCompletedOnboarding(user.uid)) {
+    onboardingTour.startOnboardingForProfile(user, profile);
+  } else {
+    onboardingTour.enterDirectlyAsReturningUser(user, profile);
+    if (chatWrapEl) chatWrapEl.hidden = false;
+    if (!playedWorldEntryIntro) {
+      playedWorldEntryIntro = true;
+      engine?.startIntroAnimation?.();
+    }
+    if (!initialRouteHydrated) {
+      initialRouteHydrated = true;
+      if (window.location.pathname && window.location.pathname !== "/") {
+        applyRouteFromLocation(window.location.pathname);
+      }
+    }
+    if (error) {
+      showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
+    } else if (isCurrentUserAdmin() && activeServerConfig.maintenanceMode) {
+      showToast("Modo mantenimiento ACTIVO · Acceso exclusivo de administrador", 4000);
+    } else {
+      showToast(`Bienvenido de nuevo, ${(profile.appearance?.name || profile.displayName || "").split(/\s+/)[0]}`, 3000);
+    }
+  }
+}
+
 function evaluateServerAccessGate({ logBlock = true } = {}) {
   if (isOgCapture || !currentUser || !currentProfile) {
     serverGateReason = null;
+    pendingWorldEntry = null;
     renderServerGateOverlay(null, 0);
     mpClient?.setTrafficGateBlocked?.(false);
     return;
@@ -448,6 +480,11 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     lastBlockedLogReason = "";
     renderServerGateOverlay(null, 0);
     mpClient?.setTrafficGateBlocked?.(false);
+    if (pendingWorldEntry) {
+      const entry = pendingWorldEntry;
+      pendingWorldEntry = null;
+      completeAuthenticatedWorldEntry(entry);
+    }
     return;
   }
 
@@ -458,6 +495,8 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     serverGateReason = "maintenance";
     sessionAdmitted = false;
     mpClient?.setTrafficGateBlocked?.(true);
+    voiceManager?.leaveRoom?.(false);
+    if (chatWrapEl) chatWrapEl.hidden = true;
     renderServerGateOverlay("maintenance", othersOnline);
     if (logBlock && lastBlockedLogReason !== "maintenance") {
       lastBlockedLogReason = "maintenance";
@@ -474,6 +513,8 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
   if (!sessionAdmitted && othersOnline >= cfg.maxOnlineUsers) {
     serverGateReason = "capacity";
     mpClient?.setTrafficGateBlocked?.(true);
+    voiceManager?.leaveRoom?.(false);
+    if (chatWrapEl) chatWrapEl.hidden = true;
     renderServerGateOverlay("capacity", othersOnline);
     if (logBlock && lastBlockedLogReason !== "capacity") {
       lastBlockedLogReason = "capacity";
@@ -493,8 +534,19 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
   lastBlockedLogReason = "";
   renderServerGateOverlay(null, othersOnline);
   mpClient?.setTrafficGateBlocked?.(false);
+  if (pendingWorldEntry) {
+    const entry = pendingWorldEntry;
+    pendingWorldEntry = null;
+    completeAuthenticatedWorldEntry(entry);
+  } else if (wasBlocked && chatWrapEl && hasCompletedOnboarding(currentUser.uid)) {
+    chatWrapEl.hidden = false;
+  }
   if (wasBlocked) {
     showToast("Acceso habilitado · Conectado a VAXUR HQ", 2800);
+    void updateLivePresence(currentProfile, {
+      online: true,
+      currentRoomId: engine?.getCurrentRoomId?.() || "",
+    });
     void recordConnectionEvent({
       profile: currentProfile,
       event: "join",
@@ -509,6 +561,8 @@ serverGateEl?.addEventListener("click", async (ev) => {
   if (!btn) return;
   const act = btn.dataset.sgAction;
   if (act === "retry") {
+    activeServerConfig = await refreshServerConfigFromCloud();
+    mpClient?.setServerControlPolicy?.(activeServerConfig);
     evaluateServerAccessGate({ logBlock: false });
     if (serverGateReason) {
       showToast(
@@ -1170,6 +1224,7 @@ voiceManager = createOfficeVoiceManager({
     currentProfile?.displayName ||
     engine?.getLocalAppearance?.()?.name ||
     "Tú",
+  getPeerProximity: (peerId) => engine?.getRemotePeerProximity?.(peerId) || null,
   onStateChange: (snapshot) => {
     workspaceUI?.handleVoiceSnapshot?.(snapshot);
   },
@@ -1998,7 +2053,7 @@ if (isOgCapture) {
 } else {
   onboardingTour.showChecking();
 
-  subscribeAuthState(({ user, profile, error }) => {
+  subscribeAuthState(async ({ user, profile, error }) => {
     currentUser = user;
     currentProfile = profile;
 
@@ -2007,6 +2062,7 @@ if (isOgCapture) {
       initialRouteHydrated = false;
       sessionAdmitted = false;
       serverGateReason = null;
+      pendingWorldEntry = null;
       lastBlockedLogReason = "";
       renderServerGateOverlay(null, 0);
       if (presenceHeartbeatTimer) {
@@ -2059,6 +2115,12 @@ if (isOgCapture) {
       if (info) syncMadridTimeBadge(info);
     }
 
+    // Re-attach cloud config listeners with authenticated credentials so pre-auth rejections never leave stale defaults
+    startServerConfigSync({ forceRestart: true });
+    startCampusConfigSync({ forceRestart: true });
+    activeServerConfig = await refreshServerConfigFromCloud();
+    if (currentUser?.uid !== user.uid) return;
+
     if (unsubUserRoles) {
       unsubUserRoles();
       unsubUserRoles = null;
@@ -2105,28 +2167,11 @@ if (isOgCapture) {
       }
     }, 60_000);
 
-    if (!hasCompletedOnboarding(user.uid)) {
-      onboardingTour.startOnboardingForProfile(user, profile);
+    if (serverGateReason) {
+      pendingWorldEntry = { user, profile, error };
     } else {
-      onboardingTour.enterDirectlyAsReturningUser(user, profile);
-      if (chatWrapEl) chatWrapEl.hidden = false;
-      if (!playedWorldEntryIntro) {
-        playedWorldEntryIntro = true;
-        engine?.startIntroAnimation?.();
-      }
-      if (!initialRouteHydrated) {
-        initialRouteHydrated = true;
-        if (window.location.pathname && window.location.pathname !== "/") {
-          applyRouteFromLocation(window.location.pathname);
-        }
-      }
-      if (error) {
-        showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
-      } else if (isCurrentUserAdmin() && activeServerConfig.maintenanceMode) {
-        showToast("Modo mantenimiento ACTIVO · Acceso exclusivo de administrador", 4000);
-      } else {
-        showToast(`Bienvenido de nuevo, ${(profile.appearance?.name || profile.displayName || "").split(/\s+/)[0]}`, 3000);
-      }
+      pendingWorldEntry = null;
+      completeAuthenticatedWorldEntry({ user, profile, error });
     }
   });
 }

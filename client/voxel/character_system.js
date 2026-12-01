@@ -1022,6 +1022,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let smoothRightArmRx = 0;
   let smoothRightArmRy = 0;
   let smoothRightArmRz = 0;
+  let smoothVisualYaw = null;
 
   const partMeshes = [];
   let offlineMode = false;
@@ -1206,14 +1207,29 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     shakeX = null,
     shakeZ = null,
     isFirstPerson,
+    snapYaw = false,
   } = {}) {
     const safeDt = Math.max(0.0005, Math.min(0.1, Number(dt) || 0.016));
     if (typeof isFirstPerson === "boolean" && isFirstPerson !== fpMode) {
       setFirstPersonMode(isFirstPerson);
     }
 
-    // Characters face local +Z; fpCamera looks along -Z, so add PI!
-    root.rotation.y = (Number(yaw) || 0) + Math.PI;
+    // Characters face local +Z; fpCamera looks along -Z, so add PI.
+    // Smoothly cap visual yaw rate so sudden state changes (e.g. sitting or packet jumps)
+    // pivot briskly instead of teleporting body direction in a single frame.
+    const targetYaw = Number(yaw) || 0;
+    if (snapYaw || smoothVisualYaw === null || !Number.isFinite(smoothVisualYaw)) {
+      smoothVisualYaw = targetYaw;
+    } else {
+      const yawDiff = wrapPi(targetYaw - smoothVisualYaw);
+      const maxVisualStep = 13.5 * Math.min(safeDt, 0.05);
+      if (Math.abs(yawDiff) <= maxVisualStep) {
+        smoothVisualYaw = targetYaw;
+      } else {
+        smoothVisualYaw = wrapPi(smoothVisualYaw + Math.sign(yawDiff) * maxVisualStep);
+      }
+    }
+    root.rotation.y = smoothVisualYaw + Math.PI;
 
     if (!fpMode) {
       headPivot.rotation.x = Math.max(-0.55, Math.min(0.55, -(Number(pitch) || 0) * 0.65));
@@ -2414,11 +2430,18 @@ export class RemotePlayerManager {
         peer.needsSnap = false;
       } else {
         const posAlpha = 1 - Math.exp(-safeDt * (isPeerGrabbed ? 22 : 15));
-        const rotAlpha = 1 - Math.exp(-safeDt * 16);
+        const rotAlpha = 1 - Math.exp(-safeDt * 14);
         peer.curX += (goalX - peer.curX) * posAlpha;
         peer.curY += (goalY - peer.curY) * posAlpha;
         peer.curZ += (goalZ - peer.curZ) * posAlpha;
-        peer.curYaw = lerpAngle(peer.curYaw, peer.tyaw, rotAlpha);
+        const yawDiff = wrapPi(peer.tyaw - peer.curYaw);
+        const absYaw = Math.abs(yawDiff);
+        const urgency = Math.min(1, absYaw / 1.85);
+        const maxRate = 5.0 + urgency * urgency * 6.8;
+        const maxStep = maxRate * Math.min(safeDt, 0.05);
+        const desiredStep = yawDiff * (1 - Math.exp(-safeDt * (7.5 + urgency * 5.0)));
+        const clampedStep = Math.max(-maxStep, Math.min(maxStep, desiredStep));
+        peer.curYaw = Math.abs(clampedStep) >= absYaw ? peer.tyaw : wrapPi(peer.curYaw + clampedStep);
         peer.curPitch += (peer.tpitch - peer.curPitch) * rotAlpha;
       }
 

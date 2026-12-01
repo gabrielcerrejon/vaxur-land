@@ -164,14 +164,25 @@ export function createWorkspaceUI({
               .filter(Boolean)
               .join(" ");
             const initial = (p.name || "V").slice(0, 1).toUpperCase();
+            const proxPct =
+              !p.isSelf && Number.isFinite(p.proximityVolume)
+                ? Math.round(Math.max(0, Math.min(1, p.proximityVolume)) * 100)
+                : null;
             const statusIcon = p.deafened
               ? "Ensordecido"
               : p.muted
                 ? "Silenciado"
-                : p.speaking
-                  ? "Hablando"
-                  : "En canal";
-            return `<div class="${cls}">
+                : proxPct === 0
+                  ? "Lejos · 0%"
+                  : p.speaking
+                    ? proxPct !== null
+                      ? `Hablando · ${proxPct}%`
+                      : "Hablando"
+                    : proxPct !== null
+                      ? `Vol ${proxPct}%`
+                      : "En canal";
+            const dimStyle = proxPct !== null && proxPct < 20 ? ` style="opacity:${Math.max(0.45, 0.45 + proxPct * 0.025).toFixed(2)}"` : "";
+            return `<div class="${cls}"${dimStyle}>
               <span class="vx-voice-avatar">${escapeHtml(initial)}</span>
               <span class="vx-voice-name">${escapeHtml(p.name)}${p.isSelf ? " (Tú)" : ""}</span>
               <span class="vx-voice-state">${statusIcon}</span>

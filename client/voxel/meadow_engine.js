@@ -4396,6 +4396,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     yaw: initialSpawnYaw,
     goalYaw: initialSpawnYaw,
     bodyYaw: initialSpawnYaw,
+    bodyYawVel: 0,
     pitch: -0.08,
     goalPitch: -0.08,
     vx: 0,
@@ -4408,22 +4409,46 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   };
 
   /**
-   * Rotates fp.bodyYaw smoothly toward the requested world movement vector and
-   * advances strictly along the avatar's forward facing axis (-sin(bodyYaw), -cos(bodyYaw)).
-   * Prevents sideways crab-strafing and backward moonwalking: turning 90° or 180°
-   * physically pivots the character first, then walks forward in that direction.
+   * Rotates fp.bodyYaw progressively toward the requested world movement vector using
+   * adaptive angular velocity (gentle progressive arc for lateral steering, brisk responsive
+   * pivot for sudden sharp reversals) with a strict per-frame angular step cap so body
+   * direction NEVER snaps or teleports. Advances strictly along the avatar's forward axis.
    */
   function computeFacingMoveVelocity(wishDirX, wishDirZ, maxSpeed, dt) {
+    const safeDt = Math.max(0.001, Math.min(0.05, Number(dt) || 0.016));
     const mag = Math.hypot(wishDirX, wishDirZ);
-    if (mag < 0.01) return [0, 0];
+    if (mag < 0.01) {
+      fp.bodyYawVel *= Math.exp(-safeDt * 14);
+      return [0, 0];
+    }
     const nx = wishDirX / mag;
     const nz = wishDirZ / mag;
     const targetYaw = Math.atan2(-nx, -nz);
     const diff = wrapPi(targetYaw - fp.bodyYaw);
-    fp.bodyYaw = wrapPi(fp.bodyYaw + diff * (1 - Math.exp(-dt * 15.5)));
+    const absDiff = Math.abs(diff);
+
+    // Gentle progressive turn for small/lateral shifts; brisk fast pivot for sudden sharp flips (>100°)
+    const urgency = Math.min(1, absDiff / 1.85);
+    const maxTurnRate = 4.6 + urgency * urgency * 7.0; // ~4.6 rad/s gentle -> ~11.6 rad/s sudden reversal
+    const desiredVel = Math.max(
+      -maxTurnRate,
+      Math.min(maxTurnRate, diff * (6.0 + urgency * 5.0)),
+    );
+    const accelRate = absDiff > 1.2 ? 22 : 12.5;
+    fp.bodyYawVel += (desiredVel - fp.bodyYawVel) * (1 - Math.exp(-safeDt * accelRate));
+
+    // Strict per-frame angular clamp prevents any visual teleportation even on frame drops
+    const maxStep = maxTurnRate * safeDt;
+    let step = Math.max(-maxStep, Math.min(maxStep, fp.bodyYawVel * safeDt));
+    if (Math.abs(step) >= absDiff && Math.sign(step) === Math.sign(diff)) {
+      step = diff;
+      fp.bodyYawVel *= 0.25;
+    }
+    fp.bodyYaw = wrapPi(fp.bodyYaw + step);
+
     const remaining = Math.abs(wrapPi(targetYaw - fp.bodyYaw));
     const align = Math.max(0, Math.cos(remaining));
-    const effSpeed = maxSpeed * Math.min(1, mag) * (align * align);
+    const effSpeed = maxSpeed * Math.min(1, mag) * Math.pow(align, 1.85);
     return [-Math.sin(fp.bodyYaw) * effSpeed, -Math.cos(fp.bodyYaw) * effSpeed];
   }
 
@@ -8954,6 +8979,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
               const moveSpeed = insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8);
               [desiredVx, desiredVz] = computeFacingMoveVelocity(dirX, dirZ, moveSpeed, dt);
               fp.yaw = fp.goalYaw = fp.bodyYaw;
+            } else {
+              fp.bodyYawVel *= Math.exp(-Math.min(0.05, dt) * 14);
             }
 
             const velDamp = 1 - Math.exp(-dt * 14);

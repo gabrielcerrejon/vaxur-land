@@ -9,11 +9,32 @@ const ICE_CONFIG = {
   ],
 };
 
+const VOICE_PROX_ROOM_NEAR = 3.2;
+const VOICE_PROX_ROOM_FAR = 16.5;
+const VOICE_PROX_EXTERIOR_NEAR = 5.0;
+const VOICE_PROX_EXTERIOR_FAR = 24.0;
+const VOICE_PROX_FALLBACK_GAIN = 0.72;
+const VOICE_PROX_TICK_MS = 100;
+
+export function computeProximityVoiceVolume(distance, { inRoom = true, sameRoom = true } = {}) {
+  if (!sameRoom) return 0;
+  if (!Number.isFinite(distance) || distance < 0) {
+    return VOICE_PROX_FALLBACK_GAIN;
+  }
+  const near = inRoom ? VOICE_PROX_ROOM_NEAR : VOICE_PROX_EXTERIOR_NEAR;
+  const far = inRoom ? VOICE_PROX_ROOM_FAR : VOICE_PROX_EXTERIOR_FAR;
+  if (distance <= near) return 1;
+  if (distance >= far) return 0;
+  const linear = (far - distance) / Math.max(0.5, far - near);
+  return Math.max(0, Math.min(1, Math.pow(linear, 1.45)));
+}
+
 export function createOfficeVoiceManager({
   sendVoiceSignal,
   sendVoiceState,
   getSelfId,
   getSelfName,
+  getPeerProximity,
   onStateChange,
   onPeerVoiceState,
 } = {}) {
@@ -28,14 +49,16 @@ export function createOfficeVoiceManager({
 
   let localStream = null;
   let audioCtx = null;
+  let remoteAudioCtx = null;
   let analyser = null;
   let vadTimer = null;
+  let proximityTimer = null;
   let lastBroadcastSpeaking = false;
   let lastBroadcastMuted = true;
   let lastBroadcastDeafened = false;
   let lastBroadcastAt = 0;
 
-  // peerId -> { pc, audioEl, name, muted, deafened, speaking, remoteStream }
+  // peerId -> { pc, audioEl, sourceNode, gainNode, name, muted, deafened, speaking, proximityGain, proximityDistance, lastUiPct, remoteStream, pendingIce }
   const peers = new Map();
 
   function emitState() {
@@ -48,6 +71,8 @@ export function createOfficeVoiceManager({
         muted: muted || micPermission !== "granted",
         deafened,
         speaking: localSpeaking && !muted && !deafened && micPermission === "granted",
+        proximityVolume: 1,
+        proximityDistance: 0,
       });
       for (const [id, p] of peers.entries()) {
         participantList.push({
@@ -57,6 +82,8 @@ export function createOfficeVoiceManager({
           muted: Boolean(p.muted),
           deafened: Boolean(p.deafened),
           speaking: Boolean(p.speaking) && !p.muted,
+          proximityVolume: Number.isFinite(p.proximityGain) ? p.proximityGain : VOICE_PROX_FALLBACK_GAIN,
+          proximityDistance: Number.isFinite(p.proximityDistance) ? p.proximityDistance : null,
         });
       }
     }
@@ -229,10 +256,159 @@ export function createOfficeVoiceManager({
     }
   }
 
+  function ensureRemoteAudioContext() {
+    if (typeof window === "undefined") return null;
+    const Ctor = window.AudioContext || window.webkitAudioContext;
+    if (!Ctor) return null;
+    if (!remoteAudioCtx) {
+      try {
+        remoteAudioCtx = new Ctor();
+      } catch {
+        return null;
+      }
+    }
+    if (remoteAudioCtx.state === "suspended") {
+      remoteAudioCtx.resume().catch(() => {});
+    }
+    return remoteAudioCtx;
+  }
+
+  function closeRemoteAudioContext() {
+    if (!remoteAudioCtx) return;
+    try {
+      remoteAudioCtx.close().catch(() => {});
+    } catch {
+      // ignore
+    }
+    remoteAudioCtx = null;
+  }
+
+  function disconnectPeerAudioGraph(entry) {
+    if (!entry) return;
+    if (entry.sourceNode) {
+      try {
+        entry.sourceNode.disconnect();
+      } catch {
+        // ignore
+      }
+      entry.sourceNode = null;
+    }
+    if (entry.gainNode) {
+      try {
+        entry.gainNode.disconnect();
+      } catch {
+        // ignore
+      }
+      entry.gainNode = null;
+    }
+  }
+
+  function attachPeerGainGraph(entry, stream) {
+    disconnectPeerAudioGraph(entry);
+    if (!entry || !stream) return;
+    const ctx = ensureRemoteAudioContext();
+    if (!ctx) return;
+    try {
+      const sourceNode = ctx.createMediaStreamSource(stream);
+      const gainNode = ctx.createGain();
+      const initialGain = deafened ? 0 : (Number.isFinite(entry.proximityGain) ? entry.proximityGain : VOICE_PROX_FALLBACK_GAIN);
+      gainNode.gain.setValueAtTime(initialGain, ctx.currentTime);
+      sourceNode.connect(gainNode);
+      gainNode.connect(ctx.destination);
+      entry.sourceNode = sourceNode;
+      entry.gainNode = gainNode;
+    } catch {
+      disconnectPeerAudioGraph(entry);
+    }
+  }
+
+  function applyPeerAudioOutput(entry) {
+    if (!entry) return;
+    const gain = Math.max(
+      0,
+      Math.min(1, Number.isFinite(entry.proximityGain) ? entry.proximityGain : VOICE_PROX_FALLBACK_GAIN),
+    );
+    const effectiveGain = deafened ? 0 : gain;
+    const usingWebAudio = Boolean(entry.gainNode && remoteAudioCtx && remoteAudioCtx.state === "running");
+
+    if (usingWebAudio) {
+      try {
+        entry.gainNode.gain.setTargetAtTime(effectiveGain, remoteAudioCtx.currentTime, 0.08);
+      } catch {
+        entry.gainNode.gain.value = effectiveGain;
+      }
+      // Keep audioEl muted when routed through GainNode so Chromium pumps WebRTC without double playback
+      if (entry.audioEl) {
+        entry.audioEl.muted = true;
+      }
+    } else if (entry.audioEl) {
+      entry.audioEl.muted = deafened || effectiveGain <= 0.004;
+      try {
+        entry.audioEl.volume = effectiveGain;
+      } catch {
+        // Read-only on iOS Safari; Web Audio GainNode handles it once unlocked
+      }
+    }
+  }
+
+  function updatePeerProximityVolume(peerId, entry) {
+    if (!entry) return false;
+    let nextGain = VOICE_PROX_FALLBACK_GAIN;
+    let nextDist = null;
+    if (typeof getPeerProximity === "function") {
+      const prox = getPeerProximity(peerId);
+      if (prox && typeof prox === "object") {
+        const sameRoom = prox.sameRoom !== false;
+        const inRoom = Boolean(activeRoomId);
+        nextDist = Number.isFinite(prox.distance) ? prox.distance : null;
+        nextGain = computeProximityVoiceVolume(prox.distance, { inRoom, sameRoom });
+      }
+    }
+    entry.proximityGain = nextGain;
+    entry.proximityDistance = nextDist;
+    applyPeerAudioOutput(entry);
+
+    const pct = Math.round(nextGain * 100);
+    const prevPct = Number.isFinite(entry.lastUiPct) ? entry.lastUiPct : -1;
+    const crossedSilence = (pct === 0) !== (prevPct === 0);
+    if (prevPct < 0 || crossedSilence || Math.abs(pct - prevPct) >= 5) {
+      entry.lastUiPct = pct;
+      return true;
+    }
+    return false;
+  }
+
+  function startProximityVolumeLoop() {
+    if (proximityTimer !== null) return;
+    proximityTimer = setInterval(() => {
+      if (!connected || !peers.size) return;
+      if (remoteAudioCtx && remoteAudioCtx.state === "suspended") {
+        remoteAudioCtx.resume().catch(() => {});
+      }
+      let shouldEmitUi = false;
+      for (const [peerId, entry] of peers.entries()) {
+        if (updatePeerProximityVolume(peerId, entry)) {
+          shouldEmitUi = true;
+        }
+      }
+      if (shouldEmitUi) {
+        emitState();
+      }
+    }, VOICE_PROX_TICK_MS);
+  }
+
+  function stopProximityVolumeLoop() {
+    if (proximityTimer !== null) {
+      clearInterval(proximityTimer);
+      proximityTimer = null;
+    }
+  }
+
   function removePeerConnection(peerId) {
     const p = peers.get(peerId);
     if (!p) return;
     peers.delete(peerId);
+    disconnectPeerAudioGraph(p);
     if (p.pc) {
       try {
         p.pc.onicecandidate = null;
@@ -266,13 +442,20 @@ export function createOfficeVoiceManager({
       entry = {
         pc: null,
         audioEl: null,
+        sourceNode: null,
+        gainNode: null,
         name: peerName || "Miembro VAXUR",
         muted: false,
         deafened: false,
         speaking: false,
+        proximityGain: VOICE_PROX_FALLBACK_GAIN,
+        proximityDistance: null,
+        lastUiPct: -1,
+        remoteStream: null,
         pendingIce: [],
       };
       peers.set(peerId, entry);
+      updatePeerProximityVolume(peerId, entry);
       emitState();
       return entry;
     }
@@ -288,13 +471,20 @@ export function createOfficeVoiceManager({
     entry = {
       pc,
       audioEl,
+      sourceNode: null,
+      gainNode: null,
       name: peerName || "Miembro VAXUR",
       muted: false,
       deafened: false,
       speaking: false,
+      proximityGain: VOICE_PROX_FALLBACK_GAIN,
+      proximityDistance: null,
+      lastUiPct: -1,
+      remoteStream: null,
       pendingIce: [],
     };
     peers.set(peerId, entry);
+    updatePeerProximityVolume(peerId, entry);
 
     if (localStream) {
       for (const track of localStream.getAudioTracks()) {
@@ -315,8 +505,10 @@ export function createOfficeVoiceManager({
 
     pc.ontrack = (ev) => {
       const stream = ev.streams?.[0] || new MediaStream([ev.track]);
+      entry.remoteStream = stream;
       entry.audioEl.srcObject = stream;
-      entry.audioEl.muted = deafened;
+      attachPeerGainGraph(entry, stream);
+      updatePeerProximityVolume(peerId, entry);
       entry.audioEl.play?.().catch(() => {});
     };
 
@@ -373,6 +565,8 @@ export function createOfficeVoiceManager({
     muted = false;
     deafened = false;
     micError = "";
+    ensureRemoteAudioContext();
+    startProximityVolumeLoop();
     emitState();
 
     // Auto-enable microphone on entering any of the 4 VAXUR offices
@@ -390,10 +584,12 @@ export function createOfficeVoiceManager({
       sendVoiceSignal?.({ room: prevRoom, kind: "voice_leave" });
     }
     connected = false;
+    stopProximityVolumeLoop();
     for (const id of [...peers.keys()]) {
       removePeerConnection(id);
     }
     stopLocalStream();
+    closeRemoteAudioContext();
     if (!keepRoomMetadata) {
       activeRoomId = null;
       activeOfficeName = "";
@@ -425,7 +621,7 @@ export function createOfficeVoiceManager({
     if (!muted && deafened) {
       deafened = false;
       for (const p of peers.values()) {
-        if (p.audioEl) p.audioEl.muted = false;
+        applyPeerAudioOutput(p);
       }
     }
     if (localStream) {
@@ -451,7 +647,7 @@ export function createOfficeVoiceManager({
       }
     }
     for (const p of peers.values()) {
-      if (p.audioEl) p.audioEl.muted = deafened;
+      applyPeerAudioOutput(p);
     }
     broadcastMyVoiceState(true);
     emitState();

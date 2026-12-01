@@ -196,8 +196,16 @@ export function getAllCampusConfigs() {
 
 let firestoreUnsub = null;
 
-export function startCampusConfigSync() {
-  if (firestoreUnsub) return firestoreUnsub;
+export function startCampusConfigSync({ forceRestart = false } = {}) {
+  if (firestoreUnsub) {
+    if (!forceRestart) return firestoreUnsub;
+    try {
+      firestoreUnsub();
+    } catch {
+      // ignore
+    }
+    firestoreUnsub = null;
+  }
   try {
     firestoreUnsub = onSnapshot(
       collection(db, "campusConfig"),
@@ -218,11 +226,12 @@ export function startCampusConfigSync() {
         }
       },
       (err) => {
+        firestoreUnsub = null;
         console.warn("campusConfig snapshot fallback to local cache:", err?.message || err);
       },
     );
   } catch {
-    // keep local cache active
+    firestoreUnsub = null;
   }
   return () => {
     if (firestoreUnsub) {
