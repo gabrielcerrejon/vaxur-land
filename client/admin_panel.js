@@ -1,8 +1,10 @@
-// VAXUR HQ — Full-Page Corporate Admin Panel Web View (/admin, /admin/users, /admin/campus)
+// VAXUR HQ — Full-Page Corporate Admin Panel Web View (/admin, /admin/users, /admin/campus, /admin/server)
 // Non-game platform environment for administrators to:
-//   - Users: Inspect all registered users, online/offline status, last location, and manage roles (ADMIN / USER)
+//   - Users: Inspect all registered users, live online/offline status, last location, and manage roles (ADMIN / USER)
 //   - Campus: Inspect each section interior layout, configure exact desk count ("pupitres"),
 //     and assign work areas per desk (unassigned desks display as "En obras").
+//   - Servidor: Live online users registry, real connection history log, capacity limit, maintenance mode,
+//     Firestore quota protection (adaptive sync, tab-hide pause, room scoping), and 7-day general chat purge.
 
 import {
   CAMPUS_SECTIONS,
@@ -13,7 +15,19 @@ import {
   saveCampusSectionConfig,
   subscribeCampusConfig,
 } from "./campus_config.js";
-import { OFFICE_LABELS } from "./firebase_profile.js";
+import {
+  OFFICE_LABELS,
+  inspectGeneralChatStats,
+  pruneOldConnectionLogs,
+  purgeExpiredGeneralChatMessages,
+} from "./firebase_profile.js";
+import {
+  estimateFirestoreLoad,
+  getServerConfig,
+  getServerConfigSyncMeta,
+  saveServerConfig,
+  subscribeServerConfig,
+} from "./server_control.js";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -28,10 +42,26 @@ function formatRelativeTime(ms) {
   const ts = Number(ms) || 0;
   if (!ts) return "Sin registro";
   const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
-  if (diffSec < 60) return "Hace instantes";
+  if (diffSec < 60) return `Hace ${diffSec} s`;
   if (diffSec < 3600) return `Hace ${Math.floor(diffSec / 60)} min`;
   if (diffSec < 86400) return `Hace ${Math.floor(diffSec / 3600)} h`;
   return `Hace ${Math.floor(diffSec / 86400)} d`;
+}
+
+function formatExactClock(ms) {
+  const ts = Number(ms) || 0;
+  if (!ts) return "--:--";
+  try {
+    return new Date(ts).toLocaleString("es-ES", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  } catch {
+    return formatRelativeTime(ts);
+  }
 }
 
 function formatDivisionLabel(div) {
@@ -40,14 +70,73 @@ function formatDivisionLabel(div) {
   return s.toUpperCase();
 }
 
+function formatRoomLabel(roomId) {
+  if (!roomId) return "Campus exterior";
+  return OFFICE_LABELS[roomId] || roomId;
+}
+
+function formatAnimLabel(anim, voiceSpeaking) {
+  if (voiceSpeaking) return "En voz (hablando)";
+  switch (anim) {
+    case "grabbed":
+      return "En el aire (sacudido)";
+    case "sit":
+      return "Sentado en pupitre";
+    case "ride":
+      return "En vehículo";
+    case "run":
+      return "Corriendo";
+    case "walk":
+      return "Caminando";
+    case "jump":
+      return "Saltando";
+    case "wave":
+      return "Saludando";
+    case "crouch":
+      return "Agachado";
+    default:
+      return "Activo";
+  }
+}
+
+function formatConnEventLabel(event) {
+  switch (event) {
+    case "join":
+      return { text: "Entrada", cls: "is-ok" };
+    case "leave":
+      return { text: "Salida", cls: "is-muted" };
+    case "room_change":
+      return { text: "Cambio de sala", cls: "is-info" };
+    case "blocked_capacity":
+      return { text: "Bloqueado (aforo)", cls: "is-warn" };
+    case "blocked_maintenance":
+      return { text: "Bloqueado (mant.)", cls: "is-danger" };
+    default:
+      return { text: event || "Evento", cls: "is-muted" };
+  }
+}
+
+function getRoleFromMap(rolesMap, uid) {
+  if (!rolesMap || !uid) return "user";
+  if (typeof rolesMap.get === "function") {
+    return rolesMap.get(uid) === "admin" ? "admin" : "user";
+  }
+  return rolesMap[uid] === "admin" ? "admin" : "user";
+}
+
 export function createAdminPanelController({
   rootEl,
   isAdminFn,
   getMyUid,
+  getMyName,
   getUsersDirectory,
+  getLivePresenceEntries,
+  getConnectionLogs,
+  getTransportTelemetry,
   getUserRolesMap,
   onSetUserRole,
   onCampusConfigChanged,
+  onServerConfigChanged,
   onOpenSectionIn3D,
   onNavigateRoute,
   onExitAdmin,
@@ -64,18 +153,33 @@ export function createAdminPanelController({
   }
 
   let openState = false;
-  let activeTab = "users"; // "users" | "campus"
+  let activeTab = "users"; // "users" | "campus" | "server"
   let userSearch = "";
   let selectedSectionId = CAMPUS_SECTIONS[0].id;
   let selectedDeskIdx = 0;
   let savingSection = false;
+  let savingServer = false;
+  let purgingChat = false;
+  let pruningLogs = false;
   let roleBusyUid = "";
+  let serverRefreshTimer = null;
 
   let allConfigs = getAllCampusConfigs();
   // Editable draft for the currently selected section
   let draftDeskCount = allConfigs[selectedSectionId]?.deskCount || 6;
   let draftDesks = (allConfigs[selectedSectionId]?.desks || []).map((d) => ({ ...d }));
   let draftDirty = false;
+
+  // Server control editable draft
+  let serverDraft = getServerConfig();
+  let serverDraftDirty = false;
+  let generalChatStats = {
+    loaded: false,
+    activeCount: 0,
+    expiredFound: 0,
+    oldestActiveMs: 0,
+    lastPurgeCount: null,
+  };
 
   function loadDraftFromStore(sectionId) {
     const cfg = allConfigs[sectionId];
@@ -84,6 +188,25 @@ export function createAdminPanelController({
     draftDesks = cfg.desks.map((d) => ({ ...d }));
     selectedDeskIdx = Math.min(selectedDeskIdx, Math.max(0, draftDeskCount - 1));
     draftDirty = false;
+  }
+
+  function loadServerDraftFromStore() {
+    serverDraft = getServerConfig();
+    serverDraftDirty = false;
+  }
+
+  async function refreshGeneralChatStats() {
+    const stats = await inspectGeneralChatStats(serverDraft.generalChatRetentionDays);
+    if (stats?.ok) {
+      generalChatStats = {
+        ...generalChatStats,
+        loaded: true,
+        activeCount: stats.activeCount,
+        expiredFound: stats.expiredFound,
+        oldestActiveMs: stats.oldestActiveMs,
+      };
+      if (openState && activeTab === "server") render();
+    }
   }
 
   const unsubConfig = subscribeCampusConfig((nextAll, changedOfficeId) => {
@@ -96,6 +219,15 @@ export function createAdminPanelController({
     }
   });
 
+  const unsubServer = subscribeServerConfig((nextServer) => {
+    if (!serverDraftDirty) {
+      serverDraft = nextServer;
+    }
+    if (openState && activeTab === "server") {
+      render();
+    }
+  });
+
   function syncBodyAttr() {
     if (openState) {
       document.body.dataset.adminOpen = "1";
@@ -104,8 +236,24 @@ export function createAdminPanelController({
     }
   }
 
+  function startServerLiveTicker() {
+    stopServerLiveTicker();
+    serverRefreshTimer = setInterval(() => {
+      if (openState && activeTab === "server" && !rootEl.contains(document.activeElement?.closest?.("input, textarea"))) {
+        render();
+      }
+    }, 5_000);
+  }
+
+  function stopServerLiveTicker() {
+    if (serverRefreshTimer !== null) {
+      clearInterval(serverRefreshTimer);
+      serverRefreshTimer = null;
+    }
+  }
+
   function open({ tab = "users", sectionSlug = null, pushUrl = true } = {}) {
-    activeTab = tab === "campus" ? "campus" : "users";
+    activeTab = tab === "campus" ? "campus" : tab === "server" ? "server" : "users";
     if (sectionSlug) {
       const found = CAMPUS_SECTIONS.find((s) => s.slug === sectionSlug || s.id === sectionSlug);
       if (found) {
@@ -115,15 +263,26 @@ export function createAdminPanelController({
     } else if (!draftDirty) {
       loadDraftFromStore(selectedSectionId);
     }
+    if (!serverDraftDirty) {
+      loadServerDraftFromStore();
+    }
     openState = true;
     rootEl.hidden = false;
     syncBodyAttr();
+    if (activeTab === "server") {
+      void refreshGeneralChatStats();
+      startServerLiveTicker();
+    } else {
+      stopServerLiveTicker();
+    }
     if (pushUrl) {
       const sec = CAMPUS_SECTION_BY_ID[selectedSectionId];
       const path =
         activeTab === "campus"
           ? `/admin/campus/${sec?.slug || "studio"}`
-          : "/admin/users";
+          : activeTab === "server"
+            ? "/admin/server"
+            : "/admin/users";
       onNavigateRoute?.(path);
     }
     render();
@@ -132,26 +291,72 @@ export function createAdminPanelController({
   function close({ pushUrl = true } = {}) {
     if (!openState) return;
     openState = false;
+    stopServerLiveTicker();
     rootEl.hidden = true;
     rootEl.innerHTML = "";
     syncBodyAttr();
     onExitAdmin?.({ pushUrl });
   }
 
-  function renderUsersTab() {
+  function buildMergedUsersDirectory() {
     const users = getUsersDirectory?.() || [];
+    const liveEntries = getLivePresenceEntries?.() || [];
+    const liveByUid = new Map(liveEntries.map((entry) => [entry.uid, entry]));
     const rolesMap = getUserRolesMap?.() || new Map();
-    const myUid = getMyUid?.() || "";
-    const q = userSearch.trim().toLowerCase();
 
-    const enriched = users.map((u) => {
+    const byUid = new Map();
+    for (const u of users) {
+      const live = liveByUid.get(u.uid);
+      const isOnlineNow = Boolean(live?.isOnline) || Boolean(u.online);
+      const lastSeenMs = Math.max(Number(u.lastSeenMs) || 0, Number(live?.updatedAtMs) || 0);
       const role = u.isSuperAdmin
         ? "admin"
-        : rolesMap.get(u.uid) === "admin" || u.role === "admin"
+        : getRoleFromMap(rolesMap, u.uid) === "admin" || u.role === "admin"
           ? "admin"
           : "user";
-      return { ...u, role };
+      byUid.set(u.uid, {
+        ...u,
+        online: isOnlineNow,
+        lastSeenMs,
+        currentRoomId: live?.isOnline ? live.room : u.currentRoomId,
+        lastRoomId: live?.room || u.lastRoomId || u.currentRoomId || "",
+        liveAnim: live?.anim || "idle",
+        voiceSpeaking: Boolean(live?.voiceSpeaking),
+        role,
+      });
+    }
+
+    // Include any livePresence user not yet in publicProfiles directory
+    for (const live of liveEntries) {
+      if (byUid.has(live.uid)) continue;
+      const role = getRoleFromMap(rolesMap, live.uid);
+      byUid.set(live.uid, {
+        uid: live.uid,
+        handle: live.name || "Miembro HQ",
+        division: live.division || "Explorer",
+        topColor: "#10b981",
+        online: Boolean(live.isOnline),
+        lastSeenMs: Number(live.updatedAtMs) || 0,
+        currentRoomId: live.isOnline ? live.room : "",
+        lastRoomId: live.room || "",
+        liveAnim: live.anim || "idle",
+        voiceSpeaking: Boolean(live.voiceSpeaking),
+        role,
+      });
+    }
+
+    const list = Array.from(byUid.values());
+    list.sort((a, b) => {
+      if (a.online !== b.online) return a.online ? -1 : 1;
+      return (b.lastSeenMs || 0) - (a.lastSeenMs || 0);
     });
+    return list;
+  }
+
+  function renderUsersTab() {
+    const myUid = getMyUid?.() || "";
+    const q = userSearch.trim().toLowerCase();
+    const enriched = buildMergedUsersDirectory();
 
     const onlineCount = enriched.filter((u) => u.online).length;
     const offlineCount = enriched.length - onlineCount;
@@ -422,6 +627,325 @@ export function createAdminPanelController({
     `;
   }
 
+  function renderServerTab() {
+    const mergedUsers = buildMergedUsersDirectory();
+    const onlineUsers = mergedUsers.filter((u) => u.online);
+    const liveOnlineCount = onlineUsers.length;
+    const myUid = getMyUid?.() || "";
+    const telemetry = getTransportTelemetry?.() || {};
+    const load = estimateFirestoreLoad(liveOnlineCount, serverDraft);
+    const syncMeta = getServerConfigSyncMeta();
+    const logs = getConnectionLogs?.() || [];
+
+    const capacityPct = Math.min(
+      100,
+      Math.round((liveOnlineCount / Math.max(1, serverDraft.maxOnlineUsers)) * 100),
+    );
+    const statusLabel = serverDraft.maintenanceMode
+      ? "Mantenimiento"
+      : load.saverActive
+        ? "Modo ahorro"
+        : "Operativo";
+    const statusCls = serverDraft.maintenanceMode
+      ? "is-danger"
+      : load.saverActive
+        ? "is-warn"
+        : "is-emerald";
+    const loadCls =
+      load.level === "danger" ? "is-danger" : load.level === "warn" ? "is-warn" : "is-emerald";
+
+    const onlineRowsHtml =
+      onlineUsers.length > 0
+        ? onlineUsers
+            .map((u) => {
+              const isSelf = u.uid === myUid;
+              const locLabel = formatRoomLabel(u.currentRoomId || u.lastRoomId);
+              const actLabel = formatAnimLabel(u.liveAnim, u.voiceSpeaking);
+              return `
+                <div class="vx-adm-live-row">
+                  <div class="vx-adm-live-user">
+                    <span class="vx-adm-live-pulse" aria-hidden="true"></span>
+                    <div>
+                      <div class="vx-adm-user-name-row">
+                        <strong>${escapeHtml(u.handle || "Miembro HQ")}</strong>
+                        <span class="vx-adm-badge ${u.role === "admin" ? "is-admin" : ""}">${u.role === "admin" ? "ADMIN" : "USER"}</span>
+                        <span class="vx-adm-badge is-div">${escapeHtml(formatDivisionLabel(u.division))}</span>
+                        ${isSelf ? `<span class="vx-adm-badge is-self">Tú</span>` : ""}
+                      </div>
+                      <div class="vx-adm-user-meta">
+                        <span>${escapeHtml(locLabel)}</span>
+                        <span>·</span>
+                        <span>${escapeHtml(actLabel)}</span>
+                        ${u.activeTaskTitle ? `<span>·</span><span>Tarea: ${escapeHtml(u.activeTaskTitle)}</span>` : ""}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="vx-adm-live-ping">${escapeHtml(formatRelativeTime(u.lastSeenMs))}</div>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="vx-adm-empty">No hay usuarios detectados en línea en este instante.</div>`;
+
+    const logsHtml =
+      logs.length > 0
+        ? logs
+            .slice(0, 35)
+            .map((ev) => {
+              const badge = formatConnEventLabel(ev.event);
+              return `
+                <div class="vx-adm-log-row">
+                  <span class="vx-adm-log-time">${escapeHtml(formatExactClock(ev.createdAtMs))}</span>
+                  <span class="vx-adm-log-badge ${badge.cls}">${escapeHtml(badge.text)}</span>
+                  <strong class="vx-adm-log-name">${escapeHtml(ev.handle)}</strong>
+                  <span class="vx-adm-log-meta">
+                    ${escapeHtml(formatRoomLabel(ev.room))} · ${escapeHtml(ev.device || "Escritorio")} · Aforo: ${ev.onlineCount}
+                  </span>
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="vx-adm-empty">Aún no hay eventos en el registro de conexiones. Se registrarán automáticamente al entrar, cambiar de sala o salir.</div>`;
+
+    const rulesWarnHtml =
+      syncMeta.cloudSyncError === "permission-denied"
+        ? `
+          <div class="vx-adm-alert-banner">
+            <strong>Reglas de Firestore pendientes de publicar:</strong>
+            <span>Para sincronizar la configuración del servidor, el historial de conexiones y el borrado automático a todos los usuarios, publica el archivo <code>firestore.rules</code> actualizado en tu consola de Firebase.</span>
+          </div>
+        `
+        : "";
+
+    const chatOldestNote = generalChatStats.oldestActiveMs
+      ? `Mensaje activo más antiguo: ${formatRelativeTime(generalChatStats.oldestActiveMs)}`
+      : generalChatStats.loaded
+        ? "Sin mensajes activos en el chat general"
+        : "Analizando mensajes…";
+
+    return `
+      <div class="vx-adm-section">
+        <div class="vx-adm-head-row">
+          <div>
+            <h1 class="vx-adm-h1">Servidor · Control de Flujo y Presencia Real</h1>
+            <p class="vx-adm-sub">Supervisa quién está conectado en tiempo real, limita el aforo simultáneo, protege la cuota de Firestore ante picos y controla el borrado semanal del chat general.</p>
+          </div>
+          <button type="button" class="vx-adm-btn is-primary" data-adm-action="save-server" ${savingServer ? "disabled" : ""}>
+            ${savingServer ? "Guardando…" : "Guardar configuración"}
+          </button>
+        </div>
+
+        ${rulesWarnHtml}
+
+        <div class="vx-adm-kpi-grid">
+          <div class="vx-adm-kpi">
+            <span>Conectados en tiempo real</span>
+            <strong class="is-emerald">${liveOnlineCount} / ${serverDraft.maxOnlineUsers}</strong>
+            <div class="vx-adm-cap-bar"><i style="width:${capacityPct}%"></i></div>
+          </div>
+          <div class="vx-adm-kpi">
+            <span>Estado del servidor</span>
+            <strong class="${statusCls}">${escapeHtml(statusLabel)}</strong>
+            <small class="vx-adm-kpi-foot">Transporte: ${escapeHtml((telemetry.transport || "firestore").toUpperCase())}</small>
+          </div>
+          <div class="vx-adm-kpi">
+            <span>Cadencia de sync</span>
+            <strong>${load.tickMs} ms</strong>
+            <small class="vx-adm-kpi-foot">Escrituras en tu sesión: ${Number(telemetry.writesThisSession) || 0}</small>
+          </div>
+          <div class="vx-adm-kpi">
+            <span>Carga estimada Firestore</span>
+            <strong class="${loadCls}">${escapeHtml(load.label)}</strong>
+            <small class="vx-adm-kpi-foot">~${load.readsPerMin} lect/min · ~${load.writesPerMin} escr/min</small>
+          </div>
+        </div>
+
+        <div class="vx-adm-server-grid">
+          <div class="vx-adm-server-card">
+            <div class="vx-adm-card-head">
+              <div>
+                <div class="vx-adm-kicker">REGISTRO EN VIVO</div>
+                <h2 class="vx-adm-h2">Usuarios conectados ahora (${liveOnlineCount})</h2>
+              </div>
+              <span class="vx-adm-live-chip">● LIVE</span>
+            </div>
+            <div class="vx-adm-live-list">${onlineRowsHtml}</div>
+          </div>
+
+          <div class="vx-adm-server-card">
+            <div class="vx-adm-card-head">
+              <div>
+                <div class="vx-adm-kicker">PROTECCIÓN ANTI-CAÍDAS Y AFORO</div>
+                <h2 class="vx-adm-h2">Política de tráfico del servidor</h2>
+              </div>
+            </div>
+
+            <div class="vx-adm-form-stack">
+              <label class="vx-adm-switch-row">
+                <div>
+                  <strong>Modo mantenimiento</strong>
+                  <span>Bloquea el acceso a usuarios estándar con aviso limpio. Los Administradores siempre pueden entrar.</span>
+                </div>
+                <input type="checkbox" id="vx-adm-srv-maint" ${serverDraft.maintenanceMode ? "checked" : ""} />
+              </label>
+
+              <label class="vx-adm-field">
+                <span class="vx-adm-label">Mensaje de mantenimiento</span>
+                <input
+                  type="text"
+                  id="vx-adm-srv-maint-msg"
+                  class="vx-adm-input"
+                  maxlength="240"
+                  value="${escapeHtml(serverDraft.maintenanceMessage)}"
+                />
+              </label>
+
+              <div class="vx-adm-num-grid">
+                <label class="vx-adm-field">
+                  <span class="vx-adm-label">Aforo máximo simultáneo</span>
+                  <input
+                    type="number"
+                    id="vx-adm-srv-max-users"
+                    class="vx-adm-input"
+                    min="1"
+                    max="200"
+                    value="${serverDraft.maxOnlineUsers}"
+                  />
+                </label>
+
+                <label class="vx-adm-field">
+                  <span class="vx-adm-label">Umbral modo ahorro (usuarios)</span>
+                  <input
+                    type="number"
+                    id="vx-adm-srv-threshold"
+                    class="vx-adm-input"
+                    min="2"
+                    max="100"
+                    value="${serverDraft.busyThresholdUsers}"
+                  />
+                </label>
+
+                <label class="vx-adm-field">
+                  <span class="vx-adm-label">Cadencia normal (ms)</span>
+                  <input
+                    type="number"
+                    id="vx-adm-srv-base-tick"
+                    class="vx-adm-input"
+                    min="180"
+                    max="1200"
+                    step="20"
+                    value="${serverDraft.basePoseTickMs}"
+                  />
+                </label>
+
+                <label class="vx-adm-field">
+                  <span class="vx-adm-label">Cadencia ahorro (ms)</span>
+                  <input
+                    type="number"
+                    id="vx-adm-srv-busy-tick"
+                    class="vx-adm-input"
+                    min="300"
+                    max="2500"
+                    step="20"
+                    value="${serverDraft.busyPoseTickMs}"
+                  />
+                </label>
+              </div>
+
+              <label class="vx-adm-switch-row">
+                <div>
+                  <strong>Frecuencia adaptativa anti-saturación</strong>
+                  <span>Reduce automáticamente los envíos de posición cuando se supera el umbral de usuarios.</span>
+                </div>
+                <input type="checkbox" id="vx-adm-srv-adaptive" ${serverDraft.adaptiveTickEnabled ? "checked" : ""} />
+              </label>
+
+              <label class="vx-adm-switch-row">
+                <div>
+                  <strong>Pausar escrituras en pestaña oculta</strong>
+                  <span>Detiene envíos de movimiento cuando el usuario minimiza o cambia de pestaña.</span>
+                </div>
+                <input type="checkbox" id="vx-adm-srv-pause-hidden" ${serverDraft.pauseWhenHidden ? "checked" : ""} />
+              </label>
+
+              <label class="vx-adm-switch-row">
+                <div>
+                  <strong>Segmentar presencia por sala</strong>
+                  <span>Cada usuario solo descarga la presencia de su zona/sala actual (reduce drásticamente lecturas O(N²)).</span>
+                </div>
+                <input type="checkbox" id="vx-adm-srv-zone-scope" ${serverDraft.zoneScopedPresence ? "checked" : ""} />
+              </label>
+
+              <div class="vx-adm-editor-actions">
+                <button type="button" class="vx-adm-btn is-primary" data-adm-action="save-server" ${savingServer ? "disabled" : ""}>
+                  ${savingServer ? "Guardando…" : "Guardar política del servidor"}
+                </button>
+              </div>
+              ${serverDraftDirty ? `<div class="vx-adm-dirty-note">Hay cambios pendientes de guardar en la configuración del servidor.</div>` : ""}
+            </div>
+          </div>
+        </div>
+
+        <div class="vx-adm-server-grid">
+          <div class="vx-adm-server-card">
+            <div class="vx-adm-card-head">
+              <div>
+                <div class="vx-adm-kicker">RETENCIÓN DEL CHAT GENERAL</div>
+                <h2 class="vx-adm-h2">Auto-borrado tras ${serverDraft.generalChatRetentionDays} días</h2>
+              </div>
+            </div>
+            <p class="vx-adm-sub">
+              Todos los mensajes del chat general (<strong>Chat • Vaxur HQ</strong>) se ocultan y eliminan automáticamente al cumplir una semana (${serverDraft.generalChatRetentionDays} días), además de incluir el campo <code>expiresAt</code> listo para TTL nativo de Firestore.
+            </p>
+            <div class="vx-adm-chat-stats">
+              <div class="vx-adm-stat-pill">
+                <span>Mensajes activos (&lt; ${serverDraft.generalChatRetentionDays} d)</span>
+                <strong>${generalChatStats.loaded ? generalChatStats.activeCount : "—"}</strong>
+              </div>
+              <div class="vx-adm-stat-pill">
+                <span>Expirados pendientes</span>
+                <strong>${generalChatStats.loaded ? generalChatStats.expiredFound : "—"}</strong>
+              </div>
+            </div>
+            <div class="vx-adm-user-meta">${escapeHtml(chatOldestNote)}</div>
+            <label class="vx-adm-field" style="margin-top:8px;">
+              <span class="vx-adm-label">Días antes de borrar mensajes del chat general</span>
+              <input
+                type="number"
+                id="vx-adm-srv-chat-days"
+                class="vx-adm-input"
+                min="1"
+                max="30"
+                value="${serverDraft.generalChatRetentionDays}"
+              />
+            </label>
+            <div class="vx-adm-editor-actions">
+              <button type="button" class="vx-adm-btn is-primary" data-adm-action="purge-general-chat" ${purgingChat ? "disabled" : ""}>
+                ${purgingChat ? "Purgando…" : `Purgar mensajes > ${serverDraft.generalChatRetentionDays} días ahora`}
+              </button>
+              <button type="button" class="vx-adm-btn" data-adm-action="refresh-chat-stats">
+                Actualizar conteo
+              </button>
+            </div>
+          </div>
+
+          <div class="vx-adm-server-card">
+            <div class="vx-adm-card-head">
+              <div>
+                <div class="vx-adm-kicker">AUDITORÍA DE CONEXIONES</div>
+                <h2 class="vx-adm-h2">Historial real de entradas y salidas</h2>
+              </div>
+              <button type="button" class="vx-adm-btn" data-adm-action="prune-logs" ${pruningLogs ? "disabled" : ""}>
+                ${pruningLogs ? "Limpiando…" : "Limpiar > 14 d"}
+              </button>
+            </div>
+            <div class="vx-adm-log-list">${logsHtml}</div>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
   function render() {
     if (!openState) return;
     const allowed = Boolean(isAdminFn?.());
@@ -437,7 +961,7 @@ export function createAdminPanelController({
             <div class="vx-adm-restricted">
               <div class="vx-adm-kicker">ACCESO RESTRINGIDO</div>
               <h1 class="vx-adm-h1">Panel exclusivo para Administradores</h1>
-              <p class="vx-adm-sub">Tu cuenta tiene rol <strong>USER</strong>. Puedes acceder a todos los espacios del campus, interactuar y usar el chat, pero la gestión de Users y Campus está reservada a administradores.</p>
+              <p class="vx-adm-sub">Tu cuenta tiene rol <strong>USER</strong>. Puedes acceder a todos los espacios del campus, interactuar y usar el chat, pero la gestión de Users, Campus y Servidor está reservada a administradores.</p>
               <button type="button" class="vx-adm-btn is-primary" data-adm-action="exit">Volver al Campus 3D</button>
             </div>
           </main>
@@ -460,10 +984,11 @@ export function createAdminPanelController({
           <nav class="vx-adm-nav" aria-label="Secciones de administración">
             <button type="button" class="vx-adm-nav-btn ${activeTab === "users" ? "is-active" : ""}" data-adm-tab="users">Users</button>
             <button type="button" class="vx-adm-nav-btn ${activeTab === "campus" ? "is-active" : ""}" data-adm-tab="campus">Campus</button>
+            <button type="button" class="vx-adm-nav-btn ${activeTab === "server" ? "is-active" : ""}" data-adm-tab="server">Servidor</button>
           </nav>
         </header>
         <main class="vx-adm-main">
-          ${activeTab === "users" ? renderUsersTab() : renderCampusTab()}
+          ${activeTab === "users" ? renderUsersTab() : activeTab === "campus" ? renderCampusTab() : renderServerTab()}
         </main>
       </div>
     `;
@@ -478,6 +1003,34 @@ export function createAdminPanelController({
   };
   rootEl.addEventListener("keydown", stopAdminKeys);
   rootEl.addEventListener("keyup", stopAdminKeys);
+
+  rootEl.addEventListener("change", (e) => {
+    if (!openState) return;
+    const t = e.target;
+    if (t.id === "vx-adm-srv-maint") {
+      serverDraft.maintenanceMode = Boolean(t.checked);
+      serverDraftDirty = true;
+      render();
+      return;
+    }
+    if (t.id === "vx-adm-srv-adaptive") {
+      serverDraft.adaptiveTickEnabled = Boolean(t.checked);
+      serverDraftDirty = true;
+      render();
+      return;
+    }
+    if (t.id === "vx-adm-srv-pause-hidden") {
+      serverDraft.pauseWhenHidden = Boolean(t.checked);
+      serverDraftDirty = true;
+      render();
+      return;
+    }
+    if (t.id === "vx-adm-srv-zone-scope") {
+      serverDraft.zoneScopedPresence = Boolean(t.checked);
+      serverDraftDirty = true;
+      render();
+    }
+  });
 
   rootEl.addEventListener("input", (e) => {
     if (!openState) return;
@@ -496,6 +1049,38 @@ export function createAdminPanelController({
       }
       return;
     }
+
+    if (t.id === "vx-adm-srv-maint-msg") {
+      serverDraft.maintenanceMessage = t.value.slice(0, 240);
+      serverDraftDirty = true;
+      return;
+    }
+    if (t.id === "vx-adm-srv-max-users") {
+      serverDraft.maxOnlineUsers = Math.max(1, Math.min(200, Math.round(Number(t.value) || 25)));
+      serverDraftDirty = true;
+      return;
+    }
+    if (t.id === "vx-adm-srv-threshold") {
+      serverDraft.busyThresholdUsers = Math.max(2, Math.min(100, Math.round(Number(t.value) || 10)));
+      serverDraftDirty = true;
+      return;
+    }
+    if (t.id === "vx-adm-srv-base-tick") {
+      serverDraft.basePoseTickMs = Math.max(180, Math.min(1200, Math.round(Number(t.value) || 260)));
+      serverDraftDirty = true;
+      return;
+    }
+    if (t.id === "vx-adm-srv-busy-tick") {
+      serverDraft.busyPoseTickMs = Math.max(300, Math.min(2500, Math.round(Number(t.value) || 560)));
+      serverDraftDirty = true;
+      return;
+    }
+    if (t.id === "vx-adm-srv-chat-days") {
+      serverDraft.generalChatRetentionDays = Math.max(1, Math.min(30, Math.round(Number(t.value) || 7)));
+      serverDraftDirty = true;
+      return;
+    }
+
     const desk = draftDesks[selectedDeskIdx];
     if (!desk) return;
     if (t.id === "vx-adm-desk-title") {
@@ -533,12 +1118,23 @@ export function createAdminPanelController({
     if (!openState) return;
     const tabBtn = e.target.closest("[data-adm-tab]");
     if (tabBtn) {
-      const nextTab = tabBtn.dataset.admTab === "campus" ? "campus" : "users";
+      const rawTab = tabBtn.dataset.admTab;
+      const nextTab = rawTab === "campus" ? "campus" : rawTab === "server" ? "server" : "users";
       if (nextTab !== activeTab) {
         activeTab = nextTab;
+        if (activeTab === "server") {
+          void refreshGeneralChatStats();
+          startServerLiveTicker();
+        } else {
+          stopServerLiveTicker();
+        }
         const sec = CAMPUS_SECTION_BY_ID[selectedSectionId];
         onNavigateRoute?.(
-          activeTab === "campus" ? `/admin/campus/${sec?.slug || "studio"}` : "/admin/users",
+          activeTab === "campus"
+            ? `/admin/campus/${sec?.slug || "studio"}`
+            : activeTab === "server"
+              ? "/admin/server"
+              : "/admin/users",
         );
         render();
       }
@@ -634,6 +1230,80 @@ export function createAdminPanelController({
       return;
     }
 
+    if (act === "save-server") {
+      if (savingServer) return;
+      savingServer = true;
+      render();
+      const res = await saveServerConfig(serverDraft, getMyName?.() || "ADMIN");
+      savingServer = false;
+      serverDraftDirty = false;
+      if (res?.ok) {
+        serverDraft = res.config;
+        onServerConfigChanged?.(res.config);
+        showToast?.(
+          res.syncedCloud
+            ? "Política de servidor sincronizada en vivo para todos los usuarios"
+            : res.error || "Política de servidor guardada localmente",
+          3600,
+        );
+      } else {
+        showToast?.(res?.error || "No se pudo guardar la configuración del servidor.", 3200);
+      }
+      render();
+      return;
+    }
+
+    if (act === "purge-general-chat") {
+      if (purgingChat) return;
+      purgingChat = true;
+      render();
+      const res = await purgeExpiredGeneralChatMessages(serverDraft.generalChatRetentionDays);
+      purgingChat = false;
+      if (res?.ok) {
+        generalChatStats = {
+          loaded: true,
+          activeCount: res.activeCount,
+          expiredFound: Math.max(0, res.expiredFound - res.deletedCount),
+          oldestActiveMs: res.oldestActiveMs,
+          lastPurgeCount: res.deletedCount,
+        };
+        showToast?.(
+          res.deletedCount > 0
+            ? `Purgados ${res.deletedCount} mensajes con más de ${res.retentionDays} días del chat general`
+            : res.failedCount > 0
+              ? `Hay ${res.failedCount} mensajes expirados (publica firestore.rules para borrarlos en lote)`
+              : `Chat general limpio · 0 mensajes con más de ${res.retentionDays} días`,
+          3600,
+        );
+      } else {
+        showToast?.(res?.error || "No se pudo purgar el chat general.", 3000);
+      }
+      render();
+      return;
+    }
+
+    if (act === "refresh-chat-stats") {
+      await refreshGeneralChatStats();
+      showToast?.("Conteo del chat general actualizado", 2000);
+      return;
+    }
+
+    if (act === "prune-logs") {
+      if (pruningLogs) return;
+      pruningLogs = true;
+      render();
+      const res = await pruneOldConnectionLogs(14);
+      pruningLogs = false;
+      showToast?.(
+        res?.ok
+          ? `Limpieza completada (${res.deleted} registros > 14 días eliminados)`
+          : "No se pudieron limpiar los registros antiguos",
+        2800,
+      );
+      render();
+      return;
+    }
+
     if (act === "open-3d-room") {
       const targetId = selectedSectionId;
       close({ pushUrl: false });
@@ -666,10 +1336,14 @@ export function createAdminPanelController({
     open,
     close,
     refresh: () => {
-      if (openState) render();
+      if (openState && !rootEl.contains(document.activeElement?.closest?.("input, textarea"))) {
+        render();
+      }
     },
     dispose: () => {
+      stopServerLiveTicker();
       unsubConfig?.();
+      unsubServer?.();
       rootEl.removeEventListener("keydown", stopAdminKeys);
       rootEl.removeEventListener("keyup", stopAdminKeys);
     },

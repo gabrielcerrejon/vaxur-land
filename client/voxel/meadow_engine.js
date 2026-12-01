@@ -6900,6 +6900,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       spotState.mode === "picking" ||
       spotState.mode === "staked" ||
       document.body?.dataset?.loginGate === "1" ||
+      document.body?.dataset?.serverGate === "1" ||
       document.body?.dataset?.tourActive === "1" ||
       document.body?.dataset?.stationOpen === "1";
     const walkThreshold = inside ? 4.35 : 2.45;
@@ -6967,7 +6968,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   canvas.addEventListener(
     "wheel",
     (e) => {
-      if (document.body?.dataset?.loginGate === "1") return;
+      if (document.body?.dataset?.loginGate === "1" || document.body?.dataset?.serverGate === "1") return;
       e.preventDefault();
       cancelIntroSweep();
       if (fp.active) {
@@ -7106,7 +7107,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
   canvas.addEventListener("pointerdown", (e) => {
-    if (document.body?.dataset?.loginGate === "1") return;
+    if (document.body?.dataset?.loginGate === "1" || document.body?.dataset?.serverGate === "1") return;
     cancelIntroSweep();
     try {
       canvas.setPointerCapture(e.pointerId);
@@ -7678,6 +7679,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   function isKeyboardBlockedByUi(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return true;
     if (document.body?.dataset?.loginGate === "1") return true;
+    if (document.body?.dataset?.serverGate === "1") return true;
     if (document.body?.dataset?.tourActive === "1") return true;
     if (document.body?.dataset?.stationOpen === "1") return true;
     if (isEditableOrDialogElement(e.target)) return true;

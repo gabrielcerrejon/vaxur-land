@@ -26,6 +26,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
 } from "firebase/firestore";
@@ -956,7 +957,12 @@ export async function fetchMyWorkSessions(uid) {
 
 // ─── Real-Time Map Presence & Office Voice Signaling (Firestore Transport) ───
 
-const VALID_MP_ANIMS = new Set(["idle", "walk", "run", "crouch", "jump", "ride", "sit", "wave"]);
+export const LIVE_ONLINE_STALE_MS = 38_000;
+export const GENERAL_CHAT_DEFAULT_RETENTION_DAYS = 7;
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const OFFLINE_GHOST_MAX_AGE_MS = 7 * MS_PER_DAY;
+
+const VALID_MP_ANIMS = new Set(["idle", "walk", "run", "crouch", "jump", "ride", "sit", "wave", "grabbed"]);
 const VALID_MP_EMOTES = new Set(["", "wave", "jump", "cheer"]);
 const VALID_OFFICE_IDS = new Set([
   "c-vaxur-studio",
@@ -971,6 +977,17 @@ function clampFinite(val, min, max, scale, fallback = 0) {
   return Math.round(c * scale) / scale;
 }
 
+function detectClientDeviceLabel() {
+  try {
+    const coarse = typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)")?.matches;
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent || "" : "";
+    if (coarse || /Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return "Móvil";
+  } catch {
+    // ignore
+  }
+  return "Escritorio";
+}
+
 export async function publishLiveMapPresence({
   profile,
   pose,
@@ -980,6 +997,7 @@ export async function publishLiveMapPresence({
   chatAtMs = 0,
   emoteKind = "",
   emoteAtMs = 0,
+  overrideUpdatedAtMs = null,
 }) {
   const user = auth.currentUser;
   if (!user?.uid) return false;
@@ -993,6 +1011,10 @@ export async function publishLiveMapPresence({
   const level = Math.max(1, Math.min(999, Math.trunc(Number(profile?.level) || 1)));
   const anim = VALID_MP_ANIMS.has(pose?.anim) ? pose.anim : "idle";
   const emote = VALID_MP_EMOTES.has(emoteKind) ? emoteKind : "";
+  const updatedAtMs =
+    typeof overrideUpdatedAtMs === "number" && Number.isFinite(overrideUpdatedAtMs) && overrideUpdatedAtMs > 0
+      ? Math.trunc(overrideUpdatedAtMs)
+      : Date.now();
 
   const payload = {
     uid: user.uid,
@@ -1006,8 +1028,8 @@ export async function publishLiveMapPresence({
     z: clampFinite(pose?.z, -260, 260, 1000, 0),
     yaw: clampFinite(pose?.yaw, -6.3, 6.3, 1000, 0),
     pitch: clampFinite(pose?.pitch, -1.6, 1.6, 1000, 0),
-    vx: clampFinite(pose?.vx, -25, 25, 100, 0),
-    vz: clampFinite(pose?.vz, -25, 25, 100, 0),
+    vx: clampFinite(pose?.vx, -45, 45, 100, 0),
+    vz: clampFinite(pose?.vz, -45, 45, 100, 0),
     anim,
     ride: typeof pose?.ride === "string" ? clampStr(pose.ride, 48, "") : "",
     seat: Math.max(0, Math.min(3, Math.trunc(Number(pose?.seat) || 0))),
@@ -1019,13 +1041,27 @@ export async function publishLiveMapPresence({
     chatAtMs: Math.max(0, Math.trunc(Number(chatAtMs) || 0)),
     emoteKind: emote,
     emoteAtMs: Math.max(0, Math.trunc(Number(emoteAtMs) || 0)),
-    updatedAtMs: Date.now(),
+    updatedAtMs,
   };
 
   try {
     await setDoc(doc(db, "livePresence", user.uid), payload);
     return true;
   } catch (err) {
+    // Graceful compatibility if older firestore.rules are still active before deploy
+    if (err?.code === "permission-denied" && (payload.anim === "grabbed" || Math.abs(payload.vx) > 28 || Math.abs(payload.vz) > 28)) {
+      try {
+        await setDoc(doc(db, "livePresence", user.uid), {
+          ...payload,
+          anim: payload.anim === "grabbed" ? "jump" : payload.anim,
+          vx: clampFinite(payload.vx, -25, 25, 100, 0),
+          vz: clampFinite(payload.vz, -25, 25, 100, 0),
+        });
+        return true;
+      } catch {
+        // fall through
+      }
+    }
     console.warn("livePresence publish skipped:", err?.message || err);
     return false;
   }
@@ -1041,8 +1077,13 @@ export async function clearLiveMapPresence(uid) {
   }
 }
 
-export function subscribeLiveMapPresence(myUid, onPeers, onError) {
-  const q = query(collection(db, "livePresence"), limit(60));
+export function subscribeLiveMapPresence(myUid, onPeers, onError, options = {}) {
+  const scopeRoom =
+    typeof options?.scopeRoom === "string" ? clampStr(options.scopeRoom, 48, "") : null;
+  const q =
+    scopeRoom !== null
+      ? query(collection(db, "livePresence"), where("room", "==", scopeRoom), limit(60))
+      : query(collection(db, "livePresence"), limit(60));
   return onSnapshot(
     q,
     (snap) => {
@@ -1052,13 +1093,14 @@ export function subscribeLiveMapPresence(myUid, onPeers, onError) {
         const data = d.data();
         if (!data || !data.uid || data.uid === myUid) return;
         const updatedAtMs = Number(data.updatedAtMs) || 0;
-        if (updatedAtMs <= 0 || now - updatedAtMs > 45_000) return;
+        if (updatedAtMs <= 0 || now - updatedAtMs > OFFLINE_GHOST_MAX_AGE_MS) return;
         peers.push({
           ...data,
           id: String(data.uid),
           uid: String(data.uid),
           ride: data.ride || null,
           room: data.room || null,
+          isOffline: now - updatedAtMs > LIVE_ONLINE_STALE_MS,
         });
       });
       onPeers?.(peers);
@@ -1068,6 +1110,168 @@ export function subscribeLiveMapPresence(myUid, onPeers, onError) {
       onError?.(err);
     },
   );
+}
+
+/**
+ * Subscribes to ALL livePresence documents (including self) with a periodic
+ * staleness sweep so the Admin Server Panel & Online Registry always show the
+ * exact real-time list of active users and their locations/states.
+ */
+export function subscribeLivePresenceMonitor(callback, onError) {
+  const q = query(collection(db, "livePresence"), limit(60));
+  let rawEntries = [];
+
+  const emit = () => {
+    const now = Date.now();
+    const list = [];
+    for (const d of rawEntries) {
+      const updatedAtMs = Number(d.updatedAtMs) || 0;
+      const ageMs = updatedAtMs > 0 ? Math.max(0, now - updatedAtMs) : Infinity;
+      const isOnline = updatedAtMs > 0 && ageMs <= LIVE_ONLINE_STALE_MS;
+      list.push({
+        uid: String(d.uid),
+        name: String(d.name || "Miembro HQ"),
+        division: String(d.division || "Explorer"),
+        room: String(d.room || ""),
+        anim: String(d.anim || "idle"),
+        mode: String(d.mode || "walk"),
+        x: Number(d.x) || 0,
+        y: Number(d.y) || 0,
+        z: Number(d.z) || 0,
+        voiceSpeaking: Boolean(d.voiceSpeaking),
+        voiceMuted: Boolean(d.voiceMuted),
+        updatedAtMs,
+        ageMs,
+        isOnline,
+      });
+    }
+    list.sort((a, b) => {
+      if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
+      return b.updatedAtMs - a.updatedAtMs;
+    });
+    callback?.(list);
+  };
+
+  const unsub = onSnapshot(
+    q,
+    (snap) => {
+      rawEntries = [];
+      snap.forEach((docSnap) => {
+        const data = docSnap.data();
+        if (data && data.uid) rawEntries.push(data);
+      });
+      emit();
+    },
+    (err) => {
+      console.warn("livePresence monitor error:", err?.message || err);
+      onError?.(err);
+    },
+  );
+
+  const sweepTimer = setInterval(() => {
+    if (rawEntries.length > 0) emit();
+  }, 8_000);
+
+  return () => {
+    clearInterval(sweepTimer);
+    unsub();
+  };
+}
+
+// ─── Real-Time Connection Audit Log (`connectionLogs`) ───────────────────────
+
+const VALID_CONN_EVENTS = new Set([
+  "join",
+  "leave",
+  "room_change",
+  "blocked_capacity",
+  "blocked_maintenance",
+]);
+
+export async function recordConnectionEvent({
+  profile,
+  event = "join",
+  room = "",
+  onlineCount = 1,
+} = {}) {
+  const user = auth.currentUser;
+  if (!user?.uid || !VALID_CONN_EVENTS.has(event)) return false;
+  const now = Date.now();
+  const logId = `cl_${now}_${user.uid.slice(0, 6)}_${Math.random().toString(36).slice(2, 6)}`;
+  const handle =
+    clampStr(profile?.appearance?.name || profile?.displayName || user.displayName || "VAXUR", 24, "VAXUR") ||
+    "VAXUR";
+  const division = normalizeDivision(profile?.division);
+  try {
+    await setDoc(doc(db, "connectionLogs", logId), {
+      uid: user.uid,
+      handle,
+      division,
+      event,
+      room: clampStr(room || "", 48, ""),
+      device: detectClientDeviceLabel(),
+      onlineCount: Math.max(0, Math.min(1000, Math.trunc(Number(onlineCount) || 0))),
+      createdAtMs: now,
+      createdAt: serverTimestamp(),
+    });
+    return true;
+  } catch {
+    // Non-fatal if rules are pending deploy
+    return false;
+  }
+}
+
+export function subscribeConnectionLogs(callback, onError) {
+  const q = query(collection(db, "connectionLogs"), limit(80));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const logs = [];
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        logs.push({
+          id: docSnap.id,
+          uid: String(d.uid || ""),
+          handle: String(d.handle || "Miembro HQ"),
+          division: String(d.division || "Explorer"),
+          event: String(d.event || "join"),
+          room: String(d.room || ""),
+          device: String(d.device || "Escritorio"),
+          onlineCount: Number(d.onlineCount) || 0,
+          createdAtMs: Number(d.createdAtMs) || 0,
+        });
+      });
+      logs.sort((a, b) => b.createdAtMs - a.createdAtMs);
+      callback?.(logs.slice(0, 60));
+    },
+    (err) => {
+      onError?.(err);
+    },
+  );
+}
+
+export async function pruneOldConnectionLogs(maxAgeDays = 14) {
+  const cutoff = Date.now() - Math.max(1, Number(maxAgeDays) || 14) * MS_PER_DAY;
+  let deleted = 0;
+  try {
+    const snap = await getDocs(query(collection(db, "connectionLogs"), limit(80)));
+    const targets = [];
+    snap.forEach((docSnap) => {
+      const ts = Number(docSnap.data()?.createdAtMs) || 0;
+      if (ts > 0 && ts < cutoff) targets.push(docSnap.id);
+    });
+    for (const id of targets) {
+      try {
+        await deleteDoc(doc(db, "connectionLogs", id));
+        deleted += 1;
+      } catch {
+        // skip
+      }
+    }
+    return { ok: true, deleted };
+  } catch {
+    return { ok: false, deleted: 0 };
+  }
 }
 
 export async function sendFirestoreVoiceSignal({
@@ -1164,7 +1368,20 @@ function normalizeChatRoom(roomId) {
   return VALID_CHAT_ROOMS.has(key) ? key : "global";
 }
 
-export async function sendRoomChatMessage(profile, roomId, text) {
+function clampRetentionDays(days) {
+  const n = Math.round(Number(days));
+  if (!Number.isFinite(n)) return GENERAL_CHAT_DEFAULT_RETENTION_DAYS;
+  return Math.max(1, Math.min(30, n));
+}
+
+const attemptedExpiredMsgDeletes = new Set();
+
+export async function sendRoomChatMessage(
+  profile,
+  roomId,
+  text,
+  retentionDays = GENERAL_CHAT_DEFAULT_RETENTION_DAYS,
+) {
   const user = auth.currentUser;
   const cleanText = clampStr(text, 240, "");
   if (!user?.uid || !cleanText) return { ok: false, error: "Mensaje vacío." };
@@ -1174,40 +1391,180 @@ export async function sendRoomChatMessage(profile, roomId, text) {
     "VAXUR";
   const now = Date.now();
   const msgId = `rm_${now}_${Math.random().toString(36).slice(2, 8)}`;
+  const baseDoc = {
+    room,
+    fromUid: user.uid,
+    fromHandle,
+    text: cleanText,
+    createdAtMs: now,
+    createdAt: serverTimestamp(),
+  };
+  const payloadWithTtl =
+    room === "global"
+      ? {
+          ...baseDoc,
+          expiresAt: Timestamp.fromMillis(now + clampRetentionDays(retentionDays) * MS_PER_DAY),
+        }
+      : baseDoc;
+
   try {
-    await setDoc(doc(db, "roomMessages", msgId), {
-      room,
-      fromUid: user.uid,
-      fromHandle,
-      text: cleanText,
-      createdAtMs: now,
-      createdAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, "roomMessages", msgId), payloadWithTtl);
     return { ok: true, id: msgId, createdAtMs: now };
   } catch (error) {
+    // Graceful fallback if older firestore.rules (without expiresAt field) are still active
+    if (error?.code === "permission-denied" && room === "global") {
+      try {
+        await setDoc(doc(db, "roomMessages", msgId), baseDoc);
+        return { ok: true, id: msgId, createdAtMs: now };
+      } catch (retryErr) {
+        handleFirestoreError(retryErr, OperationType.CREATE, `roomMessages/${msgId}`);
+        return { ok: false, error: "No se pudo enviar el mensaje." };
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, `roomMessages/${msgId}`);
     return { ok: false, error: "No se pudo enviar el mensaje." };
   }
 }
 
-export function subscribeRoomChatMessages(roomId, callback) {
+export async function purgeExpiredGeneralChatMessages(
+  retentionDays = GENERAL_CHAT_DEFAULT_RETENTION_DAYS,
+) {
+  const days = clampRetentionDays(retentionDays);
+  const cutoffMs = Date.now() - days * MS_PER_DAY;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "roomMessages"), where("room", "==", "global"), limit(60)),
+    );
+    let scanned = 0;
+    let activeCount = 0;
+    let oldestActiveMs = 0;
+    const expiredIds = [];
+
+    snap.forEach((docSnap) => {
+      scanned += 1;
+      const d = docSnap.data() || {};
+      const createdAtMs =
+        Number(d.createdAtMs) ||
+        (typeof d.createdAt?.toMillis === "function" ? d.createdAt.toMillis() : 0);
+      if (createdAtMs > 0 && createdAtMs < cutoffMs) {
+        expiredIds.push(docSnap.id);
+      } else {
+        activeCount += 1;
+        if (createdAtMs > 0 && (oldestActiveMs === 0 || createdAtMs < oldestActiveMs)) {
+          oldestActiveMs = createdAtMs;
+        }
+      }
+    });
+
+    let deletedCount = 0;
+    let failedCount = 0;
+    for (const id of expiredIds) {
+      try {
+        await deleteDoc(doc(db, "roomMessages", id));
+        deletedCount += 1;
+      } catch {
+        failedCount += 1;
+      }
+    }
+
+    return {
+      ok: true,
+      retentionDays: days,
+      scanned,
+      activeCount,
+      expiredFound: expiredIds.length,
+      deletedCount,
+      failedCount,
+      oldestActiveMs,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      retentionDays: days,
+      scanned: 0,
+      activeCount: 0,
+      expiredFound: 0,
+      deletedCount: 0,
+      failedCount: 0,
+      oldestActiveMs: 0,
+      error: err?.message || "No se pudo analizar el chat general.",
+    };
+  }
+}
+
+export async function inspectGeneralChatStats(retentionDays = GENERAL_CHAT_DEFAULT_RETENTION_DAYS) {
+  const days = clampRetentionDays(retentionDays);
+  const cutoffMs = Date.now() - days * MS_PER_DAY;
+  try {
+    const snap = await getDocs(
+      query(collection(db, "roomMessages"), where("room", "==", "global"), limit(60)),
+    );
+    let activeCount = 0;
+    let expiredFound = 0;
+    let oldestActiveMs = 0;
+    snap.forEach((docSnap) => {
+      const d = docSnap.data() || {};
+      const createdAtMs =
+        Number(d.createdAtMs) ||
+        (typeof d.createdAt?.toMillis === "function" ? d.createdAt.toMillis() : 0);
+      if (createdAtMs > 0 && createdAtMs < cutoffMs) {
+        expiredFound += 1;
+      } else {
+        activeCount += 1;
+        if (createdAtMs > 0 && (oldestActiveMs === 0 || createdAtMs < oldestActiveMs)) {
+          oldestActiveMs = createdAtMs;
+        }
+      }
+    });
+    return { ok: true, retentionDays: days, activeCount, expiredFound, oldestActiveMs };
+  } catch {
+    return { ok: false, retentionDays: days, activeCount: 0, expiredFound: 0, oldestActiveMs: 0 };
+  }
+}
+
+export function subscribeRoomChatMessages(roomId, callback, options = {}) {
   const room = normalizeChatRoom(roomId);
+  const retentionDays = clampRetentionDays(options?.retentionDays);
   const q = query(collection(db, "roomMessages"), where("room", "==", room), limit(60));
   return onSnapshot(
     q,
     (snap) => {
+      const now = Date.now();
+      const cutoffMs = room === "global" ? now - retentionDays * MS_PER_DAY : 0;
       const msgs = [];
+      const expiredToDelete = [];
+
       snap.forEach((docSnap) => {
         const d = docSnap.data() || {};
+        const createdAtMs =
+          Number(d.createdAtMs) ||
+          (typeof d.createdAt?.toMillis === "function" ? d.createdAt.toMillis() : 0);
+
+        if (room === "global" && createdAtMs > 0 && createdAtMs < cutoffMs) {
+          if (!attemptedExpiredMsgDeletes.has(docSnap.id)) {
+            attemptedExpiredMsgDeletes.add(docSnap.id);
+            expiredToDelete.push(docSnap.id);
+          }
+          return;
+        }
+
         msgs.push({
           id: docSnap.id,
           room: String(d.room || room),
           fromUid: String(d.fromUid || ""),
           fromHandle: String(d.fromHandle || "VAXUR"),
           text: String(d.text || ""),
-          createdAtMs: Number(d.createdAtMs) || 0,
+          createdAtMs,
         });
       });
+
+      // Automatically clean up expired >7d general chat messages in the background
+      if (expiredToDelete.length > 0) {
+        for (const msgId of expiredToDelete.slice(0, 12)) {
+          void deleteDoc(doc(db, "roomMessages", msgId)).catch(() => {});
+        }
+      }
+
       msgs.sort((a, b) => a.createdAtMs - b.createdAtMs);
       callback(msgs.slice(-45));
     },

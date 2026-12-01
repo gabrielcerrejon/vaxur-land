@@ -255,9 +255,9 @@ service cloud.firestore {
         && data.z is number && data.z >= -260 && data.z <= 260
         && data.yaw is number && data.yaw >= -7 && data.yaw <= 7
         && data.pitch is number && data.pitch >= -2 && data.pitch <= 2
-        && data.vx is number && data.vx >= -30 && data.vx <= 30
-        && data.vz is number && data.vz >= -30 && data.vz <= 30
-        && data.anim is string && data.anim in ['idle', 'walk', 'run', 'crouch', 'jump', 'ride', 'sit', 'wave']
+        && data.vx is number && data.vx >= -45 && data.vx <= 45
+        && data.vz is number && data.vz >= -45 && data.vz <= 45
+        && data.anim is string && data.anim in ['idle', 'walk', 'run', 'crouch', 'jump', 'ride', 'sit', 'wave', 'grabbed']
         && isValidOptionalString(data.ride, 48)
         && data.seat is int && data.seat >= 0 && data.seat <= 3
         && isValidOptionalString(data.room, 48)
@@ -293,7 +293,7 @@ service cloud.firestore {
           'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
         ])
         && data.keys().hasOnly([
-          'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt'
+          'room', 'fromUid', 'fromHandle', 'text', 'createdAtMs', 'createdAt', 'expiresAt'
         ])
         && data.room is string
         && data.room in ['global', 'c-vaxur-studio', 'c-vaxur-ai', 'c-vaxur-innova', 'c-vaxur-numbers']
@@ -301,6 +301,26 @@ service cloud.firestore {
         && data.fromUid == request.auth.uid
         && data.fromHandle is string && data.fromHandle.size() >= 1 && data.fromHandle.size() <= 24
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 240
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && (!('expiresAt' in data) || data.expiresAt is timestamp);
+    }
+
+    function isValidConnectionLog(data) {
+      return data.keys().hasAll([
+          'uid', 'handle', 'division', 'event', 'room', 'device', 'onlineCount', 'createdAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'handle', 'division', 'event', 'room', 'device', 'onlineCount', 'createdAtMs', 'createdAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && isValidOptionalString(data.handle, 24)
+        && data.division is string && data.division in ['Studio', 'AI', 'Innova', 'Numbers', 'Explorer']
+        && data.event is string && data.event in ['join', 'leave', 'room_change', 'blocked_capacity', 'blocked_maintenance']
+        && isValidOptionalString(data.room, 48)
+        && isValidOptionalString(data.device, 24)
+        && data.onlineCount is int && data.onlineCount >= 0 && data.onlineCount <= 1000
         && data.createdAtMs is int && data.createdAtMs >= 0
         && data.createdAt is timestamp;
     }
@@ -531,7 +551,7 @@ service cloud.firestore {
     // ---------------- Real-Time Map & Interior Multiplayer Presence ----------------
     match /livePresence/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
-      allow list: if isSignedIn() && request.query.limit <= 60;
+      allow list: if isSignedIn() && request.query.limit <= 100;
 
       allow create: if isVerified()
         && isValidId(userId)
@@ -547,7 +567,7 @@ service cloud.firestore {
 
       allow delete: if isVerified()
         && isValidId(userId)
-        && isOwner(userId);
+        && (isOwner(userId) || isAdmin());
     }
 
     // ---------------- Office Room WebRTC Voice Chat Signaling ----------------
@@ -570,7 +590,7 @@ service cloud.firestore {
     // ---------------- Internal Map & Office Room Chat ----------------
     match /roomMessages/{messageId} {
       allow get: if isSignedIn() && isValidId(messageId);
-      allow list: if isSignedIn() && request.query.limit <= 60;
+      allow list: if isSignedIn() && request.query.limit <= 100;
 
       allow create: if isVerified()
         && isValidId(messageId)
@@ -582,7 +602,15 @@ service cloud.firestore {
 
       allow delete: if isVerified()
         && isValidId(messageId)
-        && existing().fromUid == request.auth.uid;
+        && (
+          existing().fromUid == request.auth.uid
+          || isAdmin()
+          || (
+            existing().room == 'global'
+            && existing().createdAt is timestamp
+            && request.time > existing().createdAt + duration.value(7, 'd')
+          )
+        );
     }
 
     // ---------------- Private 1-to-1 Direct Chat Between Users ----------------
@@ -612,6 +640,29 @@ service cloud.firestore {
       allow get, list: if isSignedIn();
       allow create, update: if isAdmin() && isValidOfficeId(officeId);
       allow delete: if false;
+    }
+
+    // ---------------- Admin-Managed Server Control & Traffic Policy ----------------
+    match /systemConfig/{configId} {
+      allow get, list: if isSignedIn() && isValidId(configId);
+      allow create, update: if isAdmin() && isValidId(configId);
+      allow delete: if false;
+    }
+
+    // ---------------- Real-Time Online Session & Connection Audit Log ----------------
+    match /connectionLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin() && request.query.limit <= 100;
+
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidConnectionLog(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time;
+
+      allow update: if false;
+
+      allow delete: if isAdmin() && isValidId(logId);
     }
 
     // ---------------- Admin-Managed Platform Roles (admin / user) ----------------

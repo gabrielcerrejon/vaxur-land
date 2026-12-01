@@ -12,18 +12,27 @@ import {
   subscribeCampusConfig,
 } from "./campus_config.js";
 import {
+  getServerConfig,
+  startServerConfigSync,
+  subscribeServerConfig,
+} from "./server_control.js";
+import {
   createOnboardingAndTourController,
   hasCompletedOnboarding,
 } from "./onboarding_tour.js";
 import {
   grantExplorerXp,
   isAdminUser,
+  purgeExpiredGeneralChatMessages,
+  recordConnectionEvent,
   saveUserProfile,
   sendRoomChatMessage,
   setUserRoleAsAdmin,
   signInWithGoogle,
   signOutUser,
   subscribeAuthState,
+  subscribeConnectionLogs,
+  subscribeLivePresenceMonitor,
   subscribeRoomChatMessages,
   subscribeUserRoles,
   updateLivePresence,
@@ -77,6 +86,7 @@ const adminBtn = document.getElementById("admin-btn");
 const adminViewEl = document.getElementById("vaxur-admin-view");
 const zoneBarEl = document.getElementById("vaxur-zone-bar");
 const zoneLoaderEl = document.getElementById("vaxur-zone-loader");
+const serverGateEl = document.getElementById("vaxur-server-gate");
 const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
@@ -340,8 +350,16 @@ let joyPointerId = null;
 
 let currentUser = null;
 let currentProfile = null;
-let userRolesMap = {};
+let userRolesMap = new Map();
 let unsubUserRoles = null;
+let unsubLivePresenceMonitor = null;
+let unsubConnectionLogs = null;
+let livePresenceEntries = [];
+let connectionLogEntries = [];
+let activeServerConfig = getServerConfig();
+let sessionAdmitted = false;
+let serverGateReason = null; // null | "maintenance" | "capacity"
+let lastBlockedLogReason = "";
 let suppressRoutePush = false;
 let initialRouteHydrated = false;
 const visitedRoomsForXp = new Set();
@@ -353,6 +371,194 @@ function isCurrentUserAdmin() {
 function syncAdminButtonVisibility() {
   if (!adminBtn) return;
   adminBtn.hidden = isOgCapture || !isCurrentUserAdmin();
+}
+
+function computeTrueOnlineCount({ excludeSelf = false } = {}) {
+  const myUid = currentUser?.uid || "";
+  const activeUids = new Set();
+  for (const entry of livePresenceEntries) {
+    if (entry?.isOnline && entry.uid) {
+      if (!excludeSelf || entry.uid !== myUid) {
+        activeUids.add(entry.uid);
+      }
+    }
+  }
+  const dirRows = workspaceUI?.getDirectoryProfiles?.() || [];
+  for (const u of dirRows) {
+    if (u?.online && u.uid) {
+      if (!excludeSelf || u.uid !== myUid) {
+        activeUids.add(u.uid);
+      }
+    }
+  }
+  if (!excludeSelf && currentUser?.uid && !serverGateReason) {
+    activeUids.add(currentUser.uid);
+  }
+  return activeUids.size;
+}
+
+function renderServerGateOverlay(reason, onlineOthersCount) {
+  if (!serverGateEl) return;
+  if (!reason || isOgCapture) {
+    serverGateEl.hidden = true;
+    serverGateEl.innerHTML = "";
+    delete document.body.dataset.serverGate;
+    return;
+  }
+  document.body.dataset.serverGate = "1";
+  const cfg = activeServerConfig;
+  const isMaint = reason === "maintenance";
+  const title = isMaint
+    ? "VAXUR HQ en mantenimiento"
+    : "Campus al máximo de aforo";
+  const subtitle = isMaint
+    ? cfg.maintenanceMessage
+    : `En este momento hay ${onlineOthersCount} / ${cfg.maxOnlineUsers} usuarios activos en VAXUR HQ. Para proteger la estabilidad del servidor, el acceso está en espera hasta que se libere un hueco.`;
+
+  serverGateEl.innerHTML = `
+    <div class="vx-ob-card vx-ob-card-sm vx-server-gate-card">
+      <div class="vx-login-mark">
+        <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
+      </div>
+      <div class="vx-login-kicker">${isMaint ? "MANTENIMIENTO ACTIVO" : "CONTROL DE AFORO"}</div>
+      <h1 class="vx-login-title">${escapeChatHtml(title)}</h1>
+      <p class="vx-login-sub">${escapeChatHtml(subtitle)}</p>
+      <div class="vx-server-gate-actions">
+        <button type="button" class="vx-adm-btn is-primary" data-sg-action="retry">Reintentar acceso</button>
+        <button type="button" class="vx-adm-btn" data-sg-action="signout">Cerrar sesión</button>
+      </div>
+    </div>
+  `;
+  serverGateEl.hidden = false;
+}
+
+function evaluateServerAccessGate({ logBlock = true } = {}) {
+  if (isOgCapture || !currentUser || !currentProfile) {
+    serverGateReason = null;
+    renderServerGateOverlay(null, 0);
+    mpClient?.setTrafficGateBlocked?.(false);
+    return;
+  }
+
+  // Administrators always bypass maintenance mode and capacity caps
+  if (isCurrentUserAdmin()) {
+    serverGateReason = null;
+    sessionAdmitted = true;
+    lastBlockedLogReason = "";
+    renderServerGateOverlay(null, 0);
+    mpClient?.setTrafficGateBlocked?.(false);
+    return;
+  }
+
+  const cfg = activeServerConfig;
+  const othersOnline = computeTrueOnlineCount({ excludeSelf: true });
+
+  if (cfg.maintenanceMode) {
+    serverGateReason = "maintenance";
+    sessionAdmitted = false;
+    mpClient?.setTrafficGateBlocked?.(true);
+    renderServerGateOverlay("maintenance", othersOnline);
+    if (logBlock && lastBlockedLogReason !== "maintenance") {
+      lastBlockedLogReason = "maintenance";
+      void recordConnectionEvent({
+        profile: currentProfile,
+        event: "blocked_maintenance",
+        room: "",
+        onlineCount: othersOnline,
+      });
+    }
+    return;
+  }
+
+  if (!sessionAdmitted && othersOnline >= cfg.maxOnlineUsers) {
+    serverGateReason = "capacity";
+    mpClient?.setTrafficGateBlocked?.(true);
+    renderServerGateOverlay("capacity", othersOnline);
+    if (logBlock && lastBlockedLogReason !== "capacity") {
+      lastBlockedLogReason = "capacity";
+      void recordConnectionEvent({
+        profile: currentProfile,
+        event: "blocked_capacity",
+        room: "",
+        onlineCount: othersOnline,
+      });
+    }
+    return;
+  }
+
+  const wasBlocked = Boolean(serverGateReason);
+  serverGateReason = null;
+  sessionAdmitted = true;
+  lastBlockedLogReason = "";
+  renderServerGateOverlay(null, othersOnline);
+  mpClient?.setTrafficGateBlocked?.(false);
+  if (wasBlocked) {
+    showToast("Acceso habilitado · Conectado a VAXUR HQ", 2800);
+    void recordConnectionEvent({
+      profile: currentProfile,
+      event: "join",
+      room: engine?.getCurrentRoomId?.() || "",
+      onlineCount: computeTrueOnlineCount(),
+    });
+  }
+}
+
+serverGateEl?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-sg-action]");
+  if (!btn) return;
+  const act = btn.dataset.sgAction;
+  if (act === "retry") {
+    evaluateServerAccessGate({ logBlock: false });
+    if (serverGateReason) {
+      showToast(
+        serverGateReason === "maintenance"
+          ? "El modo mantenimiento sigue activo"
+          : "Aforo completo por ahora · Te avisaremos al liberarse un hueco",
+        2600,
+      );
+    }
+  } else if (act === "signout") {
+    try {
+      await signOutUser();
+    } catch {
+      // ignore
+    }
+  }
+});
+
+function syncAdminConnectionLogsSubscription() {
+  const shouldSub = !isOgCapture && Boolean(currentUser) && isCurrentUserAdmin();
+  if (!shouldSub) {
+    if (unsubConnectionLogs) {
+      unsubConnectionLogs();
+      unsubConnectionLogs = null;
+    }
+    connectionLogEntries = [];
+    return;
+  }
+  if (unsubConnectionLogs) return;
+  unsubConnectionLogs = subscribeConnectionLogs(
+    (logs) => {
+      connectionLogEntries = logs;
+      adminPanel?.refresh?.();
+    },
+    () => {
+      // Non-fatal if rules not deployed yet
+    },
+  );
+}
+
+const GENERAL_CHAT_AUTO_PURGE_KEY = "vaxur_hq_general_chat_last_purge_ms";
+function maybeAutoPurgeGeneralChat(retentionDays = 7) {
+  if (!currentUser || isOgCapture) return;
+  try {
+    const lastMs = Number(localStorage.getItem(GENERAL_CHAT_AUTO_PURGE_KEY) || "0");
+    if (Date.now() - lastMs < 30 * 60_000) return;
+    localStorage.setItem(GENERAL_CHAT_AUTO_PURGE_KEY, String(Date.now()));
+  } catch {
+    // proceed anyway
+  }
+  void purgeExpiredGeneralChatMessages(retentionDays);
 }
 
 function pushCampusRoute(path, { replace = false } = {}) {
@@ -412,6 +618,7 @@ function syncProfileButtonUI(profile) {
     }
   }
   syncAdminButtonVisibility();
+  syncAdminConnectionLogsSubscription();
 }
 
 function syncWalkPerspectiveUI() {
@@ -432,16 +639,39 @@ async function rewardExplorationXp(amount) {
 
 function updateOnlinePill(count) {
   if (!onlinePill) return;
-  if (isOgCapture || typeof count !== "number" || !Number.isFinite(count) || count < 1) {
+  const computed = currentUser ? computeTrueOnlineCount() : count;
+  const eff = Math.max(
+    typeof computed === "number" && Number.isFinite(computed) ? computed : 0,
+    typeof count === "number" && Number.isFinite(count) ? count : 0,
+  );
+  if (isOgCapture || eff < 1) {
     onlinePill.hidden = true;
     return;
   }
-  const clean = Math.max(1, Math.trunc(count));
+  const clean = Math.max(1, Math.trunc(eff));
   if (onlineCountEl) {
     onlineCountEl.textContent = String(clean);
   }
+  onlinePill.title = isCurrentUserAdmin()
+    ? `${clean} en línea ahora · Pulsa para abrir Servidor`
+    : `${clean} en línea ahora · Pulsa para ver Equipo`;
   onlinePill.hidden = false;
 }
+
+onlinePill?.addEventListener("click", () => {
+  if (isOgCapture) return;
+  onlinePill.blur();
+  if (isCurrentUserAdmin()) {
+    hoverCard.hidden = true;
+    resetWalkJoystick();
+    closePlayerInteractionCard();
+    engine?.releaseWalkPointerLock?.();
+    stationController?.close?.({ silentRoute: true });
+    adminPanel?.open?.({ tab: "server", pushUrl: true });
+  } else {
+    friendsBtn?.click?.();
+  }
+});
 
 function isMobileWalkViewport() {
   if (sawTouchInput) return true;
@@ -751,6 +981,12 @@ engine = createMeadowWorldEngine(
             online: true,
             currentRoomId: roomInfo.roomId || "",
           });
+          void recordConnectionEvent({
+            profile: currentProfile,
+            event: "room_change",
+            room: roomInfo.roomId || "",
+            onlineCount: computeTrueOnlineCount(),
+          });
         }
       } else {
         delete document.body.dataset.inInterior;
@@ -774,6 +1010,12 @@ engine = createMeadowWorldEngine(
             activeTaskTitle: "",
             activeTaskSource: "",
             workingSinceMs: 0,
+          });
+          void recordConnectionEvent({
+            profile: currentProfile,
+            event: "room_change",
+            room: "",
+            onlineCount: computeTrueOnlineCount(),
           });
         }
       }
@@ -870,16 +1112,26 @@ characterBuilder = createCharacterBuilderController({
       voiceManager?.leaveRoom?.(false);
       await workspaceUI?.finalizeActiveSession?.();
       if (currentProfile) {
-        await updateLivePresence(currentProfile, {
-          online: false,
-          currentRoomId: "",
-          currentDeskId: "",
-          activeTaskId: "",
-          activeTaskKey: "",
-          activeTaskTitle: "",
-          activeTaskSource: "",
-          workingSinceMs: 0,
-        });
+        const roomNow = engine?.getCurrentRoomId?.() || "";
+        await Promise.allSettled([
+          mpClient?.markOfflineGracefully?.(),
+          recordConnectionEvent({
+            profile: currentProfile,
+            event: "leave",
+            room: roomNow,
+            onlineCount: Math.max(0, computeTrueOnlineCount({ excludeSelf: true })),
+          }),
+          updateLivePresence(currentProfile, {
+            online: false,
+            currentRoomId: roomNow,
+            currentDeskId: "",
+            activeTaskId: "",
+            activeTaskKey: "",
+            activeTaskTitle: "",
+            activeTaskSource: "",
+            workingSinceMs: 0,
+          }),
+        ]);
       }
       await signOutUser();
       showToast("Sesión cerrada", 2400);
@@ -1070,12 +1322,19 @@ adminPanel = createAdminPanelController({
   rootEl: adminViewEl,
   isAdminFn: () => isCurrentUserAdmin(),
   getMyUid: () => currentUser?.uid || "",
+  getMyName: () =>
+    currentProfile?.appearance?.name || currentProfile?.displayName || currentUser?.email || "ADMIN",
   getUsersDirectory: () => workspaceUI?.getDirectoryProfiles?.() || [],
+  getLivePresenceEntries: () => livePresenceEntries,
+  getConnectionLogs: () => connectionLogEntries,
+  getTransportTelemetry: () => mpClient?.getTransportTelemetry?.() || {},
   getUserRolesMap: () => userRolesMap,
   async onSetUserRole(uid, nextRole) {
     const res = await setUserRoleAsAdmin(uid, nextRole, currentUser?.uid || "");
     if (res?.ok) {
-      userRolesMap = { ...userRolesMap, [uid]: nextRole };
+      const nextMap = userRolesMap instanceof Map ? new Map(userRolesMap) : new Map();
+      nextMap.set(uid, nextRole);
+      userRolesMap = nextMap;
       syncProfileButtonUI(currentProfile);
       adminPanel?.refresh?.();
     }
@@ -1087,6 +1346,14 @@ adminPanel = createAdminPanelController({
       if (engine?.getCurrentRoomId?.() === officeId) {
         renderActiveZoneBar(officeId);
       }
+    }
+  },
+  onServerConfigChanged(nextCfg) {
+    activeServerConfig = nextCfg || getServerConfig();
+    mpClient?.setServerControlPolicy?.(activeServerConfig);
+    evaluateServerAccessGate({ logBlock: false });
+    if (activeChatRoomId === "global" && currentUser) {
+      syncActiveChatRoom("global");
     }
   },
   onOpenSectionIn3D(officeId) {
@@ -1115,6 +1382,18 @@ subscribeCampusConfig((_all, changedOfficeId) => {
   }
 });
 
+startServerConfigSync();
+subscribeServerConfig((nextCfg) => {
+  const prevRetention = activeServerConfig?.generalChatRetentionDays;
+  activeServerConfig = nextCfg || getServerConfig();
+  mpClient?.setServerControlPolicy?.(activeServerConfig);
+  evaluateServerAccessGate({ logBlock: true });
+  if (prevRetention !== activeServerConfig.generalChatRetentionDays && activeChatRoomId === "global" && currentUser) {
+    syncActiveChatRoom("global");
+  }
+  adminPanel?.refresh?.();
+});
+
 adminBtn?.addEventListener("click", () => {
   if (isOgCapture) return;
   if (!isCurrentUserAdmin()) {
@@ -1139,7 +1418,12 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
     if (parts[0] === "admin") {
       stationController?.close?.({ silentRoute: true });
       if (isCurrentUserAdmin()) {
-        const tab = parts[1] === "campus" ? "campus" : "users";
+        const tab =
+          parts[1] === "campus"
+            ? "campus"
+            : parts[1] === "server" || parts[1] === "servidor"
+              ? "server"
+              : "users";
         const sectionSlug = parts[1] === "campus" ? parts[2] || null : null;
         adminPanel?.open?.({ tab, sectionSlug, pushUrl: false });
       } else {
@@ -1246,10 +1530,15 @@ function formatChatChannelLabel(roomId) {
 function renderRoomChatLog() {
   if (!chatLogEl || isOgCapture) return;
   const list = roomChatMessages.length > 0 ? roomChatMessages : localFallbackChatMessages;
+  const days = activeServerConfig?.generalChatRetentionDays || 7;
   if (list.length === 0) {
+    const retentionHint =
+      activeChatRoomId === "global"
+        ? ` · Los mensajes se borran automáticamente tras ${days} días.`
+        : "";
     chatLogEl.innerHTML = `<div class="vx-chat-empty">Sin mensajes en ${escapeChatHtml(
       activeChatRoomId === "global" ? "Vaxur HQ" : OFFICE_NAMES[activeChatRoomId] || "esta sala",
-    )} todavía. Pulsa T para escribir.</div>`;
+    )} todavía. Pulsa T para escribir${escapeChatHtml(retentionHint)}</div>`;
     return;
   }
   chatLogEl.innerHTML = list
@@ -1265,8 +1554,13 @@ function renderRoomChatLog() {
 function syncActiveChatRoom(roomId = "global") {
   const nextRoom = roomId && OFFICE_NAMES[roomId] ? roomId : "global";
   activeChatRoomId = nextRoom;
+  const days = activeServerConfig?.generalChatRetentionDays || 7;
   if (chatChannelLabelEl) {
     chatChannelLabelEl.textContent = formatChatChannelLabel(nextRoom);
+    chatChannelLabelEl.title =
+      nextRoom === "global"
+        ? `Chat general · Los mensajes se borran automáticamente pasados ${days} días`
+        : formatChatChannelLabel(nextRoom);
   }
   if (unsubRoomChat) {
     unsubRoomChat();
@@ -1278,10 +1572,17 @@ function syncActiveChatRoom(roomId = "global") {
     renderRoomChatLog();
     return;
   }
-  unsubRoomChat = subscribeRoomChatMessages(nextRoom, (msgs) => {
-    roomChatMessages = msgs;
-    renderRoomChatLog();
-  });
+  if (nextRoom === "global") {
+    maybeAutoPurgeGeneralChat(days);
+  }
+  unsubRoomChat = subscribeRoomChatMessages(
+    nextRoom,
+    (msgs) => {
+      roomChatMessages = msgs;
+      renderRoomChatLog();
+    },
+    { retentionDays: days },
+  );
   renderRoomChatLog();
 }
 
@@ -1472,7 +1773,12 @@ chatFormEl?.addEventListener("submit", async (ev) => {
   engine?.showLocalChatBubble?.(text);
   mpClient?.sendChat?.(text.slice(0, 140));
   if (currentUser && currentProfile) {
-    const res = await sendRoomChatMessage(currentProfile, activeChatRoomId, text);
+    const res = await sendRoomChatMessage(
+      currentProfile,
+      activeChatRoomId,
+      text,
+      activeServerConfig?.generalChatRetentionDays || 7,
+    );
     if (!res?.ok) {
       appendChatMessage(myName, text);
     }
@@ -1493,6 +1799,7 @@ window.addEventListener("keydown", (e) => {
   if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
   if (
     document.body?.dataset?.loginGate === "1" ||
+    document.body?.dataset?.serverGate === "1" ||
     document.body?.dataset?.stationOpen === "1" ||
     document.body?.dataset?.adminOpen === "1"
   )
@@ -1605,6 +1912,10 @@ if (isOgCapture) {
     if (!user || !profile) {
       playedWorldEntryIntro = false;
       initialRouteHydrated = false;
+      sessionAdmitted = false;
+      serverGateReason = null;
+      lastBlockedLogReason = "";
+      renderServerGateOverlay(null, 0);
       if (presenceHeartbeatTimer) {
         clearInterval(presenceHeartbeatTimer);
         presenceHeartbeatTimer = null;
@@ -1617,12 +1928,23 @@ if (isOgCapture) {
         unsubUserRoles();
         unsubUserRoles = null;
       }
-      userRolesMap = {};
+      if (unsubLivePresenceMonitor) {
+        unsubLivePresenceMonitor();
+        unsubLivePresenceMonitor = null;
+      }
+      if (unsubConnectionLogs) {
+        unsubConnectionLogs();
+        unsubConnectionLogs = null;
+      }
+      userRolesMap = new Map();
+      livePresenceEntries = [];
+      connectionLogEntries = [];
       roomChatMessages = [];
       localFallbackChatMessages = [];
       if (chatWrapEl) chatWrapEl.hidden = true;
       closePlayerInteractionCard();
       adminPanel?.close?.({ pushUrl: false });
+      mpClient?.setTrafficGateBlocked?.(false);
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
       syncProfileButtonUI(null);
@@ -1648,24 +1970,49 @@ if (isOgCapture) {
       unsubUserRoles = null;
     }
     unsubUserRoles = subscribeUserRoles((roles) => {
-      userRolesMap = roles || {};
+      userRolesMap = roles instanceof Map ? roles : new Map();
       syncProfileButtonUI(currentProfile);
+      evaluateServerAccessGate({ logBlock: false });
+      adminPanel?.refresh?.();
+    });
+
+    if (unsubLivePresenceMonitor) {
+      unsubLivePresenceMonitor();
+      unsubLivePresenceMonitor = null;
+    }
+    unsubLivePresenceMonitor = subscribeLivePresenceMonitor((entries) => {
+      livePresenceEntries = entries || [];
+      evaluateServerAccessGate({ logBlock: true });
+      updateOnlinePill(computeTrueOnlineCount());
       adminPanel?.refresh?.();
     });
 
     characterBuilder?.setProfile?.(profile);
     syncProfileButtonUI(profile);
     workspaceUI?.setAuthenticatedUser?.(profile);
+    mpClient?.setServerControlPolicy?.(activeServerConfig);
+    evaluateServerAccessGate({ logBlock: true });
     mpClient?.setAuthUser?.(user, profile);
     syncActiveChatRoom(engine?.getCurrentRoomId?.() || "global");
 
+    if (!serverGateReason) {
+      void recordConnectionEvent({
+        profile,
+        event: "join",
+        room: engine?.getCurrentRoomId?.() || "",
+        onlineCount: Math.max(1, computeTrueOnlineCount()),
+      });
+    }
+
     if (presenceHeartbeatTimer) clearInterval(presenceHeartbeatTimer);
-    void updateLivePresence(profile, {
-      online: true,
-      currentRoomId: engine?.getCurrentRoomId?.() || "",
-    });
+    if (!serverGateReason) {
+      void updateLivePresence(profile, {
+        online: true,
+        currentRoomId: engine?.getCurrentRoomId?.() || "",
+      });
+    }
     presenceHeartbeatTimer = setInterval(() => {
-      if (currentProfile && document.visibilityState === "visible") {
+      if (currentProfile && !serverGateReason && document.visibilityState === "visible") {
         void updateLivePresence(currentProfile, {
           online: true,
           currentRoomId: engine?.getCurrentRoomId?.() || "",
@@ -1690,6 +2037,8 @@ if (isOgCapture) {
       }
       if (error) {
         showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
+      } else if (isCurrentUserAdmin() && activeServerConfig.maintenanceMode) {
+        showToast("Modo mantenimiento ACTIVO · Acceso exclusivo de administrador", 4000);
       } else {
         showToast(`Bienvenido de nuevo, ${(profile.appearance?.name || profile.displayName || "").split(/\s+/)[0]}`, 3000);
       }
@@ -2030,16 +2379,29 @@ if (!isOgCapture) {
       updateOnlinePill(count);
     },
   });
+  mpClient?.setServerControlPolicy?.(activeServerConfig);
 }
 
+let leaveAlreadyRecorded = false;
 function markOfflineOnLeave() {
   void workspaceUI?.finalizeActiveSession?.();
   voiceManager?.dispose?.();
   if (currentProfile) {
+    const roomNow = engine?.getCurrentRoomId?.() || "";
+    void mpClient?.markOfflineGracefully?.();
+    if (!leaveAlreadyRecorded && !serverGateReason) {
+      leaveAlreadyRecorded = true;
+      void recordConnectionEvent({
+        profile: currentProfile,
+        event: "leave",
+        room: roomNow,
+        onlineCount: Math.max(0, computeTrueOnlineCount({ excludeSelf: true })),
+      });
+    }
     // Preserve lastRoomId / lastDeskId while marking offline so teammates see where you were last positioned
     void updateLivePresence(currentProfile, {
       online: false,
-      currentRoomId: engine?.getCurrentRoomId?.() || "",
+      currentRoomId: roomNow,
     });
   }
 }
@@ -2047,10 +2409,13 @@ function markOfflineOnLeave() {
 document.addEventListener("visibilitychange", () => {
   if (!currentProfile) return;
   if (document.visibilityState === "visible") {
-    void updateLivePresence(currentProfile, {
-      online: true,
-      currentRoomId: engine?.getCurrentRoomId?.() || "",
-    });
+    leaveAlreadyRecorded = false;
+    if (!serverGateReason) {
+      void updateLivePresence(currentProfile, {
+        online: true,
+        currentRoomId: engine?.getCurrentRoomId?.() || "",
+      });
+    }
   } else {
     void updateLivePresence(currentProfile, {
       online: false,

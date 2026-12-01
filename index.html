@@ -139,7 +139,7 @@
         id="admin-btn"
         class="cam-recenter-btn cam-admin-btn"
         aria-label="Abrir Panel de Administración VAXUR HQ"
-        title="Panel de Administración (Usuarios y Campus)"
+        title="Panel de Administración (Users, Campus y Servidor)"
         hidden
       >
         <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -163,10 +163,10 @@
         <span id="profile-btn-role" class="hq-profile-role" hidden>HQ</span>
       </button>
 
-      <div id="online-pill" class="online-pill" title="Equipo conectado" hidden>
+      <button type="button" id="online-pill" class="online-pill" title="Usuarios conectados en tiempo real" hidden>
         <span class="live-dot" aria-hidden="true"></span>
         <span id="online-count">1</span>
-      </div>
+      </button>
     </div>
 
     <!-- Hover nameplate + optional live API readout -->
@@ -292,6 +292,9 @@
 
     <!-- Frontend Zone Transition Loader (/studio, /ai, /innova, /numbers, /) -->
     <div id="vaxur-zone-loader" class="vx-zone-loader" role="status" aria-live="polite" hidden></div>
+
+    <!-- Server Maintenance / Capacity Limit Gate (non-admin traffic control) -->
+    <div id="vaxur-server-gate" class="vx-server-gate" role="dialog" aria-modal="true" hidden></div>
 
     <script type="module" src="/client/app.js"></script>
   </body>
