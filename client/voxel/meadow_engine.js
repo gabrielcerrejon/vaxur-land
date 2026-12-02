@@ -8284,7 +8284,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function animate(now) {
     requestAnimationFrame(animate);
-    if (webglContextLost || (!ogMode && document.visibilityState === "hidden")) {
+    if (
+      webglContextLost ||
+      (!ogMode && (document.visibilityState === "hidden" || document.body?.dataset?.meetOpen === "1"))
+    ) {
       lastNow = now;
       return;
     }

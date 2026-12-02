@@ -30,6 +30,40 @@ const ICE_CONFIG = {
 
 const REACTION_EMOJIS = ["👏", "👍", "❤️", "😂", "🎉", "🔥"];
 
+const MEET_SVG_PATHS = {
+  mic: `<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/>`,
+  micOff: `<line x1="2" y1="2" x2="22" y2="22"/><path d="M18.89 13.23A7.12 7.12 0 0 0 19 12v-2"/><path d="M5 10v2a7 7 0 0 0 12 5"/><path d="M15 9.34V5a3 3 0 0 0-5.68-1.33"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12"/><line x1="12" y1="19" x2="12" y2="22"/>`,
+  video: `<path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2" ry="2"/>`,
+  videoOff: `<path d="M10.66 6H14a2 2 0 0 1 2 2v2.34l1 1L22 8v8"/><path d="M16 16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h2"/><line x1="2" y1="2" x2="22" y2="22"/>`,
+  headphones: `<path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>`,
+  deafenOff: `<path d="M11 5 6 9H2v6h4l5 4V5Z"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/>`,
+  screen: `<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><path d="m9 10 3-3 3 3"/><line x1="12" y1="7" x2="12" y2="13"/>`,
+  hand: `<path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/>`,
+  smile: `<circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>`,
+  captions: `<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M10 9.5a2.5 2.5 0 1 0 0 5"/><path d="M17 9.5a2.5 2.5 0 1 0 0 5"/>`,
+  chat: `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`,
+  users: `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>`,
+  settings: `<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>`,
+  phoneOff: `<path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/>`,
+  pin: `<path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>`,
+  pinOff: `<line x1="2" y1="2" x2="22" y2="22"/><path d="M12 17v5"/><path d="M9 9v1.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h11"/><path d="M15 9.34V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H7.89"/>`,
+  maximize: `<polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>`,
+  minimize: `<polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/>`,
+  layout: `<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>`,
+  fullscreen: `<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>`,
+  copy: `<rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>`,
+  shuffle: `<polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/>`,
+  arrowLeft: `<line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/>`,
+  close: `<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>`,
+  send: `<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>`,
+  userX: `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/>`,
+};
+
+function meetIcon(name, size = 20) {
+  const body = MEET_SVG_PATHS[name] || "";
+  return `<svg class="vx-meet-svg" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+}
+
 function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")
@@ -289,9 +323,9 @@ export function createVaxurMeetingRoomController({
         : false,
       video: needVideo
         ? {
-            width: { ideal: 1280, max: 1920 },
-            height: { ideal: 720, max: 1080 },
-            frameRate: { ideal: 24, max: 30 },
+            width: { ideal: 960, max: 1280 },
+            height: { ideal: 540, max: 720 },
+            frameRate: { ideal: 30, max: 30 },
             ...(selectedVideoDeviceId ? { deviceId: { exact: selectedVideoDeviceId } } : {}),
           }
         : false,
@@ -383,7 +417,7 @@ export function createVaxurMeetingRoomController({
     }
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
-        video: { frameRate: { ideal: 24, max: 30 } },
+        video: { frameRate: { ideal: 30, max: 30 } },
         audio: true,
       });
       if (!openState || stage !== "call") {
@@ -844,13 +878,15 @@ export function createVaxurMeetingRoomController({
         (snap) => {
           const now = Date.now();
           const activeUids = new Set();
+          let structuralChange = false;
           snap.forEach((docSnap) => {
             const d = docSnap.data() || {};
             if (!d.uid || d.uid === uid) return;
             if (now - (Number(d.updatedAtMs) || 0) > PARTICIPANT_STALE_MS) return;
             activeUids.add(d.uid);
-            const isNew = !remoteParticipants.has(d.uid);
-            remoteParticipants.set(d.uid, {
+            const prev = remoteParticipants.get(d.uid);
+            const isNew = !prev;
+            const nextP = {
               uid: d.uid,
               name: String(d.name || "Miembro VAXUR"),
               division: String(d.division || "Explorer"),
@@ -862,11 +898,24 @@ export function createVaxurMeetingRoomController({
               speaking: Boolean(d.speaking),
               deafened: Boolean(d.deafened),
               updatedAtMs: Number(d.updatedAtMs) || now,
-            });
+            };
+            if (
+              isNew ||
+              prev.name !== nextP.name ||
+              prev.micOn !== nextP.micOn ||
+              prev.camOn !== nextP.camOn ||
+              prev.screenOn !== nextP.screenOn ||
+              prev.handRaised !== nextP.handRaised ||
+              prev.deafened !== nextP.deafened
+            ) {
+              structuralChange = true;
+            }
+            remoteParticipants.set(d.uid, nextP);
             // Auto-spotlight anyone who starts sharing screen
             if (d.screenOn && !pinnedUid) {
               pinnedUid = d.uid;
               if (layoutMode === "grid") layoutMode = "spotlight";
+              structuralChange = true;
             }
             if (isNew && uid && uid < d.uid) {
               void sendOfferToPeer(d.uid);
@@ -881,9 +930,14 @@ export function createVaxurMeetingRoomController({
                 enlargedUid = null;
                 tileZoomScale = 1;
               }
+              structuralChange = true;
             }
           }
-          render();
+          if (structuralChange) {
+            render();
+          } else {
+            updateSpeakingRingsOnly();
+          }
         },
         () => {},
       );
@@ -1110,6 +1164,7 @@ export function createVaxurMeetingRoomController({
       stopAllLocalMedia();
     }
     openState = false;
+    clearVideoPool();
     rootEl.hidden = true;
     rootEl.innerHTML = "";
     syncBodyFlag();
@@ -1119,52 +1174,114 @@ export function createVaxurMeetingRoomController({
     }
   }
 
-  // ── Video Stream Attachment & Speaking Ring Updates (No Flicker!) ──────────
+  // ── Persistent <video> Pool & Zero-Flicker Speaking Updates ───────────────
+  const videoElPool = new Map();
+
+  function getOrCreateVideoElement(slotKey, { muted = true } = {}) {
+    let vid = videoElPool.get(slotKey);
+    if (!vid) {
+      vid = document.createElement("video");
+      vid.className = "vx-meet-video";
+      vid.autoplay = true;
+      vid.playsInline = true;
+      vid.muted = muted;
+      vid.disablePictureInPicture = true;
+      videoElPool.set(slotKey, vid);
+    }
+    vid.muted = muted;
+    return vid;
+  }
+
+  function clearVideoPool() {
+    for (const vid of videoElPool.values()) {
+      try {
+        vid.pause();
+        vid.srcObject = null;
+        vid.remove();
+      } catch {
+        // ignore
+      }
+    }
+    videoElPool.clear();
+  }
+
+  function detachLiveVideosBeforeRerender() {
+    for (const vid of videoElPool.values()) {
+      if (vid.parentNode) {
+        vid.parentNode.removeChild(vid);
+      }
+    }
+  }
+
   function updateSpeakingRingsOnly() {
     const selfId = myUid() || "self";
     const selfTile = rootEl.querySelector(`[data-meet-tile="${CSS.escape(selfId)}"]`);
     if (selfTile) {
       selfTile.classList.toggle("is-speaking", Boolean(localSpeaking && micEnabled && !deafened));
     }
+    for (const p of remoteParticipants.values()) {
+      const tile = rootEl.querySelector(`[data-meet-tile="${CSS.escape(p.uid)}"]`);
+      if (tile) {
+        tile.classList.toggle("is-speaking", Boolean(p.speaking && p.micOn && !p.deafened));
+      }
+    }
   }
 
   function attachAllVideoStreams() {
     if (!openState) return;
-    // Lobby preview video
-    const lobbyVid = rootEl.querySelector("#vx-meet-lobby-video");
-    if (lobbyVid) {
+    const activeSlotKeys = new Set();
+
+    // Lobby preview video slot
+    const lobbySlot = rootEl.querySelector('[data-meet-video-slot="__lobby__"]');
+    if (lobbySlot) {
       const stream = getLocalPreviewStream();
       if (stream) {
-        if (lobbyVid.srcObject !== stream) lobbyVid.srcObject = stream;
-        lobbyVid.play?.().catch(() => {});
-      } else {
-        lobbyVid.srcObject = null;
+        activeSlotKeys.add("__lobby__");
+        const vid = getOrCreateVideoElement("__lobby__", { muted: true });
+        if (vid.srcObject !== stream) vid.srcObject = stream;
+        lobbySlot.replaceWith(vid);
+        if (vid.paused) vid.play?.().catch(() => {});
       }
     }
 
-    // Call stage videos
+    // Call stage video slots (reuse existing <video> elements so playback never stutters)
     const selfId = myUid() || "self";
-    const videoEls = rootEl.querySelectorAll("video[data-meet-video-uid]");
-    videoEls.forEach((vid) => {
-      const uid = vid.dataset.meetVideoUid;
+    const slots = rootEl.querySelectorAll("[data-meet-video-slot]");
+    slots.forEach((slot) => {
+      const uid = slot.dataset.meetVideoSlot;
+      if (!uid || uid === "__lobby__") return;
+      let stream = null;
       if (uid === selfId) {
-        const s = getLocalPreviewStream();
-        if (s && vid.srcObject !== s) {
-          vid.srcObject = s;
-        }
-        vid.muted = true;
-        vid.play?.().catch(() => {});
+        stream = getLocalPreviewStream();
       } else {
         const peer = rtcPeers.get(uid);
         if (peer?.stream && peer.stream.getVideoTracks().length > 0) {
-          if (vid.srcObject !== peer.stream) {
-            vid.srcObject = peer.stream;
-          }
-          vid.muted = true; // audio played cleanly by dedicated peer.audioEl
-          vid.play?.().catch(() => {});
+          stream = peer.stream;
         }
       }
+      if (!stream) return;
+      activeSlotKeys.add(uid);
+      const vid = getOrCreateVideoElement(uid, { muted: true });
+      if (vid.srcObject !== stream) {
+        vid.srcObject = stream;
+      }
+      slot.replaceWith(vid);
+      if (vid.paused) vid.play?.().catch(() => {});
     });
+
+    // Release unused video elements from pool
+    for (const [key, vid] of [...videoElPool.entries()]) {
+      if (!activeSlotKeys.has(key)) {
+        try {
+          vid.pause();
+          vid.srcObject = null;
+          vid.remove();
+        } catch {
+          // ignore
+        }
+        videoElPool.delete(key);
+      }
+    }
   }
 
   function getAllParticipantsList() {
@@ -1220,7 +1337,7 @@ export function createVaxurMeetingRoomController({
         : "";
 
     const mediaHtml = p.hasVideoStream
-      ? `<video class="vx-meet-video" data-meet-video-uid="${escapeHtml(p.uid)}" autoplay playsinline muted></video>`
+      ? `<span class="vx-meet-video-slot" data-meet-video-slot="${escapeHtml(p.uid)}"></span>`
       : `<div class="vx-meet-avatar-fallback" style="--meet-col:${escapeHtml(p.topColor || "#10b981")}">
            <span>${escapeHtml(initial)}</span>
          </div>`;
@@ -1229,19 +1346,19 @@ export function createVaxurMeetingRoomController({
       <div class="${cls}" data-meet-tile="${escapeHtml(p.uid)}"${zoomStyle}>
         ${mediaHtml}
         <div class="vx-meet-tile-top">
-          ${isPinned ? `<span class="vx-meet-pill-tag is-pin">📌 Fijado</span>` : ""}
-          ${p.screenOn ? `<span class="vx-meet-pill-tag is-screen">🖥️ Pantalla</span>` : ""}
-          ${p.handRaised ? `<span class="vx-meet-pill-tag is-hand">✋ Mano</span>` : ""}
+          ${isPinned ? `<span class="vx-meet-status-chip is-pin">${meetIcon("pin", 14)}<span>Fijado</span></span>` : ""}
+          ${p.screenOn ? `<span class="vx-meet-status-chip is-screen">${meetIcon("screen", 14)}<span>Presentando</span></span>` : ""}
+          ${p.handRaised ? `<span class="vx-meet-status-chip is-hand">${meetIcon("hand", 14)}<span>Mano levantada</span></span>` : ""}
           <div class="vx-meet-tile-actions">
-            <button type="button" class="vx-meet-tile-btn ${isPinned ? "is-active" : ""}" data-meet-action="pin" data-uid="${escapeHtml(p.uid)}" title="${isPinned ? "Desfijar" : "Fijar usuario"}">📌</button>
-            <button type="button" class="vx-meet-tile-btn ${isEnlarged ? "is-active" : ""}" data-meet-action="enlarge" data-uid="${escapeHtml(p.uid)}" title="${isEnlarged ? "Tamaño normal" : "Aumentar tamaño"}">${isEnlarged ? "⤡" : "⤢"}</button>
+            <button type="button" class="vx-meet-tile-btn ${isPinned ? "is-active" : ""}" data-meet-action="pin" data-uid="${escapeHtml(p.uid)}" title="${isPinned ? "Desfijar" : "Fijar usuario"}" aria-label="${isPinned ? "Desfijar" : "Fijar usuario"}">${meetIcon(isPinned ? "pinOff" : "pin", 17)}</button>
+            <button type="button" class="vx-meet-tile-btn ${isEnlarged ? "is-active" : ""}" data-meet-action="enlarge" data-uid="${escapeHtml(p.uid)}" title="${isEnlarged ? "Tamaño normal" : "Aumentar tamaño"}" aria-label="${isEnlarged ? "Tamaño normal" : "Aumentar tamaño"}">${meetIcon(isEnlarged ? "minimize" : "maximize", 17)}</button>
           </div>
         </div>
         <div class="vx-meet-tile-foot">
           <span class="vx-meet-tile-name">${escapeHtml(p.name)}${p.isSelf ? " (Tú)" : ""}</span>
           <span class="vx-meet-tile-badges">
-            ${p.deafened ? `<span class="vx-meet-mini-ic is-red" title="Ensordecido">🔇</span>` : ""}
-            ${!p.micOn ? `<span class="vx-meet-mini-ic is-red" title="Micrófono silenciado">🎙️✕</span>` : ""}
+            ${p.deafened ? `<span class="vx-meet-mini-ic is-warn" title="Audio silenciado">${meetIcon("deafenOff", 14)}</span>` : ""}
+            ${!p.micOn ? `<span class="vx-meet-mini-ic is-red" title="Micrófono desactivado">${meetIcon("micOff", 14)}</span>` : ""}
           </span>
         </div>
       </div>
@@ -1256,79 +1373,86 @@ export function createVaxurMeetingRoomController({
         ? "Comprobando aforo…"
         : lobbyOccupancy >= MAX_MEETING_PARTICIPANTS
           ? `Sala completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS})`
-          : `${lobbyOccupancy} / ${MAX_MEETING_PARTICIPANTS} personas dentro`;
+          : `${lobbyOccupancy} de ${MAX_MEETING_PARTICIPANTS} en sala`;
 
+    detachLiveVideosBeforeRerender();
     rootEl.innerHTML = `
       <div class="vx-meet-lobby">
-        <div class="vx-meet-lobby-head">
+        <header class="vx-meet-lobby-head">
           <div class="vx-meet-brand">
             <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-meet-logo" />
-            <div>
-              <div class="vx-meet-kicker">GRAN SALA DE REUNIONES · VAXUR HQ</div>
-              <h1 class="vx-meet-title">Bienvenido a VAXUR Meet</h1>
-            </div>
+            <span class="vx-meet-brand-title">Vaxur Meet</span>
           </div>
-          <button type="button" class="vx-meet-close-btn" data-meet-action="close">← Volver al campus</button>
-        </div>
+          <button type="button" class="vx-meet-text-link" data-meet-action="close">
+            ${meetIcon("arrowLeft", 18)}
+            <span>Volver al campus</span>
+          </button>
+        </header>
 
         <div class="vx-meet-lobby-grid">
           <div class="vx-meet-preview-box">
             <div class="vx-meet-preview-frame ${hasCam ? "is-mirror" : ""}">
               ${
                 hasCam
-                  ? `<video id="vx-meet-lobby-video" class="vx-meet-video" autoplay playsinline muted></video>`
+                  ? `<span class="vx-meet-video-slot" data-meet-video-slot="__lobby__"></span>`
                   : `<div class="vx-meet-avatar-fallback" style="--meet-col:${escapeHtml(myColor())}">
                        <span>${escapeHtml(initial)}</span>
                      </div>`
               }
               <div class="vx-meet-preview-status">
-                <span>${escapeHtml(myDisplayName())}</span>
-                <span class="vx-meet-cap-pill ${lobbyOccupancy >= MAX_MEETING_PARTICIPANTS ? "is-full" : ""}">${escapeHtml(occText)}</span>
+                <span class="vx-meet-preview-name">${escapeHtml(myDisplayName())}</span>
+                <span class="vx-meet-preview-cap ${lobbyOccupancy >= MAX_MEETING_PARTICIPANTS ? "is-full" : ""}">${escapeHtml(occText)}</span>
               </div>
               <div class="vx-meet-preview-controls">
-                <button type="button" class="vx-meet-round-btn ${!micEnabled ? "is-off" : ""}" data-meet-action="toggle-mic" title="${micEnabled ? "Silenciar micrófono" : "Activar micrófono"}">
-                  ${micEnabled ? "🎙️" : "🔇"}
+                <button type="button" class="vx-meet-round-btn ${!micEnabled ? "is-off" : ""}" data-meet-action="toggle-mic" title="${micEnabled ? "Silenciar micrófono" : "Activar micrófono"}" aria-label="${micEnabled ? "Silenciar micrófono" : "Activar micrófono"}">
+                  ${meetIcon(micEnabled ? "mic" : "micOff", 22)}
                 </button>
-                <button type="button" class="vx-meet-round-btn ${!camEnabled ? "is-off" : ""}" data-meet-action="toggle-cam" title="${camEnabled ? "Apagar cámara" : "Encender cámara"}">
-                  ${camEnabled ? "📹" : "📷✕"}
+                <button type="button" class="vx-meet-round-btn ${!camEnabled ? "is-off" : ""}" data-meet-action="toggle-cam" title="${camEnabled ? "Apagar cámara" : "Encender cámara"}" aria-label="${camEnabled ? "Apagar cámara" : "Encender cámara"}">
+                  ${meetIcon(camEnabled ? "video" : "videoOff", 22)}
                 </button>
               </div>
             </div>
           </div>
 
           <div class="vx-meet-join-panel">
-            <h2>Introduce el código de reunión</h2>
+            <h1 class="vx-meet-title">¿Listo para unirte?</h1>
             <p class="vx-meet-join-sub">
-              Comparte el mismo código con tu equipo para entrar en la misma videollamada con cámara, micrófono, pantalla compartida y chat. Aforo máximo: <strong>${MAX_MEETING_PARTICIPANTS} personas</strong>.
+              Introduce el código de reunión para entrar con tu equipo. Aforo máximo de ${MAX_MEETING_PARTICIPANTS} personas por sala.
             </p>
 
             <form id="vx-meet-code-form" class="vx-meet-code-form" autocomplete="off">
-              <label class="vx-meet-field">
-                <span>Código de acceso</span>
+              <div class="vx-meet-field">
+                <label for="vx-meet-code-input" class="vx-meet-label">Código de sala</label>
                 <div class="vx-meet-code-row">
                   <input
                     type="text"
                     id="vx-meet-code-input"
                     class="vx-meet-input"
                     maxlength="24"
-                    placeholder="Ej. VAXUR-HQ o VXR-4829"
+                    placeholder="VAXUR-HQ"
                     value="${escapeHtml(lobbyCodeInput)}"
                   />
-                  <button type="button" class="vx-meet-sec-btn" data-meet-action="gen-code" title="Generar código aleatorio">Nuevo</button>
+                  <button type="button" class="vx-meet-icon-btn" data-meet-action="gen-code" title="Generar código nuevo" aria-label="Generar código nuevo">
+                    ${meetIcon("shuffle", 19)}
+                  </button>
+                  <button type="button" class="vx-meet-icon-btn" data-meet-action="copy-invite" title="Copiar código e invitación" aria-label="Copiar código e invitación">
+                    ${meetIcon("copy", 19)}
+                  </button>
                 </div>
-              </label>
+              </div>
 
-              <div class="vx-meet-quick-chips">
-                <button type="button" class="vx-meet-chip" data-meet-preset="VAXUR-HQ">Sala General · VAXUR-HQ</button>
-                <button type="button" class="vx-meet-chip" data-meet-preset="DAILY-SYNC">Daily · DAILY-SYNC</button>
-                <button type="button" class="vx-meet-chip" data-meet-action="copy-invite">Copiar invitación</button>
+              <div class="vx-meet-preset-row">
+                <span class="vx-meet-preset-hint">Salas rápidas:</span>
+                <button type="button" class="vx-meet-inline-link" data-meet-preset="VAXUR-HQ">VAXUR-HQ</button>
+                <span class="vx-meet-sep">·</span>
+                <button type="button" class="vx-meet-inline-link" data-meet-preset="DAILY-SYNC">DAILY-SYNC</button>
               </div>
 
               ${lobbyError ? `<div class="vx-meet-err">${escapeHtml(lobbyError)}</div>` : ""}
               ${rulesNotice ? `<div class="vx-meet-notice">${escapeHtml(rulesNotice)}</div>` : ""}
 
               <button type="submit" class="vx-meet-primary-btn" ${lobbyChecking ? "disabled" : ""}>
-                ${lobbyChecking ? "Comprobando aforo…" : "Entrar a la sala de reuniones →"}
+                ${lobbyChecking ? "Comprobando aforo…" : "Unirse ahora"}
               </button>
             </form>
           </div>
@@ -1360,18 +1484,18 @@ export function createVaxurMeetingRoomController({
                 </div>`;
               })
               .join("")
-          : `<div class="vx-meet-drawer-empty">Aún no hay mensajes en esta reunión. Escribe abajo para todo el grupo.</div>`;
+          : `<div class="vx-meet-drawer-empty">Los mensajes de la llamada aparecen aquí para todos los participantes.</div>`;
 
       return `
         <aside class="vx-meet-drawer">
           <div class="vx-meet-drawer-head">
-            <strong>Chat de la reunión</strong>
-            <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer">×</button>
+            <h3>Mensajes de la llamada</h3>
+            <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer" aria-label="Cerrar">${meetIcon("close", 20)}</button>
           </div>
           <div class="vx-meet-chat-list" id="vx-meet-chat-list">${msgsHtml}</div>
           <form id="vx-meet-chat-form" class="vx-meet-chat-form" autocomplete="off">
-            <input type="text" id="vx-meet-chat-input" class="vx-meet-input" maxlength="340" placeholder="Enviar mensaje a todos…" />
-            <button type="submit" class="vx-meet-send-btn">Enviar</button>
+            <input type="text" id="vx-meet-chat-input" class="vx-meet-input" maxlength="340" placeholder="Enviar un mensaje…" />
+            <button type="submit" class="vx-meet-send-btn" title="Enviar mensaje" aria-label="Enviar mensaje">${meetIcon("send", 18)}</button>
           </form>
         </aside>
       `;
@@ -1386,19 +1510,19 @@ export function createVaxurMeetingRoomController({
           return `<div class="vx-meet-person-row">
             <div class="vx-meet-person-left">
               <span class="vx-meet-person-av" style="--meet-col:${escapeHtml(p.topColor || "#10b981")}">${escapeHtml((p.name || "V").slice(0, 1).toUpperCase())}</span>
-              <div>
+              <div class="vx-meet-person-info">
                 <div class="vx-meet-person-name">${escapeHtml(p.name)}${p.isSelf ? " (Tú)" : ""}</div>
                 <div class="vx-meet-person-sub">
-                  ${p.micOn ? "🎙️ Micro" : "🔇 Silenciado"} · ${p.camOn ? "📹 Cám" : "Cám off"}${p.screenOn ? " · 🖥️ Pantalla" : ""}${p.handRaised ? " · ✋" : ""}
+                  ${p.micOn ? "Micrófono activo" : "Silenciado"}${p.camOn ? " · Cámara" : ""}${p.screenOn ? " · Pantalla" : ""}${p.handRaised ? " · Mano levantada" : ""}
                 </div>
               </div>
             </div>
             <div class="vx-meet-person-acts">
-              <button type="button" class="vx-meet-mini-act ${isPin ? "is-active" : ""}" data-meet-action="pin" data-uid="${escapeHtml(p.uid)}" title="Fijar">📌</button>
-              <button type="button" class="vx-meet-mini-act ${isBig ? "is-active" : ""}" data-meet-action="enlarge" data-uid="${escapeHtml(p.uid)}" title="Aumentar tamaño">⤢</button>
+              <button type="button" class="vx-meet-mini-act ${isPin ? "is-active" : ""}" data-meet-action="pin" data-uid="${escapeHtml(p.uid)}" title="${isPin ? "Desfijar" : "Fijar"}">${meetIcon(isPin ? "pinOff" : "pin", 16)}</button>
+              <button type="button" class="vx-meet-mini-act ${isBig ? "is-active" : ""}" data-meet-action="enlarge" data-uid="${escapeHtml(p.uid)}" title="${isBig ? "Tamaño normal" : "Aumentar tamaño"}">${meetIcon(isBig ? "minimize" : "maximize", 16)}</button>
               ${
                 isAdmin && !p.isSelf
-                  ? `<button type="button" class="vx-meet-mini-act is-danger" data-meet-action="kick-meet" data-uid="${escapeHtml(p.uid)}" title="Expulsar de la reunión">✕</button>`
+                  ? `<button type="button" class="vx-meet-mini-act is-danger" data-meet-action="kick-meet" data-uid="${escapeHtml(p.uid)}" title="Retirar de la reunión">${meetIcon("userX", 16)}</button>`
                   : ""
               }
             </div>
@@ -1409,11 +1533,14 @@ export function createVaxurMeetingRoomController({
       return `
         <aside class="vx-meet-drawer">
           <div class="vx-meet-drawer-head">
-            <strong>Participantes (${participants.length} / ${MAX_MEETING_PARTICIPANTS})</strong>
-            <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer">×</button>
+            <h3>Personas (${participants.length}/${MAX_MEETING_PARTICIPANTS})</h3>
+            <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer" aria-label="Cerrar">${meetIcon("close", 20)}</button>
           </div>
           <div class="vx-meet-drawer-body">
-            <button type="button" class="vx-meet-sec-btn is-full" data-meet-action="copy-invite">📋 Copiar código e invitación (${escapeHtml(activeCode)})</button>
+            <button type="button" class="vx-meet-copy-row" data-meet-action="copy-invite">
+              ${meetIcon("copy", 17)}
+              <span>Copiar código de invitación (${escapeHtml(activeCode)})</span>
+            </button>
             <div class="vx-meet-people-list">${rowsHtml}</div>
           </div>
         </aside>
@@ -1437,28 +1564,28 @@ export function createVaxurMeetingRoomController({
     return `
       <aside class="vx-meet-drawer">
         <div class="vx-meet-drawer-head">
-          <strong>Vista y dispositivos</strong>
-          <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer">×</button>
+          <h3>Vista y dispositivos</h3>
+          <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer" aria-label="Cerrar">${meetIcon("close", 20)}</button>
         </div>
         <div class="vx-meet-drawer-body">
           <div class="vx-meet-setting-group">
-            <label class="vx-meet-field">
-              <span>Diseño de la llamada</span>
-              <div class="vx-meet-layout-btns">
-                <button type="button" class="vx-meet-chip ${layoutMode === "grid" ? "is-active" : ""}" data-meet-layout="grid">Cuadrícula</button>
-                <button type="button" class="vx-meet-chip ${layoutMode === "spotlight" ? "is-active" : ""}" data-meet-layout="spotlight">Foco</button>
-                <button type="button" class="vx-meet-chip ${layoutMode === "sidebar" ? "is-active" : ""}" data-meet-layout="sidebar">Barra lateral</button>
+            <div class="vx-meet-field">
+              <span class="vx-meet-label">Diseño de la llamada</span>
+              <div class="vx-meet-layout-seg">
+                <button type="button" class="vx-meet-seg-btn ${layoutMode === "grid" ? "is-active" : ""}" data-meet-layout="grid">Cuadrícula</button>
+                <button type="button" class="vx-meet-seg-btn ${layoutMode === "spotlight" ? "is-active" : ""}" data-meet-layout="spotlight">Foco</button>
+                <button type="button" class="vx-meet-seg-btn ${layoutMode === "sidebar" ? "is-active" : ""}" data-meet-layout="sidebar">Lateral</button>
               </div>
-            </label>
+            </div>
             <label class="vx-meet-field">
-              <span>Micrófono</span>
+              <span class="vx-meet-label">Micrófono</span>
               <select id="vx-meet-mic-select" class="vx-meet-input">
                 <option value="">Predeterminado del sistema</option>
                 ${micOpts}
               </select>
             </label>
             <label class="vx-meet-field">
-              <span>Cámara</span>
+              <span class="vx-meet-label">Cámara</span>
               <select id="vx-meet-cam-select" class="vx-meet-input">
                 <option value="">Predeterminada del sistema</option>
                 ${camOpts}
@@ -1519,26 +1646,33 @@ export function createVaxurMeetingRoomController({
       ? `<div class="vx-meet-captions"><span class="vx-meet-cc-tag">CC</span><span id="vx-meet-caption-text">${escapeHtml(captionText || "Escuchando…")}</span></div>`
       : "";
 
-    const layoutLabel =
-      layoutMode === "grid" ? "Cuadrícula" : layoutMode === "spotlight" ? "Foco" : "Lateral";
+    const layoutTitle =
+      layoutMode === "grid"
+        ? "Vista: Cuadrícula (clic para cambiar)"
+        : layoutMode === "spotlight"
+          ? "Vista: Foco (clic para cambiar)"
+          : "Vista: Barra lateral (clic para cambiar)";
 
+    detachLiveVideosBeforeRerender();
     rootEl.innerHTML = `
       <div class="vx-meet-shell">
         <header class="vx-meet-topbar">
           <div class="vx-meet-top-left">
-            <span class="vx-meet-live-dot"></span>
-            <strong class="vx-meet-brand-sm">VAXUR MEET</strong>
-            <button type="button" class="vx-meet-code-pill" data-meet-action="copy-invite" title="Copiar código e invitación">
-              ${escapeHtml(activeCode)} · 📋
-            </button>
             <span class="vx-meet-timer" id="vx-meet-timer">${formatCallTimer(Date.now() - callStartedAtMs)}</span>
+            <span class="vx-meet-top-sep">|</span>
+            <button type="button" class="vx-meet-code-link" data-meet-action="copy-invite" title="Copiar código e invitación">
+              <span>${escapeHtml(activeCode)}</span>
+              ${meetIcon("copy", 15)}
+            </button>
           </div>
           <div class="vx-meet-top-right">
-            <span class="vx-meet-cap-badge">${count} / ${MAX_MEETING_PARTICIPANTS}</span>
-            <button type="button" class="vx-meet-top-btn" data-meet-action="cycle-layout" title="Cambiar vista de la llamada">
-              ⊞ ${layoutLabel}
+            <span class="vx-meet-cap-text">${count} / ${MAX_MEETING_PARTICIPANTS}</span>
+            <button type="button" class="vx-meet-top-icon" data-meet-action="cycle-layout" title="${layoutTitle}" aria-label="${layoutTitle}">
+              ${meetIcon("layout", 20)}
             </button>
-            <button type="button" class="vx-meet-top-btn" data-meet-action="fullscreen" title="Pantalla completa">⛶</button>
+            <button type="button" class="vx-meet-top-icon" data-meet-action="fullscreen" title="Pantalla completa" aria-label="Pantalla completa">
+              ${meetIcon("fullscreen", 19)}
+            </button>
           </div>
         </header>
 
@@ -1556,48 +1690,40 @@ export function createVaxurMeetingRoomController({
         <footer class="vx-meet-dock">
           ${reactionsPopoverHtml}
           <div class="vx-meet-dock-inner">
-            <button type="button" class="vx-meet-ctrl ${!micEnabled || deafened ? "is-off" : ""}" data-meet-action="toggle-mic" title="${micEnabled ? "Silenciar micrófono" : "Activar micrófono"}">
-              <span class="vx-meet-ctrl-ic">${micEnabled && !deafened ? "🎙️" : "🔇"}</span>
-              <span class="vx-meet-ctrl-lbl">${micEnabled && !deafened ? "Micro" : "Mute"}</span>
+            <button type="button" class="vx-meet-ctrl ${!micEnabled || deafened ? "is-off" : ""}" data-meet-action="toggle-mic" title="${micEnabled && !deafened ? "Silenciar micrófono" : "Activar micrófono"}" aria-label="${micEnabled && !deafened ? "Silenciar micrófono" : "Activar micrófono"}">
+              ${meetIcon(micEnabled && !deafened ? "mic" : "micOff", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${!camEnabled ? "is-off" : ""}" data-meet-action="toggle-cam" title="${camEnabled ? "Apagar cámara" : "Encender cámara"}">
-              <span class="vx-meet-ctrl-ic">${camEnabled ? "📹" : "📷"}</span>
-              <span class="vx-meet-ctrl-lbl">${camEnabled ? "Cámara" : "Cám off"}</span>
+            <button type="button" class="vx-meet-ctrl ${!camEnabled ? "is-off" : ""}" data-meet-action="toggle-cam" title="${camEnabled ? "Desactivar cámara" : "Activar cámara"}" aria-label="${camEnabled ? "Desactivar cámara" : "Activar cámara"}">
+              ${meetIcon(camEnabled ? "video" : "videoOff", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${deafened ? "is-warn" : ""}" data-meet-action="toggle-deafen" title="Ensordecer audio de la llamada">
-              <span class="vx-meet-ctrl-ic">${deafened ? "🔕" : "🎧"}</span>
-              <span class="vx-meet-ctrl-lbl">${deafened ? "Sordo" : "Audio"}</span>
+            <button type="button" class="vx-meet-ctrl ${deafened ? "is-warn" : ""}" data-meet-action="toggle-deafen" title="${deafened ? "Reactivar audio" : "Ensordecer llamada"}" aria-label="${deafened ? "Reactivar audio" : "Ensordecer llamada"}">
+              ${meetIcon(deafened ? "deafenOff" : "headphones", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${screenSharing ? "is-live" : ""}" data-meet-action="toggle-screen" title="Compartir pantalla">
-              <span class="vx-meet-ctrl-ic">🖥️</span>
-              <span class="vx-meet-ctrl-lbl">${screenSharing ? "Parar" : "Pantalla"}</span>
+            <button type="button" class="vx-meet-ctrl ${screenSharing ? "is-live" : ""}" data-meet-action="toggle-screen" title="${screenSharing ? "Dejar de compartir pantalla" : "Compartir pantalla"}" aria-label="${screenSharing ? "Dejar de compartir pantalla" : "Compartir pantalla"}">
+              ${meetIcon("screen", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${handRaised ? "is-live" : ""}" data-meet-action="toggle-hand" title="Levantar la mano">
-              <span class="vx-meet-ctrl-ic">✋</span>
-              <span class="vx-meet-ctrl-lbl">Mano</span>
+            <button type="button" class="vx-meet-ctrl ${handRaised ? "is-live" : ""}" data-meet-action="toggle-hand" title="${handRaised ? "Bajar la mano" : "Levantar la mano"}" aria-label="${handRaised ? "Bajar la mano" : "Levantar la mano"}">
+              ${meetIcon("hand", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${reactionsOpen ? "is-live" : ""}" data-meet-action="toggle-reactions" title="Enviar reacción">
-              <span class="vx-meet-ctrl-ic">😊</span>
-              <span class="vx-meet-ctrl-lbl">Reacción</span>
+            <button type="button" class="vx-meet-ctrl ${reactionsOpen ? "is-live" : ""}" data-meet-action="toggle-reactions" title="Enviar reacción" aria-label="Enviar reacción">
+              ${meetIcon("smile", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${captionsEnabled ? "is-live" : ""}" data-meet-action="toggle-captions" title="Subtítulos en directo">
-              <span class="vx-meet-ctrl-ic">CC</span>
-              <span class="vx-meet-ctrl-lbl">Subtít.</span>
+            <button type="button" class="vx-meet-ctrl ${captionsEnabled ? "is-live" : ""}" data-meet-action="toggle-captions" title="Subtítulos en directo" aria-label="Subtítulos en directo">
+              ${meetIcon("captions", 22)}
             </button>
-            <button type="button" class="vx-meet-ctrl ${sidePanel === "chat" ? "is-live" : ""}" data-meet-action="toggle-chat" title="Chat escrito">
-              <span class="vx-meet-ctrl-ic">💬${unreadChatCount > 0 ? `<i class="vx-meet-badge-dot">${unreadChatCount}</i>` : ""}</span>
-              <span class="vx-meet-ctrl-lbl">Chat</span>
+            <button type="button" class="vx-meet-ctrl ${sidePanel === "chat" ? "is-live" : ""}" data-meet-action="toggle-chat" title="Chat de la llamada" aria-label="Chat de la llamada">
+              ${meetIcon("chat", 22)}
+              ${unreadChatCount > 0 ? `<i class="vx-meet-badge-dot">${unreadChatCount}</i>` : ""}
             </button>
-            <button type="button" class="vx-meet-ctrl ${sidePanel === "people" ? "is-live" : ""}" data-meet-action="toggle-people" title="Participantes">
-              <span class="vx-meet-ctrl-ic">👥</span>
-              <span class="vx-meet-ctrl-lbl">${count}/${MAX_MEETING_PARTICIPANTS}</span>
+            <button type="button" class="vx-meet-ctrl ${sidePanel === "people" ? "is-live" : ""}" data-meet-action="toggle-people" title="Participantes (${count}/${MAX_MEETING_PARTICIPANTS})" aria-label="Participantes">
+              ${meetIcon("users", 22)}
+              <i class="vx-meet-count-dot">${count}</i>
             </button>
-            <button type="button" class="vx-meet-ctrl ${sidePanel === "settings" ? "is-live" : ""}" data-meet-action="toggle-settings" title="Vista y dispositivos">
-              <span class="vx-meet-ctrl-ic">⚙️</span>
-              <span class="vx-meet-ctrl-lbl">Ajustes</span>
+            <button type="button" class="vx-meet-ctrl ${sidePanel === "settings" ? "is-live" : ""}" data-meet-action="toggle-settings" title="Vista y dispositivos" aria-label="Vista y dispositivos">
+              ${meetIcon("settings", 22)}
             </button>
-            <button type="button" class="vx-meet-hangup" data-meet-action="hangup" title="Salir de la reunión">
-              <span>📞 Salir</span>
+            <button type="button" class="vx-meet-hangup" data-meet-action="hangup" title="Salir de la llamada" aria-label="Salir de la llamada">
+              ${meetIcon("phoneOff", 23)}
             </button>
           </div>
         </footer>
