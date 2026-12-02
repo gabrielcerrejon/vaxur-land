@@ -8236,7 +8236,262 @@ body[data-desk-open="1"] .interact-prompt {
 }
 
 /* ==========================================================================
-   VAXUR MEET · CLEAN GOOGLE MEET / APPLE STUDIO HUD (ZERO-LAG COMPOSITING)
+   MINIMALIST BRUTALISM · APP LOGIN, INITIAL LOADER, ZONE LOADER & SERVER GATE
+   ========================================================================== */
+
+.vx-login-gate,
+.vx-server-gate,
+.vx-zone-loader {
+  background: #f5f5f3 !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding:
+    max(24px, env(safe-area-inset-top, 24px))
+    max(28px, env(safe-area-inset-right, 28px))
+    max(28px, env(safe-area-inset-bottom, 28px))
+    max(28px, env(safe-area-inset-left, 28px)) !important;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif;
+  color: #0b0b0c;
+  -webkit-font-smoothing: antialiased;
+}
+
+.vx-brut-frame {
+  width: min(620px, 100%);
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  border-top: 2px solid #0b0b0c;
+  border-bottom: 1px solid rgba(11, 11, 12, 0.16);
+}
+
+.vx-brut-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 0;
+  border-bottom: 1px solid rgba(11, 11, 12, 0.14);
+}
+
+.vx-brut-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  color: #0b0b0c;
+}
+
+.vx-brut-logo {
+  width: 22px;
+  height: 22px;
+  display: block;
+  object-fit: contain;
+}
+
+.vx-brut-index {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  color: #6b6b70;
+}
+
+.vx-brut-main {
+  padding: clamp(44px, 9vh, 84px) 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.vx-brut-heading {
+  margin: 0;
+  font-size: clamp(2.15rem, 5vw, 3.35rem);
+  font-weight: 500;
+  letter-spacing: -0.038em;
+  line-height: 1.05;
+  color: #0b0b0c;
+}
+
+.vx-brut-sub {
+  margin: 16px 0 0;
+  font-size: 1.05rem;
+  line-height: 1.5;
+  color: #55555a;
+  max-width: 40ch;
+}
+
+.vx-brut-meta {
+  margin: 14px 0 0;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: #6b6b70;
+}
+
+.vx-brut-progress,
+.vx-zone-loader .vx-zone-loader-track {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  margin-top: 28px;
+  border-radius: 0;
+  background: rgba(11, 11, 12, 0.14);
+  overflow: hidden;
+}
+
+.vx-brut-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: #0b0b0c;
+  animation: vx-brut-sweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes vx-brut-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(395%);
+  }
+}
+
+.vx-zone-loader .vx-zone-loader-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 0;
+  background: #0b0b0c;
+  transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-brut-actions {
+  margin-top: 34px;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.vx-brut-google-btn {
+  appearance: none;
+  width: min(360px, 100%);
+  min-height: 54px;
+  padding: 0 22px;
+  border-radius: 2px;
+  border: 1px solid #0b0b0c;
+  background: #0b0b0c;
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 0.98rem;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vx-brut-google-btn:hover:not(:disabled) {
+  background: #ffffff;
+  color: #0b0b0c;
+}
+
+.vx-brut-google-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.vx-brut-arrow {
+  margin-left: auto;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.vx-brut-error {
+  margin: 0;
+  font-size: 0.9rem;
+  color: #b91c1c;
+  line-height: 1.4;
+}
+
+.vx-brut-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 0;
+  border-top: 1px solid rgba(11, 11, 12, 0.14);
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  color: #6b6b70;
+}
+
+.vx-brut-row-actions {
+  margin-top: 30px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.vx-brut-btn {
+  appearance: none;
+  min-height: 46px;
+  padding: 0 22px;
+  border-radius: 2px;
+  border: 1px solid #0b0b0c;
+  background: transparent;
+  color: #0b0b0c;
+  font-family: inherit;
+  font-size: 0.94rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vx-brut-btn:hover {
+  background: rgba(11, 11, 12, 0.06);
+}
+
+.vx-brut-btn.is-primary {
+  background: #0b0b0c;
+  color: #ffffff;
+}
+
+.vx-brut-btn.is-primary:hover {
+  background: #ffffff;
+  color: #0b0b0c;
+}
+
+/* Sharpen onboarding wizard container to match Minimalist Brutalism */
+.vx-ob-card {
+  border-radius: 2px !important;
+  border: 1px solid #0b0b0c !important;
+  box-shadow: none !important;
+  background: #ffffff !important;
+}
+
+.vx-ob-input,
+.vx-ob-div-card,
+.vx-ob-seg-row,
+.vx-ob-seg-btn,
+.vx-ob-btn,
+.vx-ob-chip,
+.vx-ob-random-btn,
+.vx-ob-stage-wrap {
+  border-radius: 2px !important;
+}
+
+.vx-ob-btn.is-primary {
+  box-shadow: none !important;
+}
+
+/* ==========================================================================
+   VAXUR MEET · MINIMALIST BRUTALIST LOBBY & ZERO-LAG VIDEO CONFERENCE HUD
    ========================================================================== */
 
 body[data-meet-open="1"] .cam-controls,
@@ -8264,9 +8519,9 @@ body[data-meet-open="1"] .hover-card {
   z-index: 105;
   display: flex;
   flex-direction: column;
-  background: #202124;
-  color: #e8eaed;
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Plus Jakarta Sans", "Google Sans", "Segoe UI", Roboto, sans-serif;
+  background: #0a0a0b;
+  color: #f4f4f2;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Plus Jakarta Sans", "Google Sans", "Segoe UI", Roboto, sans-serif;
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -8291,350 +8546,557 @@ body[data-meet-open="1"] .hover-card {
   display: none;
 }
 
-/* ── Pre-Join Welcome Lobby ──────────────────────────────────────────────── */
-.vx-meet-lobby {
+/* ── Minimalist Brutalist Lobby & Waiting Room (.vx-mb-*) ────────────────── */
+.vx-mb-shell {
   width: 100%;
   height: 100%;
-  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding:
-    max(20px, env(safe-area-inset-top, 20px))
-    max(28px, env(safe-area-inset-right, 28px))
-    max(28px, env(safe-area-inset-bottom, 28px))
-    max(28px, env(safe-area-inset-left, 28px));
-  gap: 24px;
+  background: #0a0a0b;
+  color: #f4f4f2;
+  overflow: hidden;
 }
 
-.vx-meet-lobby-head {
+.vx-mb-topbar {
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  max-width: 1140px;
-  width: 100%;
-  margin: 0 auto;
+  padding:
+    max(16px, env(safe-area-inset-top, 16px))
+    max(28px, env(safe-area-inset-right, 28px))
+    16px
+    max(28px, env(safe-area-inset-left, 28px));
+  border-bottom: 1px solid #222226;
 }
 
-.vx-meet-brand {
+.vx-mb-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: #f4f4f2;
 }
 
-.vx-meet-logo {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+.vx-mb-logo {
+  width: 22px;
+  height: 22px;
+  display: block;
   object-fit: contain;
 }
 
-.vx-meet-brand-title {
-  font-size: 1.3rem;
-  font-weight: 500;
-  letter-spacing: -0.02em;
-  color: #e8eaed;
-}
-
-.vx-meet-text-link {
+.vx-mb-back {
   appearance: none;
-  border: none;
+  border: 1px solid #2c2c30;
   background: transparent;
-  color: #bdc1c6;
-  padding: 8px 12px;
-  border-radius: 999px;
+  color: #d4d4d8;
+  border-radius: 2px;
+  padding: 7px 14px;
   font-family: inherit;
-  font-size: 0.96rem;
+  font-size: 0.88rem;
   font-weight: 500;
-  cursor: pointer;
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  transition: background 0.14s ease, color 0.14s ease;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
 }
 
-.vx-meet-text-link:hover {
-  background: rgba(255, 255, 255, 0.08);
+.vx-mb-back:hover {
+  border-color: #f4f4f2;
   color: #ffffff;
+  background: rgba(255, 255, 255, 0.04);
 }
 
-.vx-meet-lobby-grid {
+.vx-mb-grid {
   flex: 1 1 auto;
-  display: grid;
-  grid-template-columns: minmax(0, 1.3fr) minmax(320px, 0.85fr);
-  gap: 44px;
-  align-items: center;
+  min-height: 0;
+  width: 100%;
   max-width: 1120px;
-  width: 100%;
-  margin: auto;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  overflow-y: auto;
 }
 
-.vx-meet-preview-box {
-  width: 100%;
-}
-
-.vx-meet-preview-frame {
-  position: relative;
-  width: 100%;
-  aspect-ratio: 16 / 10;
-  border-radius: 20px;
-  overflow: hidden;
-  background: #282a2e;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
-}
-
-.vx-meet-preview-frame.is-mirror .vx-meet-video {
-  transform: scaleX(-1) translateZ(0);
-}
-
-.vx-meet-preview-status {
-  position: absolute;
-  top: 16px;
-  left: 18px;
-  right: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  pointer-events: none;
-}
-
-.vx-meet-preview-name {
-  font-size: 0.96rem;
-  font-weight: 500;
-  color: #ffffff;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
-}
-
-.vx-meet-preview-cap {
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: #d2e3fc;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.72);
-}
-
-.vx-meet-preview-cap.is-full {
-  color: #f28b82;
-}
-
-.vx-meet-preview-controls {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.vx-meet-round-btn {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(32, 33, 36, 0.78);
-  color: #ffffff;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
-}
-
-.vx-meet-round-btn:hover {
-  background: #3c4043;
-}
-
-.vx-meet-round-btn.is-off {
-  background: #ea4335;
-  border-color: #ea4335;
-}
-
-.vx-meet-round-btn.is-off:hover {
-  background: #f25c50;
-}
-
-.vx-meet-join-panel {
+.vx-mb-col {
+  padding: clamp(44px, 10vh, 96px) clamp(24px, 4vw, 48px) clamp(32px, 6vh, 64px);
   display: flex;
   flex-direction: column;
-  padding: 8px 4px;
+  justify-content: flex-start;
 }
 
-.vx-meet-title {
-  margin: 0 0 10px;
-  font-size: clamp(1.75rem, 2.8vw, 2.15rem);
+.vx-mb-col-entry {
+  border-right: 1px solid #222226;
+}
+
+.vx-mb-index {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.74rem;
   font-weight: 500;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
-  color: #ffffff;
-}
-
-.vx-meet-join-sub {
-  margin: 0 0 26px;
-  font-size: 1rem;
-  line-height: 1.55;
-  color: #9aa0a6;
-}
-
-.vx-meet-code-form {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.vx-meet-field {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.vx-meet-label {
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: #bdc1c6;
-}
-
-.vx-meet-code-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.vx-meet-input {
-  width: 100%;
-  min-height: 48px;
-  padding: 11px 16px;
-  border-radius: 12px;
-  border: 1px solid #5f6368;
-  background: #282a2e;
-  color: #ffffff;
-  font-size: 1rem;
-  font-family: inherit;
-  outline: none;
-  user-select: text;
-  transition: border-color 0.15s ease;
-}
-
-.vx-meet-input:focus {
-  border-color: #8ab4f8;
-}
-
-#vx-meet-code-input {
-  font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.12em;
+  color: #8e8e93;
   text-transform: uppercase;
 }
 
-.vx-meet-icon-btn {
-  appearance: none;
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
-  border-radius: 12px;
-  border: none;
-  background: #303134;
-  color: #e8eaed;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: background 0.14s ease, color 0.14s ease;
-}
-
-.vx-meet-icon-btn:hover {
-  background: #3c4043;
+.vx-mb-h1 {
+  margin: 14px 0 0;
+  font-size: clamp(1.95rem, 3.8vw, 2.85rem);
+  font-weight: 500;
+  letter-spacing: -0.036em;
+  line-height: 1.06;
   color: #ffffff;
 }
 
-.vx-meet-preset-row {
+.vx-mb-sub {
+  margin: 14px 0 0;
+  font-size: 0.98rem;
+  line-height: 1.55;
+  color: #9e9ea6;
+  max-width: 40ch;
+}
+
+.vx-mb-code-form {
+  margin-top: 28px;
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 0.92rem;
-  color: #9aa0a6;
+  flex-direction: column;
+  gap: 12px;
 }
 
-.vx-meet-preset-hint {
-  color: #9aa0a6;
+.vx-mb-input-row {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
 }
 
-.vx-meet-inline-link {
-  appearance: none;
-  border: none;
-  background: transparent;
-  padding: 2px 4px;
-  font-family: inherit;
-  font-size: 0.92rem;
-  font-weight: 500;
-  color: #8ab4f8;
-  cursor: pointer;
-}
-
-.vx-meet-inline-link:hover {
-  text-decoration: underline;
-  color: #aecbfa;
-}
-
-.vx-meet-sep {
-  color: #5f6368;
-}
-
-.vx-meet-err {
-  padding: 12px 14px;
-  border-radius: 12px;
-  background: rgba(234, 67, 53, 0.16);
-  color: #f6aea9;
-  font-size: 0.92rem;
-  line-height: 1.45;
-}
-
-.vx-meet-notice {
-  padding: 11px 14px;
-  border-radius: 12px;
-  background: rgba(251, 188, 4, 0.14);
-  color: #fde293;
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-
-.vx-meet-primary-btn {
-  appearance: none;
-  margin-top: 6px;
-  border: none;
-  border-radius: 999px;
+.vx-mb-input {
+  flex: 1 1 auto;
+  min-width: 0;
   min-height: 50px;
-  padding: 12px 28px;
-  background: #8ab4f8;
-  color: #202124;
+  padding: 0 16px;
+  border-radius: 0;
+  border: 1px solid #323238;
+  background: #111113;
+  color: #ffffff;
   font-family: inherit;
-  font-size: 1rem;
+  font-size: 0.98rem;
+  outline: none;
+  user-select: text;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+
+.vx-mb-input.is-mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.vx-mb-input.is-lg {
+  min-height: 54px;
+  font-size: 1.04rem;
+}
+
+.vx-mb-input::placeholder {
+  color: #636369;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.vx-mb-input:focus {
+  border-color: #f4f4f2;
+  background: #151518;
+}
+
+.vx-mb-submit-btn {
+  appearance: none;
+  flex: 0 0 auto;
+  min-height: 50px;
+  padding: 0 24px;
+  border-radius: 0;
+  border: 1px solid #f4f4f2;
+  border-left: none;
+  background: #f4f4f2;
+  color: #0a0a0b;
+  font-family: inherit;
+  font-size: 0.96rem;
   font-weight: 600;
   cursor: pointer;
-  align-self: flex-start;
-  transition: background 0.14s ease, transform 0.1s ease;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
-.vx-meet-primary-btn:hover:not(:disabled) {
-  background: #aecbfa;
+.vx-mb-submit-btn:hover:not(:disabled) {
+  background: #ffffff;
 }
 
-.vx-meet-primary-btn:disabled {
+.vx-mb-submit-btn:disabled {
   opacity: 0.55;
   cursor: wait;
 }
 
-/* ── Live Call Shell (Authentic Minimal Google Meet Layout) ──────────────── */
+.vx-mb-sq-btn {
+  appearance: none;
+  flex: 0 0 50px;
+  width: 50px;
+  border-radius: 0;
+  border: 1px solid #323238;
+  border-left: none;
+  background: #141417;
+  color: #d4d4d8;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vx-mb-sq-btn:hover {
+  background: #1f1f24;
+  color: #ffffff;
+}
+
+.vx-mb-err {
+  margin: 4px 0 0;
+  font-size: 0.9rem;
+  color: #f87171;
+  line-height: 1.45;
+}
+
+.vx-mb-notice {
+  margin: 4px 0 0;
+  padding: 10px 12px;
+  border-left: 2px solid #eab308;
+  background: rgba(234, 179, 8, 0.08);
+  color: #fde68a;
+  font-size: 0.86rem;
+  line-height: 1.45;
+}
+
+/* Admin-only Create Room Block */
+.vx-mb-admin-block {
+  margin-top: 38px;
+  padding-top: 24px;
+  border-top: 1px solid #222226;
+}
+
+.vx-mb-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vx-mb-count {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.8rem;
+  color: #8e8e93;
+}
+
+.vx-mb-ghost-btn {
+  appearance: none;
+  border: 1px solid #323238;
+  background: transparent;
+  color: #f4f4f2;
+  border-radius: 2px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease;
+}
+
+.vx-mb-ghost-btn:hover {
+  border-color: #f4f4f2;
+  background: #f4f4f2;
+  color: #0a0a0b;
+}
+
+.vx-mb-create-form {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.vx-mb-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.vx-mb-label {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #a1a1aa;
+}
+
+.vx-mb-primary-btn {
+  appearance: none;
+  min-height: 50px;
+  padding: 0 22px;
+  border-radius: 2px;
+  border: 1px solid #f4f4f2;
+  background: #f4f4f2;
+  color: #0a0a0b;
+  font-family: inherit;
+  font-size: 0.96rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vx-mb-primary-btn:hover:not(:disabled) {
+  background: #0a0a0b;
+  color: #ffffff;
+}
+
+.vx-mb-primary-btn:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+
+/* Open Rooms Directory */
+.vx-mb-rooms-list {
+  margin-top: 22px;
+  border-top: 1px solid #222226;
+  display: flex;
+  flex-direction: column;
+}
+
+.vx-mb-empty {
+  padding: 28px 0;
+  font-size: 0.95rem;
+  color: #71717a;
+  line-height: 1.5;
+}
+
+.vx-mb-room-item {
+  border-bottom: 1px solid #222226;
+  padding: 18px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.vx-mb-room-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.vx-mb-room-info {
+  min-width: 0;
+}
+
+.vx-mb-room-title {
+  font-size: 1.06rem;
+  font-weight: 500;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vx-mb-room-meta {
+  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.78rem;
+  color: #8e8e93;
+}
+
+.vx-mb-room-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vx-mb-row-btn {
+  appearance: none;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 2px;
+  border: 1px solid #3c3c42;
+  background: transparent;
+  color: #f4f4f2;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.vx-mb-row-btn:hover:not(:disabled) {
+  border-color: #f4f4f2;
+  background: #f4f4f2;
+  color: #0a0a0b;
+}
+
+.vx-mb-row-btn.is-solid {
+  border-color: #f4f4f2;
+  background: #f4f4f2;
+  color: #0a0a0b;
+}
+
+.vx-mb-row-btn.is-solid:hover:not(:disabled) {
+  background: #ffffff;
+}
+
+.vx-mb-row-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.vx-mb-row-icon {
+  appearance: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 2px;
+  border: 1px solid #2e2e34;
+  background: transparent;
+  color: #d4d4d8;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+}
+
+.vx-mb-row-icon:hover {
+  border-color: #f4f4f2;
+  color: #ffffff;
+}
+
+.vx-mb-row-icon.is-danger:hover {
+  border-color: #ef4444;
+  color: #f87171;
+}
+
+.vx-mb-full-lbl {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.78rem;
+  color: #71717a;
+  text-transform: uppercase;
+}
+
+.vx-mb-inline-reqs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 12px;
+  border-left: 2px solid #f4f4f2;
+}
+
+.vx-mb-inline-req {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.88rem;
+  color: #e4e4e7;
+}
+
+.vx-mb-inline-req-acts {
+  display: flex;
+  gap: 6px;
+}
+
+.vx-mb-mini-approve,
+.vx-mb-mini-deny {
+  appearance: none;
+  border-radius: 2px;
+  padding: 5px 11px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.vx-mb-mini-approve {
+  border: 1px solid #f4f4f2;
+  background: #f4f4f2;
+  color: #0a0a0b;
+}
+
+.vx-mb-mini-deny {
+  border: 1px solid #3f3f46;
+  background: transparent;
+  color: #d4d4d8;
+}
+
+/* Knock / Permission Waiting View */
+.vx-mb-knock-wrap {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  overflow-y: auto;
+}
+
+.vx-mb-knock-card {
+  width: min(540px, 100%);
+  padding: 40px 0;
+  border-top: 1px solid #2e2e34;
+  border-bottom: 1px solid #222226;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.vx-mb-progress {
+  position: relative;
+  width: 100%;
+  height: 2px;
+  margin-top: 26px;
+  background: #242429;
+  overflow: hidden;
+}
+
+.vx-mb-progress-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  background: #f4f4f2;
+  animation: vx-brut-sweep 1.3s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+.vx-mb-knock-acts {
+  margin-top: 28px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.vx-mb-knock-pass {
+  margin-top: 18px;
+  width: 100%;
+}
+
+/* ── Live Call Shell (Clean Google Meet Layout + Zero-Lag Video) ─────────── */
 .vx-meet-shell {
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #202124;
+  background: #141416;
 }
 
 .vx-meet-topbar {
@@ -8667,7 +9129,7 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-top-sep {
-  color: #5f6368;
+  color: #52525b;
   font-size: 0.9rem;
 }
 
@@ -8676,12 +9138,11 @@ body[data-meet-open="1"] .hover-card {
   border: none;
   background: transparent;
   padding: 6px 10px;
-  border-radius: 8px;
-  color: #e8eaed;
+  border-radius: 2px;
+  color: #f4f4f2;
   font-family: inherit;
   font-size: 0.96rem;
   font-weight: 500;
-  letter-spacing: 0.02em;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -8695,9 +9156,9 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-cap-text {
-  font-size: 0.92rem;
-  font-weight: 500;
-  color: #9aa0a6;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.86rem;
+  color: #a1a1aa;
   white-space: nowrap;
   margin-right: 4px;
 }
@@ -8724,8 +9185,8 @@ body[data-meet-open="1"] .hover-card {
 .vx-meet-top-notice {
   flex: 0 0 auto;
   padding: 6px 18px;
-  background: rgba(251, 188, 4, 0.14);
-  color: #fde293;
+  background: rgba(234, 179, 8, 0.14);
+  color: #fde68a;
   font-size: 0.86rem;
   text-align: center;
 }
@@ -8748,6 +9209,66 @@ body[data-meet-open="1"] .hover-card {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Admin Live Knock Notification Toast inside Call */
+.vx-meet-knock-toast {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  width: min(320px, calc(100% - 28px));
+  padding: 16px;
+  border-radius: 2px;
+  background: #111113;
+  border: 1px solid #3f3f46;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.vx-meet-knock-toast-kicker {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.7rem;
+  letter-spacing: 0.1em;
+  color: #a1a1aa;
+}
+
+.vx-meet-knock-toast-msg {
+  font-size: 0.94rem;
+  line-height: 1.4;
+  color: #f4f4f2;
+}
+
+.vx-meet-knock-toast-acts {
+  margin-top: 4px;
+  display: flex;
+  gap: 8px;
+}
+
+.vx-meet-kt-approve,
+.vx-meet-kt-deny {
+  appearance: none;
+  flex: 1 1 0;
+  min-height: 36px;
+  border-radius: 2px;
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vx-meet-kt-approve {
+  border: 1px solid #f4f4f2;
+  background: #f4f4f2;
+  color: #0a0a0b;
+}
+
+.vx-meet-kt-deny {
+  border: 1px solid #3f3f46;
+  background: transparent;
+  color: #e4e4e7;
 }
 
 .vx-meet-grid {
@@ -8836,9 +9357,9 @@ body[data-meet-open="1"] .hover-card {
 .vx-meet-tile {
   position: relative;
   min-height: 160px;
-  border-radius: 16px;
+  border-radius: 12px;
   overflow: hidden;
-  background: #2c2e33;
+  background: #202024;
   border: 2px solid transparent;
   display: flex;
   align-items: center;
@@ -8848,11 +9369,11 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-tile.is-speaking {
-  border-color: #8ab4f8;
+  border-color: #f4f4f2;
 }
 
 .vx-meet-tile.is-pinned {
-  border-color: rgba(138, 180, 248, 0.55);
+  border-color: rgba(244, 244, 242, 0.55);
 }
 
 .vx-meet-video {
@@ -8860,14 +9381,14 @@ body[data-meet-open="1"] .hover-card {
   height: 100%;
   object-fit: cover;
   display: block;
-  background: #17181b;
+  background: #121214;
   transform: translateZ(0);
   will-change: transform;
 }
 
 .vx-meet-tile.is-screen .vx-meet-video {
   object-fit: contain;
-  background: #131417;
+  background: #0d0d0f;
 }
 
 .vx-meet-tile.is-mirror .vx-meet-video {
@@ -8904,23 +9425,11 @@ body[data-meet-open="1"] .hover-card {
   align-items: center;
   gap: 6px;
   padding: 5px 11px;
-  border-radius: 999px;
-  background: rgba(32, 33, 36, 0.82);
+  border-radius: 2px;
+  background: rgba(17, 17, 19, 0.86);
   font-size: 0.82rem;
   font-weight: 500;
-  color: #e8eaed;
-}
-
-.vx-meet-status-chip.is-pin {
-  color: #aecbfa;
-}
-
-.vx-meet-status-chip.is-screen {
-  color: #81c995;
-}
-
-.vx-meet-status-chip.is-hand {
-  color: #fde293;
+  color: #f4f4f2;
 }
 
 .vx-meet-tile-actions {
@@ -8944,8 +9453,8 @@ body[data-meet-open="1"] .hover-card {
   height: 34px;
   border-radius: 50%;
   border: none;
-  background: rgba(32, 33, 36, 0.78);
-  color: #e8eaed;
+  background: rgba(17, 17, 19, 0.8);
+  color: #f4f4f2;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -8954,13 +9463,12 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-tile-btn:hover {
-  background: #3c4043;
-  color: #ffffff;
+  background: #323238;
 }
 
 .vx-meet-tile-btn.is-active {
-  background: #8ab4f8;
-  color: #202124;
+  background: #f4f4f2;
+  color: #0a0a0b;
 }
 
 .vx-meet-tile-foot {
@@ -8979,7 +9487,7 @@ body[data-meet-open="1"] .hover-card {
   font-size: 0.94rem;
   font-weight: 500;
   color: #ffffff;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.8);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.82);
   max-width: 78%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -8999,17 +9507,16 @@ body[data-meet-open="1"] .hover-card {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: #ffffff;
 }
 
 .vx-meet-mini-ic.is-red {
-  background: rgba(32, 33, 36, 0.78);
-  color: #f28b82;
+  background: rgba(17, 17, 19, 0.82);
+  color: #f87171;
 }
 
 .vx-meet-mini-ic.is-warn {
-  background: rgba(32, 33, 36, 0.78);
-  color: #fdd663;
+  background: rgba(17, 17, 19, 0.82);
+  color: #facc15;
 }
 
 /* ── Floating Reactions & Live Captions ──────────────────────────────────── */
@@ -9038,9 +9545,9 @@ body[data-meet-open="1"] .hover-card {
 
 .vx-meet-float-who {
   padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(32, 33, 36, 0.86);
-  color: #e8eaed;
+  border-radius: 2px;
+  background: rgba(17, 17, 19, 0.88);
+  color: #f4f4f2;
   font-size: 0.78rem;
   font-weight: 500;
   white-space: nowrap;
@@ -9071,8 +9578,8 @@ body[data-meet-open="1"] .hover-card {
   align-items: center;
   gap: 10px;
   padding: 10px 16px;
-  border-radius: 12px;
-  background: rgba(20, 21, 24, 0.9);
+  border-radius: 2px;
+  background: rgba(14, 14, 16, 0.92);
   color: #ffffff;
   font-size: 0.98rem;
   line-height: 1.4;
@@ -9081,24 +9588,24 @@ body[data-meet-open="1"] .hover-card {
 
 .vx-meet-cc-tag {
   padding: 2px 7px;
-  border-radius: 5px;
-  background: #8ab4f8;
-  color: #202124;
+  border-radius: 2px;
+  background: #f4f4f2;
+  color: #0a0a0b;
   font-size: 0.74rem;
   font-weight: 700;
   flex-shrink: 0;
 }
 
-/* ── Clean Side Drawer (Chat / Personas / Ajustes) ───────────────────────── */
+/* ── Clean Side Drawer (Chat / Personas + Admin / Ajustes) ───────────────── */
 .vx-meet-drawer {
   flex: 0 0 360px;
   max-width: 360px;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  background: #ffffff;
-  color: #202124;
-  border-radius: 16px;
+  background: #f5f5f3;
+  color: #0b0b0c;
+  border-radius: 2px;
   overflow: hidden;
 }
 
@@ -9107,24 +9614,25 @@ body[data-meet-open="1"] .hover-card {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 20px 14px;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(11, 11, 12, 0.12);
 }
 
 .vx-meet-drawer-head h3 {
   margin: 0;
-  font-size: 1.12rem;
-  font-weight: 500;
+  font-size: 1.06rem;
+  font-weight: 600;
   letter-spacing: -0.015em;
-  color: #202124;
+  color: #0b0b0c;
 }
 
 .vx-meet-icon-close {
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  border-radius: 2px;
   border: none;
   background: transparent;
-  color: #5f6368;
+  color: #52525b;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -9133,15 +9641,15 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-icon-close:hover {
-  background: #f1f3f4;
-  color: #202124;
+  background: rgba(11, 11, 12, 0.08);
+  color: #0b0b0c;
 }
 
 .vx-meet-drawer-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 20px 20px;
+  padding: 16px 20px 20px;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -9152,24 +9660,173 @@ body[data-meet-open="1"] .hover-card {
   text-align: center;
   font-size: 0.94rem;
   line-height: 1.55;
-  color: #5f6368;
-  padding: 24px 14px;
+  color: #52525b;
+  padding: 24px 12px;
+}
+
+/* Pending Requests inside Drawer */
+.vx-meet-req-block {
+  padding: 12px;
+  border: 1px solid #0b0b0c;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.vx-meet-req-head {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #52525b;
+}
+
+.vx-meet-req-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.vx-meet-req-name {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: #0b0b0c;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vx-meet-req-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.vx-meet-req-yes {
+  appearance: none;
+  border: 1px solid #0b0b0c;
+  background: #0b0b0c;
+  color: #ffffff;
+  border-radius: 2px;
+  padding: 5px 11px;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.vx-meet-req-no {
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid rgba(11, 11, 12, 0.24);
+  background: transparent;
+  color: #52525b;
+  border-radius: 2px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Admin Share & Close Room Block */
+.vx-meet-access-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(11, 11, 12, 0.12);
+}
+
+.vx-meet-copy-row {
+  appearance: none;
+  width: 100%;
+  border: 1px solid #0b0b0c;
+  border-radius: 2px;
+  background: #0b0b0c;
+  color: #ffffff;
+  padding: 10px 14px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.vx-meet-copy-row:hover {
+  background: #27272a;
+}
+
+.vx-meet-copy-row.is-subtle {
+  background: transparent;
+  color: #0b0b0c;
+  border-color: rgba(11, 11, 12, 0.25);
+}
+
+.vx-meet-copy-row.is-subtle:hover {
+  background: rgba(11, 11, 12, 0.06);
+}
+
+.vx-meet-pass-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: #ffffff;
+  border: 1px solid rgba(11, 11, 12, 0.14);
+}
+
+.vx-meet-pass-lbl {
+  font-size: 0.8rem;
+  color: #52525b;
+}
+
+.vx-meet-pass-val {
+  margin-left: auto;
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 0.88rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #0b0b0c;
+}
+
+.vx-meet-close-room-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #b91c1c;
+  padding: 6px 2px 2px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.vx-meet-close-room-btn:hover {
+  text-decoration: underline;
 }
 
 .vx-meet-chat-list {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 20px 14px;
+  padding: 12px 20px 14px;
   display: flex;
   flex-direction: column;
   gap: 14px;
   user-select: text;
-}
-
-.vx-meet-chat-msg {
-  padding: 0;
-  background: transparent;
 }
 
 .vx-meet-chat-meta {
@@ -9177,20 +9834,20 @@ body[data-meet-open="1"] .hover-card {
   align-items: baseline;
   gap: 8px;
   margin-bottom: 3px;
-  font-size: 0.84rem;
-  color: #5f6368;
+  font-size: 0.82rem;
+  color: #6b6b70;
 }
 
 .vx-meet-chat-meta strong {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #202124;
+  color: #0b0b0c;
 }
 
 .vx-meet-chat-text {
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   line-height: 1.48;
-  color: #3c4043;
+  color: #27272a;
   word-break: break-word;
 }
 
@@ -9200,29 +9857,37 @@ body[data-meet-open="1"] .hover-card {
   align-items: center;
   gap: 8px;
   padding: 12px 16px 16px;
+  border-top: 1px solid rgba(11, 11, 12, 0.12);
 }
 
 .vx-meet-drawer .vx-meet-input {
+  width: 100%;
   min-height: 44px;
-  border-radius: 999px;
-  border: 1px solid #dadce0;
-  background: #f1f3f4;
-  color: #202124;
-  font-size: 0.95rem;
-  padding: 10px 16px;
-}
-
-.vx-meet-drawer select.vx-meet-input {
-  border-radius: 12px;
+  border-radius: 2px;
+  border: 1px solid rgba(11, 11, 12, 0.22);
+  background: #ffffff;
+  color: #0b0b0c;
+  font-size: 0.94rem;
+  font-family: inherit;
+  padding: 10px 14px;
+  outline: none;
+  user-select: text;
 }
 
 .vx-meet-drawer .vx-meet-input:focus {
-  border-color: #1a73e8;
-  background: #ffffff;
+  border-color: #0b0b0c;
+}
+
+.vx-meet-drawer .vx-meet-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
 }
 
 .vx-meet-drawer .vx-meet-label {
-  color: #5f6368;
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: #52525b;
 }
 
 .vx-meet-send-btn {
@@ -9230,42 +9895,18 @@ body[data-meet-open="1"] .hover-card {
   flex: 0 0 42px;
   width: 42px;
   height: 42px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: #1a73e8;
+  border: 1px solid #0b0b0c;
+  border-radius: 2px;
+  background: #0b0b0c;
+  color: #ffffff;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.14s ease;
 }
 
 .vx-meet-send-btn:hover {
-  background: #e8f0fe;
-}
-
-.vx-meet-copy-row {
-  appearance: none;
-  width: 100%;
-  border: none;
-  border-radius: 12px;
-  background: #e8f0fe;
-  color: #1967d2;
-  padding: 11px 14px;
-  font-family: inherit;
-  font-size: 0.92rem;
-  font-weight: 500;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  transition: background 0.14s ease;
-}
-
-.vx-meet-copy-row:hover {
-  background: #d2e3fc;
+  background: #27272a;
 }
 
 .vx-meet-people-list {
@@ -9279,7 +9920,8 @@ body[data-meet-open="1"] .hover-card {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 9px 4px;
+  padding: 8px 0;
+  border-bottom: 1px solid rgba(11, 11, 12, 0.08);
 }
 
 .vx-meet-person-left {
@@ -9290,13 +9932,13 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-person-av {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  background: var(--meet-col, #1a73e8);
+  background: var(--meet-col, #27272a);
   color: #ffffff;
   font-weight: 600;
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9308,17 +9950,17 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-person-name {
-  font-size: 0.96rem;
+  font-size: 0.94rem;
   font-weight: 500;
-  color: #202124;
+  color: #0b0b0c;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .vx-meet-person-sub {
-  font-size: 0.84rem;
-  color: #5f6368;
+  font-size: 0.82rem;
+  color: #6b6b70;
 }
 
 .vx-meet-person-acts {
@@ -9328,12 +9970,12 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-mini-act {
-  width: 34px;
-  height: 34px;
-  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+  border-radius: 2px;
   border: none;
   background: transparent;
-  color: #5f6368;
+  color: #52525b;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -9342,21 +9984,21 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-mini-act:hover {
-  background: #f1f3f4;
-  color: #202124;
+  background: rgba(11, 11, 12, 0.08);
+  color: #0b0b0c;
 }
 
 .vx-meet-mini-act.is-active {
-  background: #e8f0fe;
-  color: #1a73e8;
+  background: #0b0b0c;
+  color: #ffffff;
 }
 
 .vx-meet-mini-act.is-danger {
-  color: #d93025;
+  color: #b91c1c;
 }
 
 .vx-meet-mini-act.is-danger:hover {
-  background: #fce8e6;
+  background: rgba(185, 28, 28, 0.1);
 }
 
 .vx-meet-setting-group {
@@ -9368,30 +10010,26 @@ body[data-meet-open="1"] .hover-card {
 .vx-meet-layout-seg {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  background: #f1f3f4;
-  padding: 4px;
-  border-radius: 12px;
-  gap: 4px;
+  border: 1px solid rgba(11, 11, 12, 0.2);
+  border-radius: 2px;
+  background: #ffffff;
 }
 
 .vx-meet-seg-btn {
   appearance: none;
   border: none;
   background: transparent;
-  color: #5f6368;
-  border-radius: 9px;
+  color: #52525b;
   padding: 9px 8px;
   font-family: inherit;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   font-weight: 500;
   cursor: pointer;
-  transition: background 0.14s ease, color 0.14s ease;
 }
 
 .vx-meet-seg-btn.is-active {
-  background: #ffffff;
-  color: #1a73e8;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  background: #0b0b0c;
+  color: #ffffff;
 }
 
 /* ── Bottom Control Dock (Icon-Only Google Meet Style) ───────────────────── */
@@ -9403,7 +10041,7 @@ body[data-meet-open="1"] .hover-card {
     max(18px, env(safe-area-inset-right, 18px))
     max(16px, env(safe-area-inset-bottom, 16px))
     max(18px, env(safe-area-inset-left, 18px));
-  background: #202124;
+  background: #141416;
 }
 
 .vx-meet-dock-inner {
@@ -9428,7 +10066,7 @@ body[data-meet-open="1"] .hover-card {
   padding: 0;
   border-radius: 50%;
   border: none;
-  background: #3c4043;
+  background: #2c2c30;
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
@@ -9438,30 +10076,22 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-ctrl:hover {
-  background: #4a4e52;
+  background: #3d3d42;
 }
 
 .vx-meet-ctrl.is-off {
-  background: #ea4335;
+  background: #dc2626;
   color: #ffffff;
 }
 
-.vx-meet-ctrl.is-off:hover {
-  background: #f25c50;
-}
-
 .vx-meet-ctrl.is-warn {
-  background: #fbbc04;
-  color: #202124;
+  background: #eab308;
+  color: #0a0a0b;
 }
 
 .vx-meet-ctrl.is-live {
-  background: #8ab4f8;
-  color: #202124;
-}
-
-.vx-meet-ctrl.is-live:hover {
-  background: #aecbfa;
+  background: #f4f4f2;
+  color: #0a0a0b;
 }
 
 .vx-meet-badge-dot {
@@ -9472,7 +10102,7 @@ body[data-meet-open="1"] .hover-card {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #ea4335;
+  background: #dc2626;
   color: #ffffff;
   font-style: normal;
   font-size: 0.7rem;
@@ -9490,7 +10120,7 @@ body[data-meet-open="1"] .hover-card {
   height: 18px;
   padding: 0 5px;
   border-radius: 999px;
-  background: #5f6368;
+  background: #52525b;
   color: #ffffff;
   font-style: normal;
   font-size: 0.7rem;
@@ -9501,8 +10131,8 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-ctrl.is-live .vx-meet-count-dot {
-  background: #202124;
-  color: #8ab4f8;
+  background: #0a0a0b;
+  color: #f4f4f2;
 }
 
 .vx-meet-hangup {
@@ -9512,7 +10142,7 @@ body[data-meet-open="1"] .hover-card {
   height: 48px;
   border: none;
   border-radius: 999px;
-  background: #ea4335;
+  background: #dc2626;
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
@@ -9522,7 +10152,7 @@ body[data-meet-open="1"] .hover-card {
 }
 
 .vx-meet-hangup:hover {
-  background: #f25c50;
+  background: #ef4444;
 }
 
 .vx-meet-react-pop {
@@ -9534,8 +10164,9 @@ body[data-meet-open="1"] .hover-card {
   align-items: center;
   gap: 6px;
   padding: 8px 12px;
-  border-radius: 999px;
-  background: #303134;
+  border-radius: 2px;
+  background: #1c1c20;
+  border: 1px solid #323238;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48);
   z-index: 12;
 }
@@ -9543,7 +10174,7 @@ body[data-meet-open="1"] .hover-card {
 .vx-meet-react-btn {
   width: 40px;
   height: 40px;
-  border-radius: 50%;
+  border-radius: 2px;
   border: none;
   background: transparent;
   font-size: 1.35rem;
@@ -9553,28 +10184,30 @@ body[data-meet-open="1"] .hover-card {
 
 .vx-meet-react-btn:hover {
   transform: scale(1.16);
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* ── Mobile Portrait ─────────────────────────────────────────────────────── */
-@media (max-width: 760px) {
-  .vx-meet-lobby {
+@media (max-width: 780px) {
+  .vx-mb-topbar {
     padding:
-      max(14px, env(safe-area-inset-top, 14px))
+      max(12px, env(safe-area-inset-top, 12px))
       16px
-      max(20px, env(safe-area-inset-bottom, 20px))
+      12px
       16px;
-    gap: 18px;
   }
 
-  .vx-meet-lobby-grid {
+  .vx-mb-grid {
     grid-template-columns: 1fr;
-    gap: 20px;
   }
 
-  .vx-meet-primary-btn {
-    width: 100%;
-    align-self: stretch;
+  .vx-mb-col {
+    padding: 28px 18px;
+  }
+
+  .vx-mb-col-entry {
+    border-right: none;
+    border-bottom: 1px solid #222226;
   }
 
   .vx-meet-topbar {
@@ -9643,14 +10276,12 @@ body[data-meet-open="1"] .hover-card {
 
 /* ── Mobile Landscape ────────────────────────────────────────────────────── */
 @media (max-height: 520px) and (orientation: landscape) {
-  .vx-meet-lobby {
-    padding: 10px 18px;
-    gap: 12px;
+  .vx-brut-main {
+    padding: 22px 0;
   }
 
-  .vx-meet-lobby-grid {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 20px;
+  .vx-mb-col {
+    padding: 20px 20px;
   }
 
   .vx-meet-topbar {

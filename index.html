@@ -276,17 +276,21 @@
     <!-- Interactive Guided Campus Tour Overlay -->
     <div id="vaxur-tour-overlay" class="vx-tour-overlay" hidden></div>
 
-    <!-- Clean White Google Sign-In & Minimalist Dynamic Onboarding Gate -->
+    <!-- Minimalist Brutalist Entry & Auth Gate -->
     <div id="vaxur-login-gate" class="vx-login-gate" role="dialog" aria-modal="true" aria-labelledby="vx-login-title">
-      <div class="vx-ob-card vx-ob-card-sm">
-        <div class="vx-login-mark">
-          <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
+      <div class="vx-brut-frame">
+        <div class="vx-brut-bar">
+          <div class="vx-brut-brand">
+            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
+            <span>VAXUR HQ</span>
+          </div>
+          <span class="vx-brut-index">00 / SESIÓN</span>
         </div>
-        <div class="vx-login-kicker">VAXUR HQ</div>
-        <h1 id="vx-login-title" class="vx-login-title">Preparando acceso…</h1>
-        <p class="vx-login-sub">
-          Verificando tu sesión de Google antes de entrar al campus 3D.
-        </p>
+        <div class="vx-brut-main">
+          <h1 id="vx-login-title" class="vx-brut-heading">Cargando acceso</h1>
+          <div class="vx-brut-progress" aria-hidden="true"><span class="vx-brut-progress-bar"></span></div>
+          <p class="vx-brut-meta">Verificando credenciales</p>
+        </div>
       </div>
     </div>
 

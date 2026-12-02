@@ -679,10 +679,48 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ---------------- VAXUR Meet Video Call Rooms (Max 8 · WebRTC Signaling & Chat) ----------------
+    // ---------------- VAXUR Meet Video Call Rooms (Max 8 · Admin Rooms, Permissions & WebRTC) ----------------
+    match /meetingRooms/{roomId} {
+      allow get: if isSignedIn() && isValidId(roomId);
+      allow list: if isSignedIn() && request.query.limit <= 32;
+
+      allow create, update: if isAdmin()
+        && isValidId(roomId)
+        && incoming().roomId == roomId
+        && incoming().status in ['open', 'closed']
+        && incoming().passcode is string
+        && incoming().passcode.size() >= 2 && incoming().passcode.size() <= 32;
+
+      allow delete: if isAdmin();
+    }
+
+    match /meetingRequests/{reqId} {
+      allow get: if isSignedIn() && isValidId(reqId);
+      allow list: if isSignedIn() && request.query.limit <= 40;
+
+      allow create: if isVerified()
+        && isValidId(reqId)
+        && incoming().uid == request.auth.uid
+        && incoming().roomId is string
+        && incoming().roomId.size() >= 2 && incoming().roomId.size() <= 32
+        && incoming().status == 'pending';
+
+      allow update: if isAdmin()
+        || (isVerified()
+            && isValidId(reqId)
+            && existing().uid == request.auth.uid
+            && incoming().uid == request.auth.uid
+            && incoming().roomId == existing().roomId
+            && incoming().status == 'pending');
+
+      allow delete: if isVerified()
+        && isValidId(reqId)
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
+
     match /meetingParticipants/{docId} {
       allow get: if isSignedIn() && isValidId(docId);
-      allow list: if isSignedIn() && request.query.limit <= 32;
+      allow list: if isSignedIn() && request.query.limit <= 64;
 
       allow create, update: if isVerified()
         && isValidId(docId)

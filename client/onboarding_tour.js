@@ -448,14 +448,19 @@ export function createOnboardingAndTourController({
     if (mode === "checking") {
       disposeMiniPreview();
       gateEl.innerHTML = `
-        <div class="vx-ob-card vx-ob-card-sm">
-          <div class="vx-login-mark">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
+        <div class="vx-brut-frame">
+          <div class="vx-brut-bar">
+            <div class="vx-brut-brand">
+              <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
+              <span>VAXUR HQ</span>
+            </div>
+            <span class="vx-brut-index">00 / SESIÓN</span>
           </div>
-          <div class="vx-login-kicker">VAXUR HQ</div>
-          <h1 class="vx-login-title">Preparando acceso…</h1>
-          <p class="vx-login-sub">Verificando tu sesión de Google antes de entrar al campus 3D.</p>
-          <div class="vx-ob-loader" aria-hidden="true"><span class="pill-spinner"></span></div>
+          <div class="vx-brut-main">
+            <h1 class="vx-brut-heading">Cargando acceso</h1>
+            <div class="vx-brut-progress" aria-hidden="true"><span class="vx-brut-progress-bar"></span></div>
+            <p class="vx-brut-meta">Verificando credenciales</p>
+          </div>
         </div>
       `;
       return;
@@ -463,26 +468,39 @@ export function createOnboardingAndTourController({
 
     if (mode === "login") {
       disposeMiniPreview();
+      const isMeetLink = typeof window !== "undefined" && window.location.pathname?.startsWith("/meet");
       gateEl.innerHTML = `
-        <div class="vx-ob-card vx-ob-card-sm">
-          <div class="vx-login-mark">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
+        <div class="vx-brut-frame">
+          <div class="vx-brut-bar">
+            <div class="vx-brut-brand">
+              <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
+              <span>${isMeetLink ? "VAXUR MEET" : "VAXUR HQ"}</span>
+            </div>
+            <span class="vx-brut-index">01 / ACCESO</span>
           </div>
-          <div class="vx-login-kicker">INNOVACIÓN · DESARROLLO · FUTURO</div>
-          <h1 id="vx-login-title" class="vx-login-title">Bienvenido a VAXUR HQ</h1>
-          <p class="vx-login-sub">
-            Inicia sesión con tu cuenta de Google para crear tu perfil, configurar tu avatar 3D y entrar al campus corporativo de VAXUR.
-          </p>
-          <button type="button" id="vx-google-login-btn" class="vx-google-btn" ${loginBusy ? "disabled" : ""}>
-            <svg class="vx-google-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/>
-              <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/>
-              <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/>
-            </svg>
-            <span id="vx-google-login-label">${loginBusy ? "Conectando con Google…" : "Continuar con Google"}</span>
-          </button>
-          ${loginError ? `<p class="vx-login-error" role="alert">${escapeHtml(loginError)}</p>` : ""}
+          <div class="vx-brut-main">
+            <h1 id="vx-login-title" class="vx-brut-heading">${isMeetLink ? "Acceso a reunión." : "Entra a VAXUR."}</h1>
+            <p class="vx-brut-sub">
+              ${isMeetLink ? "Identifícate con Google para entrar o solicitar acceso a la sala." : "Campus corporativo interactivo y salas en directo."}
+            </p>
+            <div class="vx-brut-actions">
+              <button type="button" id="vx-google-login-btn" class="vx-brut-google-btn" ${loginBusy ? "disabled" : ""}>
+                <svg class="vx-google-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path fill="currentColor" d="M21.8 12.23c0-.72-.06-1.41-.18-2.08H12v3.94h5.5a4.7 4.7 0 0 1-2.04 3.08v2.56h3.3c1.93-1.78 3.04-4.4 3.04-7.5z"/>
+                  <path fill="currentColor" d="M12 22c2.76 0 5.07-.91 6.76-2.47l-3.3-2.56c-.91.61-2.08.98-3.46.98-2.66 0-4.92-1.8-5.73-4.22H2.86v2.64A10.2 10.2 0 0 0 12 22z"/>
+                  <path fill="currentColor" d="M6.27 13.73a6.12 6.12 0 0 1 0-3.46V7.63H2.86a10.2 10.2 0 0 0 0 8.74l3.41-2.64z"/>
+                  <path fill="currentColor" d="M12 6.05c1.5 0 2.85.52 3.91 1.53l2.93-2.93C17.06 2.99 14.76 2 12 2A10.2 10.2 0 0 0 2.86 7.63l3.41 2.64C7.08 7.85 9.34 6.05 12 6.05z"/>
+                </svg>
+                <span id="vx-google-login-label">${loginBusy ? "Conectando…" : "Continuar con Google"}</span>
+                <span class="vx-brut-arrow" aria-hidden="true">→</span>
+              </button>
+              ${loginError ? `<p class="vx-brut-error" role="alert">${escapeHtml(loginError)}</p>` : ""}
+            </div>
+          </div>
+          <div class="vx-brut-foot">
+            <span>GOOGLE AUTH</span>
+            <span>VAXUR.ES</span>
+          </div>
         </div>
       `;
       gateEl.querySelector("#vx-google-login-btn")?.addEventListener("click", handleGoogleSignInClick);

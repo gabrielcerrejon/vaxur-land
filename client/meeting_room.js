@@ -6,12 +6,14 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
+  updateDoc,
   where,
 } from "firebase/firestore";
 import { db } from "./firebase_profile.js";
@@ -57,6 +59,11 @@ const MEET_SVG_PATHS = {
   close: `<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>`,
   send: `<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>`,
   userX: `<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="8" x2="22" y2="13"/><line x1="22" y1="8" x2="17" y2="13"/>`,
+  plus: `<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>`,
+  link: `<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>`,
+  lock: `<rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>`,
+  check: `<polyline points="20 6 9 17 4 12"/>`,
+  power: `<path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/>`,
 };
 
 function meetIcon(name, size = 20) {
@@ -83,13 +90,22 @@ export function normalizeMeetingCode(raw) {
   return clean;
 }
 
-function generateMeetingCode() {
+function generateMeetingCode(prefix = "VXR") {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let part = "";
   for (let i = 0; i < 4; i++) {
     part += chars[Math.floor(Math.random() * chars.length)];
   }
-  return `VXR-${part}`;
+  return `${prefix}-${part}`;
+}
+
+function generateDirectToken() {
+  const chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  let out = "";
+  for (let i = 0; i < 12; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
 }
 
 function formatCallTimer(ms) {
@@ -122,18 +138,45 @@ export function createVaxurMeetingRoomController({
       isOpen: () => false,
       openLobby: () => {},
       close: () => {},
+      refresh: () => {},
       dispose: () => {},
     };
   }
 
   let openState = false;
-  let stage = "lobby"; // "lobby" | "call"
-  let activeCode = "VAXUR-HQ";
-  let lobbyCodeInput = "VAXUR-HQ";
-  let lobbyOccupancy = null; // null | number
+  let stage = "lobby"; // "lobby" | "knock" | "call"
+  let activeCode = ""; // active roomId when inside a call
+  let activeRoom = null; // { roomId, title, passcode, directToken, status, createdByUid, createdByName, createdAtMs }
+
+  // Lobby state
+  let lobbyCodeInput = "";
   let lobbyChecking = false;
   let lobbyError = "";
   let rulesNotice = "";
+  let createPanelOpen = false;
+  let createTitleInput = "";
+  let createPassInput = generateMeetingCode("VXR");
+  let creatingRoom = false;
+
+  // Open rooms directory + occupancy + access requests
+  let openRooms = []; // array of active open meetingRooms
+  const localFallbackRooms = new Map(); // fallback if meetingRooms rules aren't published yet
+  const roomOccupancyMap = new Map(); // roomId -> count of active participants
+  const myRequestsByRoom = new Map(); // roomId -> { status, updatedAtMs }
+  let pendingRequests = []; // admin view: pending meetingRequests (active room or all open rooms)
+  let unsubOpenRooms = null;
+  let unsubAllParticipants = null;
+  let unsubMyLobbyRequests = null;
+  let unsubAdminRequests = null;
+  let unsubActiveRoomDoc = null;
+  let unsubMyKnockRequest = null;
+
+  // Knock-to-join waiting room state
+  let knockRoom = null; // room object the user wants to enter
+  let knockStatus = "idle"; // "idle" | "pending" | "denied" | "closed" | "full"
+  let knockError = "";
+  let knockPassInput = "";
+  let knockShowPassInput = false;
 
   // Local media & call state
   let micEnabled = true;
@@ -1041,11 +1084,522 @@ export function createVaxurMeetingRoomController({
     }
   }
 
-  // ── Join / Leave Meeting Lifecycle ─────────────────────────────────────────
-  async function joinMeetingWithCode(rawCode) {
-    const code = normalizeMeetingCode(rawCode);
-    if (code.length < 2) {
-      lobbyError = "Introduce un código de reunión válido (mínimo 2 caracteres).";
+  // ── Room Directory, Admin Creation & Knock-to-Join Permissions ─────────────
+  function getMergedOpenRooms() {
+    const byId = new Map();
+    for (const r of localFallbackRooms.values()) {
+      if (r && r.status === "open") byId.set(r.roomId, r);
+    }
+    for (const r of openRooms) {
+      if (r && r.status === "open") byId.set(r.roomId, r);
+    }
+    return [...byId.values()].sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  }
+
+  function getRoomOccupancyCount(roomId) {
+    return roomOccupancyMap.get(roomId) || 0;
+  }
+
+  function getDirectInviteUrl(room) {
+    if (!room?.roomId) return `${window.location.origin}/meet`;
+    const tok = room.directToken ? `?k=${encodeURIComponent(room.directToken)}` : "";
+    return `${window.location.origin}/meet/${encodeURIComponent(room.roomId)}${tok}`;
+  }
+
+  function getRequestInviteUrl(room) {
+    if (!room?.roomId) return `${window.location.origin}/meet`;
+    return `${window.location.origin}/meet/${encodeURIComponent(room.roomId)}`;
+  }
+
+  function stopKnockListeners() {
+    if (unsubMyKnockRequest) {
+      unsubMyKnockRequest();
+      unsubMyKnockRequest = null;
+    }
+  }
+
+  function stopAdminRequestListener() {
+    if (unsubAdminRequests) {
+      unsubAdminRequests();
+      unsubAdminRequests = null;
+    }
+  }
+
+  function stopActiveRoomDocListener() {
+    if (unsubActiveRoomDoc) {
+      unsubActiveRoomDoc();
+      unsubActiveRoomDoc = null;
+    }
+  }
+
+  function stopLobbySubscriptions() {
+    if (unsubOpenRooms) {
+      unsubOpenRooms();
+      unsubOpenRooms = null;
+    }
+    if (unsubAllParticipants) {
+      unsubAllParticipants();
+      unsubAllParticipants = null;
+    }
+    if (unsubMyLobbyRequests) {
+      unsubMyLobbyRequests();
+      unsubMyLobbyRequests = null;
+    }
+  }
+
+  function syncAdminRequestSubscription() {
+    stopAdminRequestListener();
+    if (!openState || !isAdminFn?.()) {
+      pendingRequests = [];
+      return;
+    }
+    try {
+      const rq =
+        stage === "call" && activeCode
+          ? query(
+              collection(db, "meetingRequests"),
+              where("roomId", "==", activeCode),
+              where("status", "==", "pending"),
+              limit(30),
+            )
+          : query(
+              collection(db, "meetingRequests"),
+              where("status", "==", "pending"),
+              limit(30),
+            );
+      unsubAdminRequests = onSnapshot(
+        rq,
+        (snap) => {
+          const rows = [];
+          snap.forEach((docSnap) => {
+            const d = docSnap.data() || {};
+            if (!d.uid || !d.roomId) return;
+            rows.push({
+              id: docSnap.id,
+              roomId: String(d.roomId),
+              uid: String(d.uid),
+              name: String(d.name || "Invitado"),
+              source: String(d.source || "link"),
+              status: String(d.status || "pending"),
+              createdAtMs: Number(d.createdAtMs) || 0,
+            });
+          });
+          rows.sort((a, b) => a.createdAtMs - b.createdAtMs);
+          pendingRequests = rows;
+          if (openState) render();
+        },
+        (err) => {
+          if (err?.code === "permission-denied" && !rulesNotice) {
+            rulesNotice =
+              "Publica las nuevas reglas de meetingRooms y meetingRequests en firestore.rules para activar salas y permisos.";
+            if (openState) render();
+          }
+        },
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  function startLobbySubscriptions() {
+    stopLobbySubscriptions();
+    const uid = myUid();
+
+    // 1. Live open rooms created by admins
+    try {
+      const rq = query(
+        collection(db, "meetingRooms"),
+        where("status", "==", "open"),
+        limit(30),
+      );
+      unsubOpenRooms = onSnapshot(
+        rq,
+        (snap) => {
+          const rows = [];
+          snap.forEach((docSnap) => {
+            const d = docSnap.data() || {};
+            if (!d.roomId || d.status !== "open") return;
+            rows.push({
+              roomId: String(d.roomId),
+              title: String(d.title || d.roomId),
+              passcode: String(d.passcode || ""),
+              directToken: String(d.directToken || ""),
+              status: "open",
+              createdByUid: String(d.createdByUid || ""),
+              createdByName: String(d.createdByName || "Admin"),
+              createdAtMs: Number(d.createdAtMs) || 0,
+              updatedAtMs: Number(d.updatedAtMs) || 0,
+            });
+          });
+          openRooms = rows;
+          // If user is waiting on knock screen and room disappeared, show closed state
+          if (stage === "knock" && knockRoom?.roomId) {
+            const stillOpen = getMergedOpenRooms().find((r) => r.roomId === knockRoom.roomId);
+            if (stillOpen) {
+              knockRoom = stillOpen;
+            } else if (knockStatus !== "closed") {
+              knockStatus = "closed";
+              stopKnockListeners();
+            }
+          }
+          if (openState && (stage === "lobby" || stage === "knock")) render();
+        },
+        (err) => {
+          if (err?.code === "permission-denied" && !rulesNotice) {
+            rulesNotice =
+              "Publica las nuevas reglas de meetingRooms y meetingRequests en firestore.rules para sincronizar salas abiertas.";
+            if (openState) render();
+          }
+        },
+      );
+    } catch {
+      // ignore
+    }
+
+    // 2. Live participant counts per open room (capped at 60 reads)
+    try {
+      const pq = query(collection(db, "meetingParticipants"), limit(60));
+      unsubAllParticipants = onSnapshot(
+        pq,
+        (snap) => {
+          const now = Date.now();
+          const counts = new Map();
+          snap.forEach((docSnap) => {
+            const d = docSnap.data() || {};
+            if (!d.roomCode || !d.uid) return;
+            if (now - (Number(d.updatedAtMs) || 0) > PARTICIPANT_STALE_MS) return;
+            counts.set(d.roomCode, (counts.get(d.roomCode) || 0) + 1);
+          });
+          roomOccupancyMap.clear();
+          for (const [k, v] of counts.entries()) roomOccupancyMap.set(k, v);
+          if (openState && (stage === "lobby" || stage === "knock")) render();
+        },
+        () => {},
+      );
+    } catch {
+      // ignore
+    }
+
+    // 3. My own access requests across open rooms
+    if (uid) {
+      try {
+        const mq = query(
+          collection(db, "meetingRequests"),
+          where("uid", "==", uid),
+          limit(24),
+        );
+        unsubMyLobbyRequests = onSnapshot(
+          mq,
+          (snap) => {
+            myRequestsByRoom.clear();
+            snap.forEach((docSnap) => {
+              const d = docSnap.data() || {};
+              if (!d.roomId) return;
+              myRequestsByRoom.set(String(d.roomId), {
+                status: String(d.status || "pending"),
+                updatedAtMs: Number(d.updatedAtMs) || 0,
+              });
+            });
+            if (openState && stage === "lobby") render();
+          },
+          () => {},
+        );
+      } catch {
+        // ignore
+      }
+    }
+
+    syncAdminRequestSubscription();
+  }
+
+  async function fetchOpenRoomById(rawRoomId) {
+    const cleanId = normalizeMeetingCode(rawRoomId);
+    if (cleanId.length < 2) return null;
+    const localMatch = getMergedOpenRooms().find((r) => r.roomId === cleanId);
+    if (localMatch) return localMatch;
+    try {
+      const snap = await getDoc(doc(db, "meetingRooms", cleanId));
+      if (snap.exists()) {
+        const d = snap.data() || {};
+        if (d.status === "open") {
+          return {
+            roomId: String(d.roomId || cleanId),
+            title: String(d.title || cleanId),
+            passcode: String(d.passcode || ""),
+            directToken: String(d.directToken || ""),
+            status: "open",
+            createdByUid: String(d.createdByUid || ""),
+            createdByName: String(d.createdByName || "Admin"),
+            createdAtMs: Number(d.createdAtMs) || 0,
+          };
+        }
+      }
+    } catch (err) {
+      if (err?.code === "permission-denied" && !rulesNotice) {
+        rulesNotice =
+          "Publica las nuevas reglas de meetingRooms y meetingRequests en firestore.rules para acceder por enlace.";
+      }
+    }
+    return null;
+  }
+
+  async function findAllOpenRoomsFresh() {
+    const list = [...getMergedOpenRooms()];
+    try {
+      const snap = await getDocs(
+        query(collection(db, "meetingRooms"), where("status", "==", "open"), limit(30)),
+      );
+      const seen = new Set(list.map((r) => r.roomId));
+      snap.forEach((docSnap) => {
+        const d = docSnap.data() || {};
+        if (!d.roomId || d.status !== "open" || seen.has(d.roomId)) return;
+        list.push({
+          roomId: String(d.roomId),
+          title: String(d.title || d.roomId),
+          passcode: String(d.passcode || ""),
+          directToken: String(d.directToken || ""),
+          status: "open",
+          createdByUid: String(d.createdByUid || ""),
+          createdByName: String(d.createdByName || "Admin"),
+          createdAtMs: Number(d.createdAtMs) || 0,
+        });
+      });
+    } catch (err) {
+      if (err?.code === "permission-denied" && !rulesNotice) {
+        rulesNotice =
+          "Publica las nuevas reglas de meetingRooms y meetingRequests en firestore.rules para sincronizar salas.";
+      }
+    }
+    return list;
+  }
+
+  async function createMeetingRoomAsAdmin({ title = "", passcode = "" } = {}) {
+    if (!isAdminFn?.()) {
+      showToast?.("Solo los administradores pueden crear salas", 2600);
+      return;
+    }
+    const cleanPass = normalizeMeetingCode(passcode) || generateMeetingCode("VXR");
+    if (cleanPass.length < 2) {
+      lobbyError = "La contraseña debe tener al menos 2 caracteres.";
+      render();
+      return;
+    }
+    const cleanTitle = String(title || "").trim().slice(0, 36);
+    const roomId = generateMeetingCode("SALA");
+    const now = Date.now();
+    const roomObj = {
+      roomId,
+      title: cleanTitle || roomId,
+      passcode: cleanPass,
+      directToken: generateDirectToken(),
+      status: "open",
+      createdByUid: myUid() || "admin",
+      createdByName: myDisplayName().slice(0, 28),
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+
+    creatingRoom = true;
+    lobbyError = "";
+    render();
+
+    try {
+      await setDoc(doc(db, "meetingRooms", roomId), {
+        ...roomObj,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      rulesNotice = "";
+    } catch (err) {
+      localFallbackRooms.set(roomId, roomObj);
+      if (err?.code === "permission-denied") {
+        rulesNotice =
+          "Sala creada en modo local: publica las nuevas reglas de meetingRooms y meetingRequests en firestore.rules para compartirla con tu equipo.";
+      }
+    }
+
+    creatingRoom = false;
+    createPanelOpen = false;
+    createTitleInput = "";
+    createPassInput = generateMeetingCode("VXR");
+    await enterActiveCall(roomObj, { cleanUrl: true });
+  }
+
+  async function closeMeetingRoomAsAdmin(roomId) {
+    if (!isAdminFn?.() || !roomId) return;
+    localFallbackRooms.delete(roomId);
+    try {
+      await updateDoc(doc(db, "meetingRooms", roomId), {
+        status: "closed",
+        updatedAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+    } catch {
+      try {
+        await deleteDoc(doc(db, "meetingRooms", roomId));
+      } catch {
+        // ignore
+      }
+    }
+    showToast?.("Sala cerrada", 2200);
+    if (stage === "call" && activeCode === roomId) {
+      await leaveCallToLobby(false);
+    } else {
+      render();
+    }
+  }
+
+  async function reviewAccessRequest(reqId, decision) {
+    if (!isAdminFn?.() || !reqId) return;
+    const nextStatus = decision === "approved" ? "approved" : "denied";
+    try {
+      await updateDoc(doc(db, "meetingRequests", reqId), {
+        status: nextStatus,
+        reviewedByUid: myUid() || "admin",
+        updatedAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+      pendingRequests = pendingRequests.filter((r) => r.id !== reqId);
+      showToast?.(nextStatus === "approved" ? "Acceso aprobado" : "Solicitud rechazada", 2200);
+      render();
+    } catch {
+      showToast?.("No se pudo actualizar la solicitud", 2600);
+    }
+  }
+
+  function watchMyKnockRequest(room) {
+    stopKnockListeners();
+    const uid = myUid();
+    if (!uid || !room?.roomId) return;
+    const reqDocId = safeDocId(`${room.roomId}_${uid}`);
+    try {
+      unsubMyKnockRequest = onSnapshot(
+        doc(db, "meetingRequests", reqDocId),
+        async (snap) => {
+          if (!openState || stage !== "knock" || knockRoom?.roomId !== room.roomId) return;
+          if (!snap.exists()) {
+            knockStatus = "idle";
+            render();
+            return;
+          }
+          const d = snap.data() || {};
+          if (d.status === "approved") {
+            stopKnockListeners();
+            const occ = await checkRoomOccupancy(room.roomId);
+            if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+              knockStatus = "full";
+              render();
+              return;
+            }
+            showToast?.("Acceso aprobado por el administrador", 2400);
+            await enterActiveCall(room, { cleanUrl: true });
+          } else if (d.status === "denied") {
+            stopKnockListeners();
+            knockStatus = "denied";
+            render();
+          } else {
+            knockStatus = "pending";
+            render();
+          }
+        },
+        () => {},
+      );
+    } catch {
+      // ignore
+    }
+  }
+
+  async function submitAccessRequest(room, source = "directory") {
+    if (!room?.roomId) return;
+    const uid = myUid();
+    if (!uid) {
+      knockError = "Inicia sesión para solicitar acceso.";
+      render();
+      return;
+    }
+    const occ = await checkRoomOccupancy(room.roomId);
+    if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+      knockRoom = room;
+      stage = "knock";
+      knockStatus = "full";
+      render();
+      return;
+    }
+
+    knockRoom = room;
+    stage = "knock";
+    knockStatus = "pending";
+    knockError = "";
+    knockShowPassInput = false;
+    knockPassInput = "";
+    onRouteChange?.(`/meet/${room.roomId}`, { replace: true });
+    render();
+
+    const reqDocId = safeDocId(`${room.roomId}_${uid}`);
+    const now = Date.now();
+    try {
+      await setDoc(doc(db, "meetingRequests", reqDocId), {
+        roomId: room.roomId,
+        uid,
+        name: myDisplayName().slice(0, 28),
+        source,
+        status: "pending",
+        createdAtMs: now,
+        updatedAtMs: now,
+        updatedAt: serverTimestamp(),
+      });
+      watchMyKnockRequest(room);
+    } catch (err) {
+      if (err?.code === "permission-denied") {
+        knockError =
+          "Publica las nuevas reglas de meetingRequests en firestore.rules para enviar solicitudes de acceso.";
+        knockStatus = "idle";
+      } else {
+        knockError = "No se pudo enviar la solicitud. Inténtalo de nuevo.";
+        knockStatus = "idle";
+      }
+      render();
+    }
+  }
+
+  async function cancelAccessRequest() {
+    stopKnockListeners();
+    const uid = myUid();
+    if (uid && knockRoom?.roomId) {
+      try {
+        await deleteDoc(doc(db, "meetingRequests", safeDocId(`${knockRoom.roomId}_${uid}`)));
+      } catch {
+        // ignore
+      }
+    }
+    knockRoom = null;
+    knockStatus = "idle";
+    knockError = "";
+    knockPassInput = "";
+    knockShowPassInput = false;
+    stage = "lobby";
+    onRouteChange?.("/meet", { replace: true });
+    render();
+  }
+
+  function openKnockScreen(room, { autoPending = false, errorMsg = "" } = {}) {
+    stopKnockListeners();
+    knockRoom = room;
+    knockStatus = autoPending ? "pending" : "idle";
+    knockError = errorMsg;
+    knockPassInput = "";
+    knockShowPassInput = false;
+    stage = "knock";
+    if (autoPending) {
+      watchMyKnockRequest(room);
+    }
+    render();
+  }
+
+  async function joinByAccessCode(rawInput) {
+    const clean = normalizeMeetingCode(rawInput);
+    if (clean.length < 2) {
+      lobbyError = "Introduce un código válido.";
       render();
       return;
     }
@@ -1053,34 +1607,108 @@ export function createVaxurMeetingRoomController({
     lobbyError = "";
     render();
 
-    const occ = await checkRoomOccupancy(code);
+    const rooms = await findAllOpenRoomsFresh();
     lobbyChecking = false;
-    lobbyOccupancy = occ.count;
 
-    if (occ.count >= MAX_MEETING_PARTICIPANTS) {
-      lobbyError = `Esta sala está completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS} personas). Prueba otro código o espera a que alguien salga.`;
-      render();
+    // 1. Direct password / code match -> enter immediately
+    const passMatch = rooms.find((r) => normalizeMeetingCode(r.passcode) === clean);
+    if (passMatch) {
+      const occ = await checkRoomOccupancy(passMatch.roomId);
+      if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+        lobbyError = `Sala completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS}).`;
+        render();
+        return;
+      }
+      await enterActiveCall(passMatch, { cleanUrl: true });
       return;
     }
 
-    activeCode = code;
-    lobbyCodeInput = code;
+    // 2. Public room ID match -> admins & approved users enter, others can request access
+    const idMatch = rooms.find((r) => normalizeMeetingCode(r.roomId) === clean);
+    if (idMatch) {
+      if (isAdminFn?.() || myRequestsByRoom.get(idMatch.roomId)?.status === "approved") {
+        const occ = await checkRoomOccupancy(idMatch.roomId);
+        if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+          lobbyError = `Sala completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS}).`;
+          render();
+          return;
+        }
+        await enterActiveCall(idMatch, { cleanUrl: true });
+        return;
+      }
+      openKnockScreen(idMatch, {
+        autoPending: myRequestsByRoom.get(idMatch.roomId)?.status === "pending",
+        errorMsg: "Esta sala requiere contraseña o permiso de un administrador.",
+      });
+      return;
+    }
+
+    lobbyError = "Código incorrecto o sala no disponible.";
+    render();
+  }
+
+  // ── Join / Leave Active Call Lifecycle ─────────────────────────────────────
+  async function enterActiveCall(roomObj, { cleanUrl = true } = {}) {
+    if (!roomObj?.roomId) return;
+    stopKnockListeners();
+    stopActiveRoomDocListener();
+
+    activeRoom = roomObj;
+    activeCode = roomObj.roomId;
     stage = "call";
     callStartedAtMs = Date.now();
     unreadChatCount = 0;
     localFallbackMessages = [];
     chatMessages = [];
     seenSignalIds.clear();
-    onRouteChange?.(`/meet/${code}`);
+    lobbyError = "";
+    knockError = "";
 
-    // Request mic/cam if enabled in lobby
+    if (cleanUrl) {
+      onRouteChange?.(`/meet/${activeCode}`, { replace: true });
+    }
+
     if (micEnabled || camEnabled) {
       await ensureLocalMedia({ wantAudio: micEnabled, wantVideo: camEnabled });
     }
     if (!openState || stage !== "call") return;
 
-    startMeetingFirestoreListeners(code);
+    startMeetingFirestoreListeners(activeCode);
+    syncAdminRequestSubscription();
     await publishMyParticipantDoc();
+
+    // Watch room document so everyone exits cleanly if an admin closes the room
+    try {
+      unsubActiveRoomDoc = onSnapshot(
+        doc(db, "meetingRooms", activeCode),
+        (snap) => {
+          if (!openState || stage !== "call") return;
+          if (!snap.exists()) {
+            if (!localFallbackRooms.has(activeCode)) {
+              showToast?.("La sala ha sido cerrada por un administrador", 3200);
+              void leaveCallToLobby(false);
+            }
+            return;
+          }
+          const d = snap.data() || {};
+          if (d.status === "closed") {
+            showToast?.("La sala ha sido cerrada por un administrador", 3200);
+            void leaveCallToLobby(false);
+            return;
+          }
+          activeRoom = {
+            ...activeRoom,
+            title: String(d.title || activeCode),
+            passcode: String(d.passcode || activeRoom?.passcode || ""),
+            directToken: String(d.directToken || activeRoom?.directToken || ""),
+            status: "open",
+          };
+        },
+        () => {},
+      );
+    } catch {
+      // ignore
+    }
 
     if (heartbeatTimer) clearInterval(heartbeatTimer);
     heartbeatTimer = setInterval(() => {
@@ -1097,7 +1725,7 @@ export function createVaxurMeetingRoomController({
       }
     }, 1000);
 
-    showToast?.(`Conectado a la sala ${code}`, 2400);
+    showToast?.(`En sala · ${roomObj.title || roomObj.roomId}`, 2200);
     render();
   }
 
@@ -1111,12 +1739,14 @@ export function createVaxurMeetingRoomController({
       callTimerInterval = null;
     }
     stopMeetingFirestoreListeners();
+    stopActiveRoomDocListener();
     await removeMyParticipantDoc();
     for (const peerUid of [...rtcPeers.keys()]) {
       removeRtcPeer(peerUid);
     }
     remoteParticipants.clear();
     stopAllLocalMedia();
+    clearVideoPool();
     pinnedUid = null;
     enlargedUid = null;
     tileZoomScale = 1;
@@ -1124,36 +1754,124 @@ export function createVaxurMeetingRoomController({
     deafened = false;
     sidePanel = null;
     reactionsOpen = false;
+    activeCode = "";
+    activeRoom = null;
     stage = "lobby";
 
     if (closeWholeOverlay) {
       close({ pushUrl: true });
     } else {
+      syncAdminRequestSubscription();
+      onRouteChange?.("/meet", { replace: true });
       render();
     }
   }
 
-  function openLobby({ code = "", pushUrl = true } = {}) {
-    if (openState) return;
+  async function handleIncomingMeetLink(rawRoomSlug, directToken = "") {
+    const cleanId = normalizeMeetingCode(rawRoomSlug);
+    if (!cleanId) return;
+    lobbyChecking = true;
+    lobbyError = "";
+    render();
+
+    const room = await fetchOpenRoomById(cleanId);
+    lobbyChecking = false;
+    if (!openState) return;
+
+    if (!room) {
+      lobbyError = "Esta sala no está abierta o el enlace ha caducado.";
+      stage = "lobby";
+      render();
+      return;
+    }
+
+    // 1. Admin enters directly
+    if (isAdminFn?.()) {
+      const occ = await checkRoomOccupancy(room.roomId);
+      if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+        lobbyError = `Sala completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS}).`;
+        render();
+        return;
+      }
+      await enterActiveCall(room, { cleanUrl: true });
+      return;
+    }
+
+    // 2. Direct link (?k=<directToken>) grants instant access via the link itself
+    if (directToken && room.directToken && directToken === room.directToken) {
+      const occ = await checkRoomOccupancy(room.roomId);
+      if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+        openKnockScreen(room);
+        knockStatus = "full";
+        render();
+        return;
+      }
+      await enterActiveCall(room, { cleanUrl: true });
+      return;
+    }
+
+    // 3. Check if already approved or pending
+    const uid = myUid();
+    let existingStatus = "";
+    if (uid) {
+      try {
+        const reqSnap = await getDoc(doc(db, "meetingRequests", safeDocId(`${room.roomId}_${uid}`)));
+        if (reqSnap.exists()) {
+          existingStatus = String(reqSnap.data()?.status || "");
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    if (existingStatus === "approved") {
+      const occ = await checkRoomOccupancy(room.roomId);
+      if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+        openKnockScreen(room);
+        knockStatus = "full";
+        render();
+        return;
+      }
+      await enterActiveCall(room, { cleanUrl: true });
+      return;
+    }
+
+    openKnockScreen(room, { autoPending: existingStatus === "pending" });
+  }
+
+  function openLobby({ code = "", directToken = "", pushUrl = true } = {}) {
+    const cleanSlug = normalizeMeetingCode(code);
+    if (openState) {
+      if (cleanSlug && stage !== "call") {
+        void handleIncomingMeetLink(cleanSlug, directToken);
+      }
+      return;
+    }
     openState = true;
     stage = "lobby";
     lobbyError = "";
     rulesNotice = "";
-    const nextCode = normalizeMeetingCode(code) || lobbyCodeInput || "VAXUR-HQ";
-    lobbyCodeInput = nextCode;
-    activeCode = nextCode;
+    lobbyCodeInput = "";
+    createPanelOpen = false;
+    createTitleInput = "";
+    createPassInput = generateMeetingCode("VXR");
+    knockRoom = null;
+    knockStatus = "idle";
+    knockError = "";
+
     rootEl.hidden = false;
     syncBodyFlag();
     onOpenChange?.(true);
     if (pushUrl) {
-      onRouteChange?.(code ? `/meet/${nextCode}` : "/meet");
+      onRouteChange?.(cleanSlug ? `/meet/${cleanSlug}` : "/meet");
     }
     void refreshDevicesList();
-    void checkRoomOccupancy(nextCode).then((occ) => {
-      lobbyOccupancy = occ.count;
-      if (openState && stage === "lobby") render();
-    });
+    startLobbySubscriptions();
     render();
+
+    if (cleanSlug) {
+      void handleIncomingMeetLink(cleanSlug, directToken);
+    }
   }
 
   function close({ pushUrl = true } = {}) {
@@ -1163,7 +1881,15 @@ export function createVaxurMeetingRoomController({
     } else {
       stopAllLocalMedia();
     }
+    stopKnockListeners();
+    stopLobbySubscriptions();
+    stopAdminRequestListener();
+    stopActiveRoomDocListener();
     openState = false;
+    stage = "lobby";
+    activeCode = "";
+    activeRoom = null;
+    knockRoom = null;
     clearVideoPool();
     rootEl.hidden = true;
     rootEl.innerHTML = "";
@@ -1172,6 +1898,16 @@ export function createVaxurMeetingRoomController({
     if (pushUrl) {
       onRouteChange?.("/");
     }
+  }
+
+  function refresh() {
+    if (!openState) return;
+    syncAdminRequestSubscription();
+    if (stage === "knock" && knockRoom && isAdminFn?.()) {
+      void enterActiveCall(knockRoom, { cleanUrl: true });
+      return;
+    }
+    render();
   }
 
   // ── Persistent <video> Pool & Zero-Flicker Speaking Updates ───────────────
@@ -1231,25 +1967,11 @@ export function createVaxurMeetingRoomController({
     if (!openState) return;
     const activeSlotKeys = new Set();
 
-    // Lobby preview video slot
-    const lobbySlot = rootEl.querySelector('[data-meet-video-slot="__lobby__"]');
-    if (lobbySlot) {
-      const stream = getLocalPreviewStream();
-      if (stream) {
-        activeSlotKeys.add("__lobby__");
-        const vid = getOrCreateVideoElement("__lobby__", { muted: true });
-        if (vid.srcObject !== stream) vid.srcObject = stream;
-        lobbySlot.replaceWith(vid);
-        if (vid.paused) vid.play?.().catch(() => {});
-      }
-    }
-
-    // Call stage video slots (reuse existing <video> elements so playback never stutters)
     const selfId = myUid() || "self";
     const slots = rootEl.querySelectorAll("[data-meet-video-slot]");
     slots.forEach((slot) => {
       const uid = slot.dataset.meetVideoSlot;
-      if (!uid || uid === "__lobby__") return;
+      if (!uid) return;
       let stream = null;
       if (uid === selfId) {
         stream = getLocalPreviewStream();
@@ -1269,7 +1991,6 @@ export function createVaxurMeetingRoomController({
       if (vid.paused) vid.play?.().catch(() => {});
     });
 
-    // Release unused video elements from pool
     for (const [key, vid] of [...videoElPool.entries()]) {
       if (!activeSlotKeys.has(key)) {
         try {
@@ -1338,7 +2059,7 @@ export function createVaxurMeetingRoomController({
 
     const mediaHtml = p.hasVideoStream
       ? `<span class="vx-meet-video-slot" data-meet-video-slot="${escapeHtml(p.uid)}"></span>`
-      : `<div class="vx-meet-avatar-fallback" style="--meet-col:${escapeHtml(p.topColor || "#10b981")}">
+      : `<div class="vx-meet-avatar-fallback" style="--meet-col:${escapeHtml(p.topColor || "#3c4043")}">
            <span>${escapeHtml(initial)}</span>
          </div>`;
 
@@ -1365,103 +2086,295 @@ export function createVaxurMeetingRoomController({
     `;
   }
 
+  // ── 1. Minimalist Brutalist Lobby (Code + Open Rooms + Admin Create Only) ─
   function renderLobby() {
-    const hasCam = Boolean(getLocalPreviewStream());
-    const initial = myDisplayName().slice(0, 1).toUpperCase();
-    const occText =
-      lobbyOccupancy === null
-        ? "Comprobando aforo…"
-        : lobbyOccupancy >= MAX_MEETING_PARTICIPANTS
-          ? `Sala completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS})`
-          : `${lobbyOccupancy} de ${MAX_MEETING_PARTICIPANTS} en sala`;
+    const isAdmin = Boolean(isAdminFn?.());
+    const roomsList = getMergedOpenRooms();
+
+    const adminCreateHtml = isAdmin
+      ? `
+        <div class="vx-mb-admin-block">
+          <div class="vx-mb-sec-head">
+            <span class="vx-mb-index">02 / ADMIN</span>
+            <button type="button" class="vx-mb-ghost-btn" data-meet-action="toggle-create">
+              ${meetIcon(createPanelOpen ? "close" : "plus", 16)}
+              <span>${createPanelOpen ? "Cancelar" : "Crear sala"}</span>
+            </button>
+          </div>
+          ${
+            createPanelOpen
+              ? `
+                <form id="vx-meet-create-form" class="vx-mb-create-form" autocomplete="off">
+                  <div class="vx-mb-field">
+                    <label for="vx-meet-create-title" class="vx-mb-label">Nombre de la sala</label>
+                    <input
+                      type="text"
+                      id="vx-meet-create-title"
+                      class="vx-mb-input"
+                      maxlength="36"
+                      placeholder="Ej. Reunión equipo (opcional)"
+                      value="${escapeHtml(createTitleInput)}"
+                    />
+                  </div>
+                  <div class="vx-mb-field">
+                    <label for="vx-meet-create-pass" class="vx-mb-label">Contraseña de acceso</label>
+                    <div class="vx-mb-input-row">
+                      <input
+                        type="text"
+                        id="vx-meet-create-pass"
+                        class="vx-mb-input is-mono"
+                        maxlength="24"
+                        placeholder="VXR-4829"
+                        value="${escapeHtml(createPassInput)}"
+                      />
+                      <button type="button" class="vx-mb-sq-btn" data-meet-action="gen-create-pass" title="Generar código" aria-label="Generar código">
+                        ${meetIcon("shuffle", 17)}
+                      </button>
+                    </div>
+                  </div>
+                  <button type="submit" class="vx-mb-primary-btn" ${creatingRoom ? "disabled" : ""}>
+                    <span>${creatingRoom ? "Creando sala…" : "Crear y abrir sala"}</span>
+                    <span aria-hidden="true">→</span>
+                  </button>
+                </form>
+              `
+              : ""
+          }
+        </div>
+      `
+      : "";
+
+    const openRoomsHtml =
+      roomsList.length > 0
+        ? roomsList
+            .map((r) => {
+              const occ = getRoomOccupancyCount(r.roomId);
+              const isFull = occ >= MAX_MEETING_PARTICIPANTS;
+              const myReq = myRequestsByRoom.get(r.roomId);
+              const roomPendingReqs = isAdmin
+                ? pendingRequests.filter((req) => req.roomId === r.roomId)
+                : [];
+
+              let actionHtml = "";
+              if (isAdmin) {
+                actionHtml = `
+                  <div class="vx-mb-room-acts">
+                    <button type="button" class="vx-mb-row-btn is-solid" data-meet-action="admin-enter-room" data-room-id="${escapeHtml(r.roomId)}" ${isFull ? "disabled" : ""}>
+                      Entrar
+                    </button>
+                    <button type="button" class="vx-mb-row-icon" data-meet-action="copy-room-direct" data-room-id="${escapeHtml(r.roomId)}" title="Copiar enlace directo">
+                      ${meetIcon("link", 16)}
+                    </button>
+                    <button type="button" class="vx-mb-row-icon is-danger" data-meet-action="close-room" data-room-id="${escapeHtml(r.roomId)}" title="Cerrar sala">
+                      ${meetIcon("power", 16)}
+                    </button>
+                  </div>
+                `;
+              } else if (isFull) {
+                actionHtml = `<span class="vx-mb-full-lbl">Completa</span>`;
+              } else if (myReq?.status === "approved") {
+                actionHtml = `<button type="button" class="vx-mb-row-btn is-solid" data-meet-action="enter-approved-room" data-room-id="${escapeHtml(r.roomId)}">Entrar</button>`;
+              } else if (myReq?.status === "pending") {
+                actionHtml = `<button type="button" class="vx-mb-row-btn" data-meet-action="open-pending-room" data-room-id="${escapeHtml(r.roomId)}">En espera…</button>`;
+              } else {
+                actionHtml = `<button type="button" class="vx-mb-row-btn" data-meet-action="request-room" data-room-id="${escapeHtml(r.roomId)}">Pedir permiso</button>`;
+              }
+
+              const adminReqsInline =
+                isAdmin && roomPendingReqs.length > 0
+                  ? `<div class="vx-mb-inline-reqs">
+                       ${roomPendingReqs
+                         .map(
+                           (req) => `
+                             <div class="vx-mb-inline-req">
+                               <span>${escapeHtml(req.name)} solicita entrar</span>
+                               <div class="vx-mb-inline-req-acts">
+                                 <button type="button" class="vx-mb-mini-approve" data-meet-action="approve-req" data-req-id="${escapeHtml(req.id)}">Admitir</button>
+                                 <button type="button" class="vx-mb-mini-deny" data-meet-action="deny-req" data-req-id="${escapeHtml(req.id)}">Rechazar</button>
+                               </div>
+                             </div>
+                           `,
+                         )
+                         .join("")}
+                     </div>`
+                  : "";
+
+              return `
+                <div class="vx-mb-room-item">
+                  <div class="vx-mb-room-row">
+                    <div class="vx-mb-room-info">
+                      <div class="vx-mb-room-title">${escapeHtml(r.title)}</div>
+                      <div class="vx-mb-room-meta">
+                        <span>${escapeHtml(r.roomId)}</span>
+                        <span>·</span>
+                        <span>${occ} / ${MAX_MEETING_PARTICIPANTS}</span>
+                      </div>
+                    </div>
+                    ${actionHtml}
+                  </div>
+                  ${adminReqsInline}
+                </div>
+              `;
+            })
+            .join("")
+        : `<div class="vx-mb-empty">No hay salas abiertas ahora mismo.${isAdmin ? " Crea una sala para comenzar." : ""}</div>`;
 
     detachLiveVideosBeforeRerender();
     rootEl.innerHTML = `
-      <div class="vx-meet-lobby">
-        <header class="vx-meet-lobby-head">
-          <div class="vx-meet-brand">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-meet-logo" />
-            <span class="vx-meet-brand-title">Vaxur Meet</span>
+      <div class="vx-mb-shell">
+        <header class="vx-mb-topbar">
+          <div class="vx-mb-brand">
+            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-mb-logo" />
+            <span>VAXUR MEET</span>
           </div>
-          <button type="button" class="vx-meet-text-link" data-meet-action="close">
-            ${meetIcon("arrowLeft", 18)}
-            <span>Volver al campus</span>
+          <button type="button" class="vx-mb-back" data-meet-action="close">
+            ${meetIcon("arrowLeft", 17)}
+            <span>Campus</span>
           </button>
         </header>
 
-        <div class="vx-meet-lobby-grid">
-          <div class="vx-meet-preview-box">
-            <div class="vx-meet-preview-frame ${hasCam ? "is-mirror" : ""}">
-              ${
-                hasCam
-                  ? `<span class="vx-meet-video-slot" data-meet-video-slot="__lobby__"></span>`
-                  : `<div class="vx-meet-avatar-fallback" style="--meet-col:${escapeHtml(myColor())}">
-                       <span>${escapeHtml(initial)}</span>
-                     </div>`
-              }
-              <div class="vx-meet-preview-status">
-                <span class="vx-meet-preview-name">${escapeHtml(myDisplayName())}</span>
-                <span class="vx-meet-preview-cap ${lobbyOccupancy >= MAX_MEETING_PARTICIPANTS ? "is-full" : ""}">${escapeHtml(occText)}</span>
-              </div>
-              <div class="vx-meet-preview-controls">
-                <button type="button" class="vx-meet-round-btn ${!micEnabled ? "is-off" : ""}" data-meet-action="toggle-mic" title="${micEnabled ? "Silenciar micrófono" : "Activar micrófono"}" aria-label="${micEnabled ? "Silenciar micrófono" : "Activar micrófono"}">
-                  ${meetIcon(micEnabled ? "mic" : "micOff", 22)}
-                </button>
-                <button type="button" class="vx-meet-round-btn ${!camEnabled ? "is-off" : ""}" data-meet-action="toggle-cam" title="${camEnabled ? "Apagar cámara" : "Encender cámara"}" aria-label="${camEnabled ? "Apagar cámara" : "Encender cámara"}">
-                  ${meetIcon(camEnabled ? "video" : "videoOff", 22)}
+        <main class="vx-mb-grid">
+          <section class="vx-mb-col vx-mb-col-entry">
+            <span class="vx-mb-index">01 / ACCESO</span>
+            <h1 class="vx-mb-h1">Entrar con código.</h1>
+
+            <form id="vx-meet-code-form" class="vx-mb-code-form" autocomplete="off">
+              <div class="vx-mb-input-row">
+                <input
+                  type="text"
+                  id="vx-meet-code-input"
+                  class="vx-mb-input is-mono is-lg"
+                  maxlength="24"
+                  placeholder="Código o contraseña"
+                  value="${escapeHtml(lobbyCodeInput)}"
+                />
+                <button type="submit" class="vx-mb-submit-btn" ${lobbyChecking ? "disabled" : ""}>
+                  ${lobbyChecking ? "…" : "Entrar"}
                 </button>
               </div>
-            </div>
-          </div>
-
-          <div class="vx-meet-join-panel">
-            <h1 class="vx-meet-title">¿Listo para unirte?</h1>
-            <p class="vx-meet-join-sub">
-              Introduce el código de reunión para entrar con tu equipo. Aforo máximo de ${MAX_MEETING_PARTICIPANTS} personas por sala.
-            </p>
-
-            <form id="vx-meet-code-form" class="vx-meet-code-form" autocomplete="off">
-              <div class="vx-meet-field">
-                <label for="vx-meet-code-input" class="vx-meet-label">Código de sala</label>
-                <div class="vx-meet-code-row">
-                  <input
-                    type="text"
-                    id="vx-meet-code-input"
-                    class="vx-meet-input"
-                    maxlength="24"
-                    placeholder="VAXUR-HQ"
-                    value="${escapeHtml(lobbyCodeInput)}"
-                  />
-                  <button type="button" class="vx-meet-icon-btn" data-meet-action="gen-code" title="Generar código nuevo" aria-label="Generar código nuevo">
-                    ${meetIcon("shuffle", 19)}
-                  </button>
-                  <button type="button" class="vx-meet-icon-btn" data-meet-action="copy-invite" title="Copiar código e invitación" aria-label="Copiar código e invitación">
-                    ${meetIcon("copy", 19)}
-                  </button>
-                </div>
-              </div>
-
-              <div class="vx-meet-preset-row">
-                <span class="vx-meet-preset-hint">Salas rápidas:</span>
-                <button type="button" class="vx-meet-inline-link" data-meet-preset="VAXUR-HQ">VAXUR-HQ</button>
-                <span class="vx-meet-sep">·</span>
-                <button type="button" class="vx-meet-inline-link" data-meet-preset="DAILY-SYNC">DAILY-SYNC</button>
-              </div>
-
-              ${lobbyError ? `<div class="vx-meet-err">${escapeHtml(lobbyError)}</div>` : ""}
-              ${rulesNotice ? `<div class="vx-meet-notice">${escapeHtml(rulesNotice)}</div>` : ""}
-
-              <button type="submit" class="vx-meet-primary-btn" ${lobbyChecking ? "disabled" : ""}>
-                ${lobbyChecking ? "Comprobando aforo…" : "Unirse ahora"}
-              </button>
+              ${lobbyError ? `<p class="vx-mb-err" role="alert">${escapeHtml(lobbyError)}</p>` : ""}
+              ${rulesNotice ? `<p class="vx-mb-notice">${escapeHtml(rulesNotice)}</p>` : ""}
             </form>
-          </div>
-        </div>
+
+            ${adminCreateHtml}
+          </section>
+
+          <section class="vx-mb-col vx-mb-col-rooms">
+            <div class="vx-mb-sec-head">
+              <span class="vx-mb-index">SALAS ABIERTAS</span>
+              <span class="vx-mb-count">${roomsList.length}</span>
+            </div>
+            <div class="vx-mb-rooms-list">${openRoomsHtml}</div>
+          </section>
+        </main>
       </div>
     `;
-    attachAllVideoStreams();
   }
 
+  // ── 2. Minimalist Brutalist Knock / Permission Waiting Screen ──────────────
+  function renderKnock() {
+    const room = knockRoom || { roomId: "", title: "Sala" };
+    const occ = getRoomOccupancyCount(room.roomId);
+
+    let bodyHtml = "";
+    if (knockStatus === "pending") {
+      bodyHtml = `
+        <span class="vx-mb-index">EN ESPERA · ${escapeHtml(room.roomId)}</span>
+        <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
+        <div class="vx-mb-progress" aria-hidden="true"><span class="vx-mb-progress-bar"></span></div>
+        <p class="vx-mb-sub">Esperando a que un administrador apruebe tu acceso.</p>
+        <div class="vx-mb-knock-acts">
+          <button type="button" class="vx-mb-row-btn" data-meet-action="cancel-knock">Cancelar solicitud</button>
+        </div>
+      `;
+    } else if (knockStatus === "denied") {
+      bodyHtml = `
+        <span class="vx-mb-index">ACCESO DENEGADO</span>
+        <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
+        <p class="vx-mb-sub">Un administrador ha rechazado tu solicitud de entrada.</p>
+        <div class="vx-mb-knock-acts">
+          <button type="button" class="vx-mb-row-btn is-solid" data-meet-action="back-lobby">Volver</button>
+        </div>
+      `;
+    } else if (knockStatus === "closed") {
+      bodyHtml = `
+        <span class="vx-mb-index">SALA CERRADA</span>
+        <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
+        <p class="vx-mb-sub">Esta reunión ya ha finalizado.</p>
+        <div class="vx-mb-knock-acts">
+          <button type="button" class="vx-mb-row-btn is-solid" data-meet-action="back-lobby">Volver</button>
+        </div>
+      `;
+    } else if (knockStatus === "full") {
+      bodyHtml = `
+        <span class="vx-mb-index">AFORO COMPLETO (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS})</span>
+        <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
+        <p class="vx-mb-sub">La sala ha alcanzado el máximo de ${MAX_MEETING_PARTICIPANTS} personas.</p>
+        <div class="vx-mb-knock-acts">
+          <button type="button" class="vx-mb-row-btn is-solid" data-meet-action="back-lobby">Volver</button>
+        </div>
+      `;
+    } else {
+      bodyHtml = `
+        <span class="vx-mb-index">SALA ABIERTA · ${occ}/${MAX_MEETING_PARTICIPANTS}</span>
+        <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
+        <p class="vx-mb-sub">Solicita permiso para entrar. Un administrador recibirá tu petición al instante.</p>
+        ${knockError ? `<p class="vx-mb-err" role="alert">${escapeHtml(knockError)}</p>` : ""}
+        <div class="vx-mb-knock-acts">
+          <button type="button" class="vx-mb-primary-btn" data-meet-action="send-knock">
+            <span>Pedir permiso</span>
+            <span aria-hidden="true">→</span>
+          </button>
+          <button type="button" class="vx-mb-ghost-btn" data-meet-action="toggle-knock-pass">
+            ${meetIcon("lock", 15)}
+            <span>Tengo contraseña</span>
+          </button>
+        </div>
+        ${
+          knockShowPassInput
+            ? `
+              <form id="vx-meet-knock-pass-form" class="vx-mb-knock-pass" autocomplete="off">
+                <div class="vx-mb-input-row">
+                  <input
+                    type="text"
+                    id="vx-meet-knock-pass-input"
+                    class="vx-mb-input is-mono"
+                    maxlength="24"
+                    placeholder="Contraseña de la sala"
+                    value="${escapeHtml(knockPassInput)}"
+                  />
+                  <button type="submit" class="vx-mb-submit-btn">Entrar</button>
+                </div>
+              </form>
+            `
+            : ""
+        }
+      `;
+    }
+
+    detachLiveVideosBeforeRerender();
+    rootEl.innerHTML = `
+      <div class="vx-mb-shell">
+        <header class="vx-mb-topbar">
+          <div class="vx-mb-brand">
+            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-mb-logo" />
+            <span>VAXUR MEET</span>
+          </div>
+          <button type="button" class="vx-mb-back" data-meet-action="back-lobby">
+            ${meetIcon("arrowLeft", 17)}
+            <span>Salas</span>
+          </button>
+        </header>
+        <main class="vx-mb-knock-wrap">
+          <section class="vx-mb-knock-card">
+            ${bodyHtml}
+          </section>
+        </main>
+      </div>
+    `;
+  }
+
+  // ── 3. Live Call Side Drawer (Chat / Personas + Admin Access / Ajustes) ────
   function renderSideDrawer(participants) {
     if (!sidePanel) return "";
     const allMsgs = chatMessages.length > 0 ? chatMessages : localFallbackMessages;
@@ -1489,7 +2402,7 @@ export function createVaxurMeetingRoomController({
       return `
         <aside class="vx-meet-drawer">
           <div class="vx-meet-drawer-head">
-            <h3>Mensajes de la llamada</h3>
+            <h3>Mensajes</h3>
             <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer" aria-label="Cerrar">${meetIcon("close", 20)}</button>
           </div>
           <div class="vx-meet-chat-list" id="vx-meet-chat-list">${msgsHtml}</div>
@@ -1503,13 +2416,72 @@ export function createVaxurMeetingRoomController({
 
     if (sidePanel === "people") {
       const isAdmin = Boolean(isAdminFn?.());
+      const roomReqs = isAdmin
+        ? pendingRequests.filter((r) => r.roomId === activeCode)
+        : [];
+
+      const pendingSectionHtml =
+        isAdmin && roomReqs.length > 0
+          ? `
+            <div class="vx-meet-req-block">
+              <div class="vx-meet-req-head">Solicitudes pendientes (${roomReqs.length})</div>
+              ${roomReqs
+                .map(
+                  (req) => `
+                    <div class="vx-meet-req-row">
+                      <span class="vx-meet-req-name">${escapeHtml(req.name)}</span>
+                      <div class="vx-meet-req-acts">
+                        <button type="button" class="vx-meet-req-yes" data-meet-action="approve-req" data-req-id="${escapeHtml(req.id)}" title="Admitir">Admitir</button>
+                        <button type="button" class="vx-meet-req-no" data-meet-action="deny-req" data-req-id="${escapeHtml(req.id)}" title="Rechazar">${meetIcon("close", 15)}</button>
+                      </div>
+                    </div>
+                  `,
+                )
+                .join("")}
+            </div>
+          `
+          : "";
+
+      const shareSectionHtml = isAdmin
+        ? `
+          <div class="vx-meet-access-block">
+            <button type="button" class="vx-meet-copy-row" data-meet-action="copy-direct-link">
+              ${meetIcon("link", 16)}
+              <span>Copiar enlace directo</span>
+            </button>
+            <button type="button" class="vx-meet-copy-row is-subtle" data-meet-action="copy-request-link">
+              ${meetIcon("copy", 16)}
+              <span>Copiar enlace (con permiso)</span>
+            </button>
+            ${
+              activeRoom?.passcode
+                ? `<div class="vx-meet-pass-row">
+                     <span class="vx-meet-pass-lbl">Contraseña</span>
+                     <code class="vx-meet-pass-val">${escapeHtml(activeRoom.passcode)}</code>
+                     <button type="button" class="vx-meet-mini-act" data-meet-action="copy-passcode" title="Copiar contraseña">${meetIcon("copy", 15)}</button>
+                   </div>`
+                : ""
+            }
+            <button type="button" class="vx-meet-close-room-btn" data-meet-action="close-room" data-room-id="${escapeHtml(activeCode)}">
+              ${meetIcon("power", 15)}
+              <span>Cerrar sala para todos</span>
+            </button>
+          </div>
+        `
+        : `
+          <button type="button" class="vx-meet-copy-row is-subtle" data-meet-action="copy-request-link">
+            ${meetIcon("link", 16)}
+            <span>Copiar enlace de solicitud</span>
+          </button>
+        `;
+
       const rowsHtml = participants
         .map((p) => {
           const isPin = pinnedUid === p.uid;
           const isBig = enlargedUid === p.uid;
           return `<div class="vx-meet-person-row">
             <div class="vx-meet-person-left">
-              <span class="vx-meet-person-av" style="--meet-col:${escapeHtml(p.topColor || "#10b981")}">${escapeHtml((p.name || "V").slice(0, 1).toUpperCase())}</span>
+              <span class="vx-meet-person-av" style="--meet-col:${escapeHtml(p.topColor || "#3c4043")}">${escapeHtml((p.name || "V").slice(0, 1).toUpperCase())}</span>
               <div class="vx-meet-person-info">
                 <div class="vx-meet-person-name">${escapeHtml(p.name)}${p.isSelf ? " (Tú)" : ""}</div>
                 <div class="vx-meet-person-sub">
@@ -1537,10 +2509,8 @@ export function createVaxurMeetingRoomController({
             <button type="button" class="vx-meet-icon-close" data-meet-action="close-drawer" aria-label="Cerrar">${meetIcon("close", 20)}</button>
           </div>
           <div class="vx-meet-drawer-body">
-            <button type="button" class="vx-meet-copy-row" data-meet-action="copy-invite">
-              ${meetIcon("copy", 17)}
-              <span>Copiar código de invitación (${escapeHtml(activeCode)})</span>
-            </button>
+            ${pendingSectionHtml}
+            ${shareSectionHtml}
             <div class="vx-meet-people-list">${rowsHtml}</div>
           </div>
         </aside>
@@ -1597,9 +2567,13 @@ export function createVaxurMeetingRoomController({
     `;
   }
 
+  // ── 4. Live Call Stage ─────────────────────────────────────────────────────
   function renderCall() {
+    const isAdmin = Boolean(isAdminFn?.());
     const participants = getAllParticipantsList();
     const count = participants.length;
+    const roomReqs = isAdmin ? pendingRequests.filter((r) => r.roomId === activeCode) : [];
+
     const effectiveFocusUid =
       enlargedUid && tileZoomScale >= 2
         ? enlargedUid
@@ -1636,6 +2610,20 @@ export function createVaxurMeetingRoomController({
       `;
     }
 
+    const knockBannerHtml =
+      isAdmin && roomReqs.length > 0
+        ? `
+          <div class="vx-meet-knock-toast" role="alert">
+            <div class="vx-meet-knock-toast-kicker">SOLICITUD DE ACCESO${roomReqs.length > 1 ? ` · +${roomReqs.length - 1}` : ""}</div>
+            <div class="vx-meet-knock-toast-msg"><strong>${escapeHtml(roomReqs[0].name)}</strong> pide permiso para entrar</div>
+            <div class="vx-meet-knock-toast-acts">
+              <button type="button" class="vx-meet-kt-approve" data-meet-action="approve-req" data-req-id="${escapeHtml(roomReqs[0].id)}">Admitir</button>
+              <button type="button" class="vx-meet-kt-deny" data-meet-action="deny-req" data-req-id="${escapeHtml(roomReqs[0].id)}">Rechazar</button>
+            </div>
+          </div>
+        `
+        : "";
+
     const reactionsPopoverHtml = reactionsOpen
       ? `<div class="vx-meet-react-pop">
            ${REACTION_EMOJIS.map((em) => `<button type="button" class="vx-meet-react-btn" data-meet-react="${em}">${em}</button>`).join("")}
@@ -1653,6 +2641,8 @@ export function createVaxurMeetingRoomController({
           ? "Vista: Foco (clic para cambiar)"
           : "Vista: Barra lateral (clic para cambiar)";
 
+    const roomLabel = activeRoom?.title || activeCode;
+
     detachLiveVideosBeforeRerender();
     rootEl.innerHTML = `
       <div class="vx-meet-shell">
@@ -1660,9 +2650,9 @@ export function createVaxurMeetingRoomController({
           <div class="vx-meet-top-left">
             <span class="vx-meet-timer" id="vx-meet-timer">${formatCallTimer(Date.now() - callStartedAtMs)}</span>
             <span class="vx-meet-top-sep">|</span>
-            <button type="button" class="vx-meet-code-link" data-meet-action="copy-invite" title="Copiar código e invitación">
-              <span>${escapeHtml(activeCode)}</span>
-              ${meetIcon("copy", 15)}
+            <button type="button" class="vx-meet-code-link" data-meet-action="${isAdmin ? "copy-direct-link" : "copy-request-link"}" title="${isAdmin ? "Copiar enlace directo" : "Copiar enlace de la sala"}">
+              <span>${escapeHtml(roomLabel)}</span>
+              ${meetIcon("link", 15)}
             </button>
           </div>
           <div class="vx-meet-top-right">
@@ -1681,6 +2671,7 @@ export function createVaxurMeetingRoomController({
         <div class="vx-meet-workspace">
           <div class="vx-meet-stage-area">
             ${stageHtml}
+            ${knockBannerHtml}
             <div class="vx-meet-reactions-layer" id="vx-meet-reactions-layer" aria-hidden="true"></div>
             ${captionsHtml}
           </div>
@@ -1717,7 +2708,7 @@ export function createVaxurMeetingRoomController({
             </button>
             <button type="button" class="vx-meet-ctrl ${sidePanel === "people" ? "is-live" : ""}" data-meet-action="toggle-people" title="Participantes (${count}/${MAX_MEETING_PARTICIPANTS})" aria-label="Participantes">
               ${meetIcon("users", 22)}
-              <i class="vx-meet-count-dot">${count}</i>
+              ${roomReqs.length > 0 ? `<i class="vx-meet-badge-dot">${roomReqs.length}</i>` : `<i class="vx-meet-count-dot">${count}</i>`}
             </button>
             <button type="button" class="vx-meet-ctrl ${sidePanel === "settings" ? "is-live" : ""}" data-meet-action="toggle-settings" title="Vista y dispositivos" aria-label="Vista y dispositivos">
               ${meetIcon("settings", 22)}
@@ -1739,6 +2730,8 @@ export function createVaxurMeetingRoomController({
     if (!openState) return;
     if (stage === "lobby") {
       renderLobby();
+    } else if (stage === "knock") {
+      renderKnock();
     } else {
       renderCall();
     }
@@ -1753,9 +2746,17 @@ export function createVaxurMeetingRoomController({
   });
 
   rootEl.addEventListener("input", (ev) => {
-    if (ev.target?.id === "vx-meet-code-input") {
+    const id = ev.target?.id;
+    if (id === "vx-meet-code-input") {
       lobbyCodeInput = ev.target.value;
       lobbyError = "";
+    } else if (id === "vx-meet-create-title") {
+      createTitleInput = ev.target.value;
+    } else if (id === "vx-meet-create-pass") {
+      createPassInput = ev.target.value;
+    } else if (id === "vx-meet-knock-pass-input") {
+      knockPassInput = ev.target.value;
+      knockError = "";
     }
   });
 
@@ -1784,13 +2785,42 @@ export function createVaxurMeetingRoomController({
   });
 
   rootEl.addEventListener("submit", async (ev) => {
-    if (ev.target?.id === "vx-meet-code-form") {
+    const formId = ev.target?.id;
+    if (formId === "vx-meet-code-form") {
       ev.preventDefault();
       const input = rootEl.querySelector("#vx-meet-code-input");
-      await joinMeetingWithCode(input?.value || lobbyCodeInput);
+      await joinByAccessCode(input?.value || lobbyCodeInput);
       return;
     }
-    if (ev.target?.id === "vx-meet-chat-form") {
+    if (formId === "vx-meet-create-form") {
+      ev.preventDefault();
+      const tEl = rootEl.querySelector("#vx-meet-create-title");
+      const pEl = rootEl.querySelector("#vx-meet-create-pass");
+      await createMeetingRoomAsAdmin({
+        title: tEl?.value || createTitleInput,
+        passcode: pEl?.value || createPassInput,
+      });
+      return;
+    }
+    if (formId === "vx-meet-knock-pass-form") {
+      ev.preventDefault();
+      const input = rootEl.querySelector("#vx-meet-knock-pass-input");
+      const entered = normalizeMeetingCode(input?.value || knockPassInput);
+      if (knockRoom && entered && normalizeMeetingCode(knockRoom.passcode) === entered) {
+        const occ = await checkRoomOccupancy(knockRoom.roomId);
+        if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+          knockStatus = "full";
+          render();
+          return;
+        }
+        await enterActiveCall(knockRoom, { cleanUrl: true });
+      } else {
+        knockError = "Contraseña incorrecta.";
+        render();
+      }
+      return;
+    }
+    if (formId === "vx-meet-chat-form") {
       ev.preventDefault();
       const input = rootEl.querySelector("#vx-meet-chat-input");
       const text = input?.value || "";
@@ -1800,18 +2830,6 @@ export function createVaxurMeetingRoomController({
   });
 
   rootEl.addEventListener("click", async (ev) => {
-    const presetBtn = ev.target.closest("[data-meet-preset]");
-    if (presetBtn) {
-      const code = normalizeMeetingCode(presetBtn.dataset.meetPreset);
-      lobbyCodeInput = code;
-      lobbyError = "";
-      render();
-      const occ = await checkRoomOccupancy(code);
-      lobbyOccupancy = occ.count;
-      render();
-      return;
-    }
-
     const layoutBtn = ev.target.closest("[data-meet-layout]");
     if (layoutBtn) {
       layoutMode = layoutBtn.dataset.meetLayout || "grid";
@@ -1836,22 +2854,150 @@ export function createVaxurMeetingRoomController({
       return;
     }
 
-    if (act === "gen-code") {
-      lobbyCodeInput = generateMeetingCode();
-      lobbyOccupancy = 0;
-      lobbyError = "";
+    if (act === "back-lobby") {
+      stopKnockListeners();
+      knockRoom = null;
+      knockStatus = "idle";
+      knockError = "";
+      stage = "lobby";
+      onRouteChange?.("/meet", { replace: true });
       render();
       return;
     }
 
-    if (act === "copy-invite") {
-      const code = normalizeMeetingCode(stage === "call" ? activeCode : lobbyCodeInput) || "VAXUR-HQ";
-      const inviteUrl = `${window.location.origin}/meet/${code}`;
+    if (act === "toggle-create") {
+      if (!isAdminFn?.()) return;
+      createPanelOpen = !createPanelOpen;
+      if (createPanelOpen && !createPassInput) {
+        createPassInput = generateMeetingCode("VXR");
+      }
+      render();
+      return;
+    }
+
+    if (act === "gen-create-pass") {
+      createPassInput = generateMeetingCode("VXR");
+      render();
+      return;
+    }
+
+    if (act === "admin-enter-room") {
+      const rId = actBtn.dataset.roomId;
+      const room = getMergedOpenRooms().find((r) => r.roomId === rId);
+      if (room && isAdminFn?.()) {
+        await enterActiveCall(room, { cleanUrl: true });
+      }
+      return;
+    }
+
+    if (act === "enter-approved-room") {
+      const rId = actBtn.dataset.roomId;
+      const room = getMergedOpenRooms().find((r) => r.roomId === rId);
+      if (room) {
+        const occ = await checkRoomOccupancy(room.roomId);
+        if (occ.count >= MAX_MEETING_PARTICIPANTS) {
+          lobbyError = `Sala completa (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS}).`;
+          render();
+          return;
+        }
+        await enterActiveCall(room, { cleanUrl: true });
+      }
+      return;
+    }
+
+    if (act === "open-pending-room") {
+      const rId = actBtn.dataset.roomId;
+      const room = getMergedOpenRooms().find((r) => r.roomId === rId);
+      if (room) openKnockScreen(room, { autoPending: true });
+      return;
+    }
+
+    if (act === "request-room") {
+      const rId = actBtn.dataset.roomId;
+      const room = getMergedOpenRooms().find((r) => r.roomId === rId);
+      if (room) await submitAccessRequest(room, "directory");
+      return;
+    }
+
+    if (act === "send-knock") {
+      if (knockRoom) await submitAccessRequest(knockRoom, "link");
+      return;
+    }
+
+    if (act === "cancel-knock") {
+      await cancelAccessRequest();
+      return;
+    }
+
+    if (act === "toggle-knock-pass") {
+      knockShowPassInput = !knockShowPassInput;
+      knockError = "";
+      render();
+      if (knockShowPassInput) rootEl.querySelector("#vx-meet-knock-pass-input")?.focus?.();
+      return;
+    }
+
+    if (act === "approve-req") {
+      await reviewAccessRequest(actBtn.dataset.reqId, "approved");
+      return;
+    }
+
+    if (act === "deny-req") {
+      await reviewAccessRequest(actBtn.dataset.reqId, "denied");
+      return;
+    }
+
+    if (act === "close-room") {
+      await closeMeetingRoomAsAdmin(actBtn.dataset.roomId || activeCode);
+      return;
+    }
+
+    if (act === "copy-room-direct") {
+      const rId = actBtn.dataset.roomId;
+      const room = getMergedOpenRooms().find((r) => r.roomId === rId);
+      if (room && isAdminFn?.()) {
+        const url = getDirectInviteUrl(room);
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast?.("Enlace de acceso directo copiado", 2400);
+        } catch {
+          showToast?.(url, 3200);
+        }
+      }
+      return;
+    }
+
+    if (act === "copy-direct-link") {
+      if (!isAdminFn?.() || !activeRoom) return;
+      const url = getDirectInviteUrl(activeRoom);
       try {
-        await navigator.clipboard.writeText(`Únete a VAXUR Meet · Código: ${code} · ${inviteUrl}`);
-        showToast?.(`Copiado: código ${code} y enlace`, 2600);
+        await navigator.clipboard.writeText(url);
+        showToast?.("Enlace de acceso directo copiado", 2400);
       } catch {
-        showToast?.(`Código de reunión: ${code}`, 2600);
+        showToast?.(url, 3200);
+      }
+      return;
+    }
+
+    if (act === "copy-request-link") {
+      const url = getRequestInviteUrl(activeRoom || { roomId: activeCode });
+      try {
+        await navigator.clipboard.writeText(url);
+        showToast?.("Enlace con solicitud de permiso copiado", 2400);
+      } catch {
+        showToast?.(url, 3200);
+      }
+      return;
+    }
+
+    if (act === "copy-passcode") {
+      const pass = activeRoom?.passcode || "";
+      if (!pass || !isAdminFn?.()) return;
+      try {
+        await navigator.clipboard.writeText(pass);
+        showToast?.(`Contraseña copiada: ${pass}`, 2400);
+      } catch {
+        showToast?.(`Contraseña: ${pass}`, 2800);
       }
       return;
     }
@@ -2028,6 +3174,7 @@ export function createVaxurMeetingRoomController({
     isOpen: () => openState,
     openLobby,
     close,
+    refresh,
     dispose: () => {
       if (openState) close({ pushUrl: false });
     },

@@ -453,16 +453,21 @@ function renderServerGateOverlay(reason, onlineOthersCount, extra = null) {
       : `En este momento hay ${onlineOthersCount} / ${cfg.maxOnlineUsers} usuarios activos en VAXUR HQ. Para proteger la estabilidad del servidor, el acceso está en espera hasta que se libere un hueco.`;
 
   serverGateEl.innerHTML = `
-    <div class="vx-ob-card vx-ob-card-sm vx-server-gate-card">
-      <div class="vx-login-mark">
-        <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
+    <div class="vx-brut-frame">
+      <div class="vx-brut-bar">
+        <div class="vx-brut-brand">
+          <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
+          <span>VAXUR HQ</span>
+        </div>
+        <span class="vx-brut-index">${escapeChatHtml(kicker)}</span>
       </div>
-      <div class="vx-login-kicker">${kicker}</div>
-      <h1 class="vx-login-title">${escapeChatHtml(title)}</h1>
-      <p class="vx-login-sub">${escapeChatHtml(subtitle)}</p>
-      <div class="vx-server-gate-actions">
-        <button type="button" class="vx-adm-btn is-primary" data-sg-action="retry">Reintentar acceso</button>
-        <button type="button" class="vx-adm-btn" data-sg-action="signout">Cerrar sesión</button>
+      <div class="vx-brut-main">
+        <h1 class="vx-brut-heading">${escapeChatHtml(title)}</h1>
+        <p class="vx-brut-sub">${escapeChatHtml(subtitle)}</p>
+        <div class="vx-brut-row-actions">
+          <button type="button" class="vx-brut-btn is-primary" data-sg-action="retry">Reintentar</button>
+          <button type="button" class="vx-brut-btn" data-sg-action="signout">Cerrar sesión</button>
+        </div>
       </div>
     </div>
   `;
@@ -474,26 +479,27 @@ let pendingWorldEntry = null;
 function completeAuthenticatedWorldEntry(entry) {
   if (!entry || !entry.user || !entry.profile) return;
   const { user, profile, error } = entry;
-  if (!hasCompletedOnboarding(user.uid)) {
+  const isMeetInvitePath = Boolean(window.location.pathname?.startsWith("/meet"));
+  if (!hasCompletedOnboarding(user.uid) && !isMeetInvitePath) {
     onboardingTour.startOnboardingForProfile(user, profile);
   } else {
     onboardingTour.enterDirectlyAsReturningUser(user, profile);
-    if (chatWrapEl) chatWrapEl.hidden = false;
-    if (!playedWorldEntryIntro) {
+    if (chatWrapEl) chatWrapEl.hidden = isMeetInvitePath;
+    if (!playedWorldEntryIntro && !isMeetInvitePath) {
       playedWorldEntryIntro = true;
       engine?.startIntroAnimation?.();
     }
     if (!initialRouteHydrated) {
       initialRouteHydrated = true;
       if (window.location.pathname && window.location.pathname !== "/") {
-        applyRouteFromLocation(window.location.pathname);
+        applyRouteFromLocation(window.location.pathname, window.location.search);
       }
     }
     if (error) {
       showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
     } else if (isCurrentUserAdmin() && activeServerConfig.maintenanceMode) {
       showToast("Modo mantenimiento ACTIVO · Acceso exclusivo de administrador", 4000);
-    } else {
+    } else if (!isMeetInvitePath) {
       showToast(`Bienvenido de nuevo, ${(profile.appearance?.name || profile.displayName || "").split(/\s+/)[0]}`, 3000);
     }
   }
@@ -699,7 +705,7 @@ function maybeAutoPurgeGeneralChat(retentionDays = 7) {
 function pushCampusRoute(path, { replace = false } = {}) {
   if (isOgCapture || suppressRoutePush || typeof window === "undefined") return;
   const clean = typeof path === "string" && path.startsWith("/") ? path : "/";
-  const current = window.location.pathname || "/";
+  const current = (window.location.pathname || "/") + (window.location.search || "");
   if (current === clean) return;
   try {
     if (replace) {
@@ -1367,12 +1373,19 @@ async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
 
   if (zoneLoaderEl && !isOgCapture) {
     zoneLoaderEl.innerHTML = `
-      <div class="vx-zone-loader-card">
-        <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-zone-loader-logo" />
-        <span class="vx-zone-loader-route">${escapeChatHtml(routePath)}</span>
-        <h2 class="vx-zone-loader-title">${escapeChatHtml(zoneTitle)}</h2>
-        <p class="vx-zone-loader-sub">${escapeChatHtml(zoneSub)}</p>
-        <div class="vx-zone-loader-track"><div class="vx-zone-loader-fill" id="vx-zone-fill"></div></div>
+      <div class="vx-brut-frame vx-brut-frame-loader">
+        <div class="vx-brut-bar">
+          <div class="vx-brut-brand">
+            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
+            <span>VAXUR HQ</span>
+          </div>
+          <span class="vx-brut-index">${escapeChatHtml(routePath.toUpperCase())}</span>
+        </div>
+        <div class="vx-brut-main">
+          <h2 class="vx-brut-heading">${escapeChatHtml(zoneTitle)}</h2>
+          <div class="vx-zone-loader-track"><div class="vx-zone-loader-fill" id="vx-zone-fill"></div></div>
+          <p class="vx-brut-meta">${escapeChatHtml(zoneSub)}</p>
+        </div>
       </div>
     `;
     zoneLoaderEl.hidden = false;
@@ -1557,7 +1570,7 @@ adminPanel = createAdminPanelController({
   showToast: (msg, ms = 3000) => showToast(msg, ms),
 });
 
-function openMeetingHall({ code = "", pushUrl = true } = {}) {
+function openMeetingHall({ code = "", directToken = "", pushUrl = true } = {}) {
   if (isOgCapture || serverGateReason) return;
   hoverCard.hidden = true;
   resetWalkJoystick();
@@ -1566,7 +1579,7 @@ function openMeetingHall({ code = "", pushUrl = true } = {}) {
   stationController?.close?.({ silentRoute: true });
   adminPanel?.close?.({ pushUrl: false });
   voiceManager?.leaveRoom?.(false);
-  meetingRoom?.openLobby?.({ code, pushUrl });
+  meetingRoom?.openLobby?.({ code, directToken, pushUrl });
 }
 
 meetingRoom = createVaxurMeetingRoomController({
@@ -1579,8 +1592,8 @@ meetingRoom = createVaxurMeetingRoomController({
       chatWrapEl.hidden = isOpen || isOgCapture || !currentUser || Boolean(serverGateReason);
     }
   },
-  onRouteChange(path) {
-    pushCampusRoute(path);
+  onRouteChange(path, opts) {
+    pushCampusRoute(path, opts);
   },
   showToast: (msg, ms = 3000) => showToast(msg, ms),
 });
@@ -1623,7 +1636,10 @@ adminBtn?.addEventListener("click", () => {
   adminPanel?.open?.({ tab: "users", pushUrl: true });
 });
 
-function applyRouteFromLocation(rawPath = window.location.pathname) {
+function applyRouteFromLocation(
+  rawPath = window.location.pathname,
+  rawSearch = window.location.search,
+) {
   if (isOgCapture || !currentUser || !currentProfile) return;
   const normalized = String(rawPath || "/").replace(/\/+$/, "") || "/";
   const parts = normalized.split("/").filter(Boolean);
@@ -1652,7 +1668,13 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
     adminPanel?.close?.({ pushUrl: false });
 
     if (parts[0] === "meet") {
-      openMeetingHall({ code: parts[1] || "", pushUrl: false });
+      let directToken = "";
+      try {
+        directToken = new URLSearchParams(rawSearch || "").get("k") || "";
+      } catch {
+        directToken = "";
+      }
+      openMeetingHall({ code: parts[1] || "", directToken, pushUrl: false });
       return;
     }
 
@@ -1690,7 +1712,7 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
 }
 
 window.addEventListener("popstate", () => {
-  applyRouteFromLocation(window.location.pathname);
+  applyRouteFromLocation(window.location.pathname, window.location.search);
 });
 
 avatarDialog?.addEventListener("close", () => {
@@ -2319,6 +2341,7 @@ if (isOgCapture) {
       evaluateServerAccessGate({ logBlock: false });
       if (selectedRemotePeer) renderPlayerInteractionCard();
       adminPanel?.refresh?.();
+      meetingRoom?.refresh?.();
     });
 
     syncAdminTelemetrySubscriptions();
