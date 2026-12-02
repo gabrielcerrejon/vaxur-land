@@ -25,6 +25,7 @@ import {
 import {
   grantExplorerXp,
   isAdminUser,
+  kickUserAsAdmin,
   purgeExpiredGeneralChatMessages,
   recordConnectionEvent,
   saveUserProfile,
@@ -37,6 +38,7 @@ import {
   subscribeLivePresenceMonitor,
   subscribeRoomChatMessages,
   subscribeUserRoles,
+  unkickUserAsAdmin,
   updateLivePresence,
 } from "./firebase_profile.js";
 
@@ -353,6 +355,8 @@ let joyPointerId = null;
 let currentUser = null;
 let currentProfile = null;
 let userRolesMap = new Map();
+let userModerationMap = new Map();
+let kickExpiryTimer = null;
 let unsubUserRoles = null;
 let unsubLivePresenceMonitor = null;
 let unsubConnectionLogs = null;
@@ -360,7 +364,7 @@ let livePresenceEntries = [];
 let connectionLogEntries = [];
 let activeServerConfig = getServerConfig();
 let sessionAdmitted = false;
-let serverGateReason = null; // null | "maintenance" | "capacity"
+let serverGateReason = null; // null | "maintenance" | "capacity" | "kicked"
 let lastBlockedLogReason = "";
 let suppressRoutePush = false;
 let initialRouteHydrated = false;
@@ -399,7 +403,24 @@ function computeTrueOnlineCount({ excludeSelf = false } = {}) {
   return activeUids.size;
 }
 
-function renderServerGateOverlay(reason, onlineOthersCount) {
+function getActiveKickForUid(uid) {
+  if (!uid || !userModerationMap) return null;
+  const mod =
+    typeof userModerationMap.get === "function"
+      ? userModerationMap.get(uid)
+      : userModerationMap[uid];
+  if (!mod) return null;
+  const untilMs = Number(mod.kickUntilMs) || 0;
+  if (untilMs <= Date.now()) return null;
+  return {
+    kickUntilMs: untilMs,
+    minsLeft: Math.max(1, Math.ceil((untilMs - Date.now()) / 60_000)),
+    reason: mod.kickReason || "Expulsado temporalmente por un administrador.",
+    kickedBy: mod.kickedBy || "",
+  };
+}
+
+function renderServerGateOverlay(reason, onlineOthersCount, extra = null) {
   if (!serverGateEl) return;
   if (!reason || isOgCapture) {
     serverGateEl.hidden = true;
@@ -410,19 +431,29 @@ function renderServerGateOverlay(reason, onlineOthersCount) {
   document.body.dataset.serverGate = "1";
   const cfg = activeServerConfig;
   const isMaint = reason === "maintenance";
-  const title = isMaint
-    ? "VAXUR HQ en mantenimiento"
-    : "Campus al máximo de aforo";
-  const subtitle = isMaint
-    ? cfg.maintenanceMessage
-    : `En este momento hay ${onlineOthersCount} / ${cfg.maxOnlineUsers} usuarios activos en VAXUR HQ. Para proteger la estabilidad del servidor, el acceso está en espera hasta que se libere un hueco.`;
+  const isKicked = reason === "kicked";
+  const kicker = isKicked
+    ? "ACCESO RESTRINGIDO"
+    : isMaint
+      ? "MANTENIMIENTO ACTIVO"
+      : "CONTROL DE AFORO";
+  const title = isKicked
+    ? "Has sido expulsado de VAXUR HQ"
+    : isMaint
+      ? "VAXUR HQ en mantenimiento"
+      : "Campus al máximo de aforo";
+  const subtitle = isKicked
+    ? `${extra?.reason || "Expulsado temporalmente por un administrador."}${extra?.minsLeft ? ` · Podrás volver a entrar en ~${extra.minsLeft} min (o cuando un administrador te readmita).` : ""}`
+    : isMaint
+      ? cfg.maintenanceMessage
+      : `En este momento hay ${onlineOthersCount} / ${cfg.maxOnlineUsers} usuarios activos en VAXUR HQ. Para proteger la estabilidad del servidor, el acceso está en espera hasta que se libere un hueco.`;
 
   serverGateEl.innerHTML = `
     <div class="vx-ob-card vx-ob-card-sm vx-server-gate-card">
       <div class="vx-login-mark">
         <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-login-logo" />
       </div>
-      <div class="vx-login-kicker">${isMaint ? "MANTENIMIENTO ACTIVO" : "CONTROL DE AFORO"}</div>
+      <div class="vx-login-kicker">${kicker}</div>
       <h1 class="vx-login-title">${escapeChatHtml(title)}</h1>
       <p class="vx-login-sub">${escapeChatHtml(subtitle)}</p>
       <div class="vx-server-gate-actions">
@@ -465,6 +496,11 @@ function completeAuthenticatedWorldEntry(entry) {
 }
 
 function evaluateServerAccessGate({ logBlock = true } = {}) {
+  if (kickExpiryTimer) {
+    clearTimeout(kickExpiryTimer);
+    kickExpiryTimer = null;
+  }
+
   if (isOgCapture || !currentUser || !currentProfile) {
     serverGateReason = null;
     pendingWorldEntry = null;
@@ -473,7 +509,7 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     return;
   }
 
-  // Administrators always bypass maintenance mode and capacity caps
+  // Administrators always bypass maintenance mode, kicks, and capacity caps
   if (isCurrentUserAdmin()) {
     serverGateReason = null;
     sessionAdmitted = true;
@@ -485,6 +521,23 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
       pendingWorldEntry = null;
       completeAuthenticatedWorldEntry(entry);
     }
+    return;
+  }
+
+  const activeKick = getActiveKickForUid(currentUser.uid);
+  if (activeKick) {
+    serverGateReason = "kicked";
+    sessionAdmitted = false;
+    mpClient?.setTrafficGateBlocked?.(true);
+    void mpClient?.markOfflineGracefully?.();
+    voiceManager?.leaveRoom?.(false);
+    if (chatWrapEl) chatWrapEl.hidden = true;
+    renderServerGateOverlay("kicked", 0, activeKick);
+    const msLeft = Math.max(1200, Math.min(2_147_000_000, activeKick.kickUntilMs - Date.now() + 500));
+    kickExpiryTimer = setTimeout(() => {
+      kickExpiryTimer = null;
+      evaluateServerAccessGate({ logBlock: false });
+    }, msLeft);
     return;
   }
 
@@ -566,9 +619,11 @@ serverGateEl?.addEventListener("click", async (ev) => {
     evaluateServerAccessGate({ logBlock: false });
     if (serverGateReason) {
       showToast(
-        serverGateReason === "maintenance"
-          ? "El modo mantenimiento sigue activo"
-          : "Aforo completo por ahora · Te avisaremos al liberarse un hueco",
+        serverGateReason === "kicked"
+          ? "Tu expulsión temporal sigue activa"
+          : serverGateReason === "maintenance"
+            ? "El modo mantenimiento sigue activo"
+            : "Aforo completo por ahora · Te avisaremos al liberarse un hueco",
         2600,
       );
     }
@@ -1285,7 +1340,7 @@ async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
   const routePath = sec ? sec.route : "/";
   const zoneTitle = sec ? sec.name.toUpperCase() : "VAXUR HQ · CAMPUS";
   const zoneSub = sec
-    ? `Cargando zona ${routePath} · Sincronizando pupitres y espacio de trabajo…`
+    ? `Cargando zona ${routePath} · Sincronizando tareas y espacio de trabajo…`
     : "Regresando al campus exterior · VAXUR HQ…";
 
   if (zoneLoaderEl && !isOgCapture) {
@@ -1405,6 +1460,7 @@ adminPanel = createAdminPanelController({
   getConnectionLogs: () => connectionLogEntries,
   getTransportTelemetry: () => mpClient?.getTransportTelemetry?.() || {},
   getUserRolesMap: () => userRolesMap,
+  getUserModerationMap: () => userModerationMap,
   async onSetUserRole(uid, nextRole) {
     const res = await setUserRoleAsAdmin(uid, nextRole, currentUser?.uid || "");
     if (res?.ok) {
@@ -1412,6 +1468,35 @@ adminPanel = createAdminPanelController({
       nextMap.set(uid, nextRole);
       userRolesMap = nextMap;
       syncProfileButtonUI(currentProfile);
+      adminPanel?.refresh?.();
+    }
+    return res;
+  },
+  async onKickUser(uid, { reason = "", durationMinutes = 15 } = {}) {
+    const adminName =
+      currentProfile?.appearance?.name || currentProfile?.displayName || currentUser?.email || "ADMIN";
+    const res = await kickUserAsAdmin(uid, { reason, durationMinutes, adminName });
+    if (res?.ok) {
+      const nextMod = userModerationMap instanceof Map ? new Map(userModerationMap) : new Map();
+      nextMod.set(uid, {
+        uid,
+        kickedAtMs: res.kickedAtMs,
+        kickUntilMs: res.kickUntilMs,
+        kickReason: res.kickReason,
+        kickedBy: res.kickedBy,
+      });
+      userModerationMap = nextMod;
+      engine?.removeRemotePlayer?.(uid);
+      adminPanel?.refresh?.();
+    }
+    return res;
+  },
+  async onUnkickUser(uid) {
+    const res = await unkickUserAsAdmin(uid);
+    if (res?.ok) {
+      const nextMod = userModerationMap instanceof Map ? new Map(userModerationMap) : new Map();
+      nextMod.delete(uid);
+      userModerationMap = nextMod;
       adminPanel?.refresh?.();
     }
     return res;
@@ -1813,6 +1898,16 @@ function renderPlayerInteractionCard() {
       ? `<button type="button" class="vx-player-card-btn" data-pc-action="join-room" data-room-id="${escapeChatHtml(roomId)}">Ir a su sala</button>`
       : "";
 
+  const targetRole = targetUid ? userRolesMap?.get?.(targetUid) : "user";
+  const canAdminKick =
+    isCurrentUserAdmin() &&
+    Boolean(targetUid) &&
+    targetUid !== currentUser?.uid &&
+    targetRole !== "admin";
+  const kickBtnHtml = canAdminKick
+    ? `<button type="button" class="vx-player-card-btn is-danger" data-pc-action="kick">Expulsar</button>`
+    : "";
+
   const statusPillHtml = isOffline
     ? `<span class="vx-pc-offline-pill" title="Desconectado en esta posición">⊘ OFFLINE</span>`
     : `<span class="vx-pc-online-pill">● EN LÍNEA</span>`;
@@ -1839,6 +1934,7 @@ function renderPlayerInteractionCard() {
       ${dmBtnHtml}
       ${isOffline ? "" : `<button type="button" class="vx-player-card-btn" data-pc-action="wave">Saludar 👋</button>`}
       ${joinRoomBtnHtml}
+      ${kickBtnHtml}
     </div>
   `;
   playerCardEl.hidden = false;
@@ -1875,6 +1971,33 @@ playerCardEl?.addEventListener("click", async (ev) => {
     const roomId = btn.dataset.roomId;
     closePlayerInteractionCard();
     if (roomId) void navigateToCampusZone(roomId, { pushUrl: true });
+    return;
+  }
+  if (action === "kick") {
+    const targetUid = selectedRemotePeer.uid;
+    const handle = selectedRemotePeer.name || "Usuario";
+    if (!targetUid || !isCurrentUserAdmin()) return;
+    const reasonInput = window.prompt(
+      `¿Expulsar a ${handle} de VAXUR HQ (15 min)?\nMotivo opcional:`,
+      "Expulsado temporalmente por administración",
+    );
+    if (reasonInput === null) return;
+    btn.disabled = true;
+    const adminName =
+      currentProfile?.appearance?.name || currentProfile?.displayName || currentUser?.email || "ADMIN";
+    const res = await kickUserAsAdmin(targetUid, {
+      reason: reasonInput.trim(),
+      durationMinutes: 15,
+      adminName,
+    });
+    if (res?.ok) {
+      engine?.removeRemotePlayer?.(targetUid);
+      closePlayerInteractionCard();
+      showToast(`${handle} expulsado de VAXUR HQ`, 3000);
+    } else {
+      btn.disabled = false;
+      showToast(res?.error || "No se pudo expulsar al usuario.", 3000);
+    }
     return;
   }
   if (action === "add") {
@@ -2086,7 +2209,12 @@ if (isOgCapture) {
         unsubConnectionLogs();
         unsubConnectionLogs = null;
       }
+      if (kickExpiryTimer) {
+        clearTimeout(kickExpiryTimer);
+        kickExpiryTimer = null;
+      }
       userRolesMap = new Map();
+      userModerationMap = new Map();
       livePresenceEntries = [];
       connectionLogEntries = [];
       roomChatMessages = [];
@@ -2125,10 +2253,12 @@ if (isOgCapture) {
       unsubUserRoles();
       unsubUserRoles = null;
     }
-    unsubUserRoles = subscribeUserRoles((roles) => {
+    unsubUserRoles = subscribeUserRoles((roles, moderation) => {
       userRolesMap = roles instanceof Map ? roles : new Map();
+      userModerationMap = moderation instanceof Map ? moderation : new Map();
       syncProfileButtonUI(currentProfile);
       evaluateServerAccessGate({ logBlock: false });
+      if (selectedRemotePeer) renderPlayerInteractionCard();
       adminPanel?.refresh?.();
     });
 

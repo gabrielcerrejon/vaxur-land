@@ -424,17 +424,29 @@ export function subscribeUserRoles(callback) {
   return onSnapshot(
     q,
     (snap) => {
-      const map = new Map();
+      const rolesMap = new Map();
+      const moderationMap = new Map();
       snap.forEach((docSnap) => {
         const d = docSnap.data() || {};
         const uid = String(d.uid || docSnap.id);
         const role = d.role === "admin" ? "admin" : "user";
-        map.set(uid, role);
+        rolesMap.set(uid, role);
+        const kickedAtMs = Number(d.kickedAtMs) || 0;
+        const kickUntilMs = Number(d.kickUntilMs) || 0;
+        if (kickedAtMs > 0 || kickUntilMs > 0) {
+          moderationMap.set(uid, {
+            uid,
+            kickedAtMs,
+            kickUntilMs,
+            kickReason: typeof d.kickReason === "string" ? d.kickReason.trim().slice(0, 160) : "",
+            kickedBy: typeof d.kickedBy === "string" ? d.kickedBy.trim().slice(0, 64) : "",
+          });
+        }
       });
-      callback(map);
+      callback(rolesMap, moderationMap);
     },
     () => {
-      callback(new Map());
+      callback(new Map(), new Map());
     },
   );
 }
@@ -444,15 +456,94 @@ export async function setUserRoleAsAdmin(targetUid, nextRole = "user") {
   if (!user?.uid || !targetUid) return { ok: false, error: "Sesión no válida." };
   const role = nextRole === "admin" ? "admin" : "user";
   try {
-    await setDoc(doc(db, "userRoles", String(targetUid)), {
-      uid: String(targetUid),
-      role,
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, "userRoles", String(targetUid)),
+      {
+        uid: String(targetUid),
+        role,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
     return { ok: true, role };
   } catch (err) {
     handleFirestoreError(err, OperationType.WRITE, `userRoles/${targetUid}`);
     return { ok: false, error: "Sin permisos en Firestore para modificar roles." };
+  }
+}
+
+export async function kickUserAsAdmin(
+  targetUid,
+  { reason = "", durationMinutes = 15, adminName = "" } = {},
+) {
+  const user = auth.currentUser;
+  if (!user?.uid || !targetUid) return { ok: false, error: "Sesión no válida." };
+  const cleanUid = String(targetUid).trim();
+  if (cleanUid === user.uid) return { ok: false, error: "No puedes expulsarte a ti mismo." };
+  const mins = Math.max(1, Math.min(1440, Math.round(Number(durationMinutes) || 15)));
+  const now = Date.now();
+  const kickUntilMs = now + mins * 60_000;
+  const cleanReason =
+    clampStr(reason, 160, "") || "Expulsado temporalmente por un administrador.";
+  const cleanBy = clampStr(adminName || user.displayName || user.email || "Admin", 64, "Admin");
+  try {
+    await setDoc(
+      doc(db, "userRoles", cleanUid),
+      {
+        uid: cleanUid,
+        role: "user",
+        kickedAtMs: now,
+        kickUntilMs,
+        kickReason: cleanReason,
+        kickedBy: cleanBy,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    // Remove their active livePresence document immediately so their avatar vanishes for all users
+    try {
+      await deleteDoc(doc(db, "livePresence", cleanUid));
+    } catch {
+      // Non-fatal if already offline
+    }
+    return {
+      ok: true,
+      kickedAtMs: now,
+      kickUntilMs,
+      kickReason: cleanReason,
+      kickedBy: cleanBy,
+    };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `userRoles/${cleanUid}`);
+    return {
+      ok: false,
+      error: "Sin permisos en Firestore para expulsar usuarios. Publica firestore.rules.",
+    };
+  }
+}
+
+export async function unkickUserAsAdmin(targetUid) {
+  const user = auth.currentUser;
+  if (!user?.uid || !targetUid) return { ok: false, error: "Sesión no válida." };
+  const cleanUid = String(targetUid).trim();
+  try {
+    await setDoc(
+      doc(db, "userRoles", cleanUid),
+      {
+        uid: cleanUid,
+        role: "user",
+        kickedAtMs: 0,
+        kickUntilMs: 0,
+        kickReason: "",
+        kickedBy: "",
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return { ok: true };
+  } catch (err) {
+    handleFirestoreError(err, OperationType.WRITE, `userRoles/${cleanUid}`);
+    return { ok: false, error: "No se pudo readmitir al usuario." };
   }
 }
 

@@ -78,6 +78,7 @@ export function createWorkspaceUI({
   let activeChatPeer = null; // { uid, handle }
   let friendsDrawerOpen = false;
   let friendsTab = "friends"; // "friends" | "directory"
+  let friendsFilter = "all"; // "all" | "online" | "working"
   let friendsSearchQuery = "";
 
   let voiceSnapshot = null;
@@ -258,25 +259,54 @@ export function createWorkspaceUI({
     return raw.toUpperCase();
   }
 
+  function formatLastSeenShort(ms) {
+    const ts = Number(ms) || 0;
+    if (!ts) return "Desconectado";
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 60) return "Hace instantes";
+    const mins = Math.floor(diffSec / 60);
+    if (mins < 60) return `Hace ${mins}m`;
+    const hrs = Math.floor(mins / 60);
+    if (hrs < 24) return `Hace ${hrs}h`;
+    return `Hace ${Math.floor(hrs / 24)}d`;
+  }
+
   function formatPresenceMeta(p) {
-    if (!p) return { statusText: "Desconectado", workText: "", roomId: "" };
-    if (!p.online) return { statusText: "Desconectado", workText: "", roomId: "" };
-    const officeName = p.currentRoomId ? OFFICE_LABELS[p.currentRoomId] || p.currentRoomId : "VAXUR HQ";
+    if (!p) return { statusText: "Desconectado", workText: "", roomId: "", isWorking: false };
+    if (!p.online) {
+      const lastRoom = p.lastRoomId ? OFFICE_LABELS[p.lastRoomId] || p.lastRoomId : "";
+      const seenText = formatLastSeenShort(p.lastSeenMs);
+      return {
+        statusText: lastRoom ? `${seenText} · ${lastRoom}` : seenText,
+        workText: p.lastTaskTitle ? `Última tarea: ${p.lastTaskTitle}` : "",
+        roomId: "",
+        isWorking: false,
+      };
+    }
+    const officeName = p.currentRoomId ? OFFICE_LABELS[p.currentRoomId] || p.currentRoomId : "Campus exterior";
     if (p.activeTaskTitle) {
       const sinceSec = p.workingSinceMs > 0 ? Math.max(0, Math.floor((Date.now() - p.workingSinceMs) / 1000)) : 0;
       const keyPrefix = p.activeTaskKey ? `${p.activeTaskKey} · ` : "";
       const timeSuffix = sinceSec > 0 ? ` (${formatShortDuration(sinceSec)})` : "";
       return {
         statusText: `En ${officeName}`,
-        workText: `Trabajando en ${keyPrefix}${p.activeTaskTitle}${timeSuffix}`,
+        workText: `Tarea: ${keyPrefix}${p.activeTaskTitle}${timeSuffix}`,
         roomId: p.currentRoomId,
+        isWorking: true,
       };
     }
     return {
       statusText: `En línea · ${officeName}`,
       workText: "",
       roomId: p.currentRoomId,
+      isWorking: false,
     };
+  }
+
+  function matchesStatusFilter(p) {
+    if (friendsFilter === "online") return Boolean(p?.online);
+    if (friendsFilter === "working") return Boolean(p?.online && p?.activeTaskTitle);
+    return true;
   }
 
   function renderFriendsDrawer() {
@@ -294,8 +324,8 @@ export function createWorkspaceUI({
     // Direct 1-to-1 Internal Chat View
     if (activeChatPeer?.uid) {
       const peerProfile = profileMap.get(activeChatPeer.uid);
-      const peerHandle = peerProfile?.handle || activeChatPeer.handle || "Miembro VAXUR";
-      const peerOnline = Boolean(peerProfile?.online);
+      const peerHandle = peerProfile?.handle || activeChatPeer.handle || "Compañero VAXUR";
+      const peerMeta = formatPresenceMeta(peerProfile);
       const pairId = myUid ? buildPairId(myUid, activeChatPeer.uid) : "";
       const threadMsgs = directMessages.filter((m) => m.pairId === pairId);
 
@@ -321,13 +351,20 @@ export function createWorkspaceUI({
       friendsDrawerEl.innerHTML = `
         <div class="vx-drawer-head">
           <div class="vx-dm-head-left">
-            <button type="button" class="vx-mini-btn is-ghost" data-friend-action="chat-back">← Equipo</button>
+            <button type="button" class="vx-mini-btn is-ghost" data-friend-action="chat-back">← Compañeros</button>
             <div>
               <h3 class="vx-drawer-title">${escapeHtml(peerHandle)}</h3>
-              <p class="vx-drawer-sub">${peerOnline ? "En línea ahora" : "Desconectado"}</p>
+              <p class="vx-drawer-sub">${escapeHtml(peerMeta.statusText)}</p>
             </div>
           </div>
-          <button type="button" class="vx-icon-close" data-drawer-close aria-label="Cerrar">×</button>
+          <div class="vx-dm-head-right">
+            ${
+              peerMeta.roomId
+                ? `<button type="button" class="vx-mini-btn is-primary" data-friend-action="join-office" data-office-id="${escapeHtml(peerMeta.roomId)}">Ir</button>`
+                : ""
+            }
+            <button type="button" class="vx-icon-close" data-drawer-close aria-label="Cerrar">×</button>
+          </div>
         </div>
         <div class="vx-dm-thread" id="vx-dm-thread">${msgsHtml}</div>
         <form id="vx-dm-form" class="vx-dm-form" autocomplete="off">
@@ -340,6 +377,8 @@ export function createWorkspaceUI({
       return;
     }
 
+    const totalOnline = directoryProfiles.filter((p) => p.online).length;
+    const totalWorking = directoryProfiles.filter((p) => p.online && p.activeTaskTitle).length;
     let bodyHtml = "";
 
     if (friendsTab === "friends") {
@@ -350,12 +389,12 @@ export function createWorkspaceUI({
                <div class="vx-friends-section-title">Solicitudes recibidas (${friendsState.incoming.length})</div>
                ${friendsState.incoming
                  .map(
-                   (req) => `<div class="vx-friend-card">
+                   (req) => `<div class="vx-friend-card is-request">
                      <div class="vx-friend-main">
                        <span class="vx-friend-avatar">${escapeHtml((req.fromHandle || "V").slice(0, 1).toUpperCase())}</span>
                        <div class="vx-friend-info">
-                         <strong>${escapeHtml(req.fromHandle || "Miembro VAXUR")}</strong>
-                         <span class="vx-friend-sub">Quiere conectar contigo</span>
+                         <strong>${escapeHtml(req.fromHandle || "Compañero VAXUR")}</strong>
+                         <span class="vx-friend-sub">Quiere añadirte como compañero</span>
                        </div>
                      </div>
                      <div class="vx-friend-actions">
@@ -368,7 +407,7 @@ export function createWorkspaceUI({
              </div>`
           : "";
 
-      // Accepted team connections sorted by online status
+      // Accepted companions sorted by working -> online -> lastSeen
       const enrichedFriends = friendsState.friendships
         .map((f) => ({
           ...f,
@@ -381,8 +420,24 @@ export function createWorkspaceUI({
             topColor: "#00e599",
           },
         }))
-        .filter((f) => !qLower || (f.profile.handle || "").toLowerCase().includes(qLower))
-        .sort((a, b) => Number(Boolean(b.profile.online)) - Number(Boolean(a.profile.online)));
+        .filter((f) => matchesStatusFilter(f.profile))
+        .filter((f) => {
+          if (!qLower) return true;
+          return (
+            (f.profile.handle || "").toLowerCase().includes(qLower) ||
+            (f.profile.division || "").toLowerCase().includes(qLower) ||
+            (f.profile.activeTaskTitle || "").toLowerCase().includes(qLower)
+          );
+        })
+        .sort((a, b) => {
+          if (Boolean(a.profile.online) !== Boolean(b.profile.online)) {
+            return a.profile.online ? -1 : 1;
+          }
+          if (Boolean(a.profile.activeTaskTitle) !== Boolean(b.profile.activeTaskTitle)) {
+            return a.profile.activeTaskTitle ? -1 : 1;
+          }
+          return (b.profile.lastSeenMs || 0) - (a.profile.lastSeenMs || 0);
+        });
 
       const friendsListHtml =
         enrichedFriends.length > 0
@@ -390,7 +445,7 @@ export function createWorkspaceUI({
               .map((f) => {
                 const p = f.profile;
                 const meta = formatPresenceMeta(p);
-                return `<div class="vx-friend-card">
+                return `<div class="vx-friend-card ${p.online ? "is-live" : ""}">
                   <div class="vx-friend-main">
                     <span class="vx-friend-avatar" style="--avatar-col:${escapeHtml(p.topColor || "#00e599")}">
                       ${escapeHtml((p.handle || "V").slice(0, 1).toUpperCase())}
@@ -402,7 +457,7 @@ export function createWorkspaceUI({
                         <span class="vx-friend-lvl">${escapeHtml(formatDivisionTag(p.division))}</span>
                       </div>
                       <span class="vx-friend-sub">${escapeHtml(meta.statusText)}</span>
-                      ${meta.workText ? `<span class="vx-friend-task">${escapeHtml(meta.workText)}</span>` : ""}
+                      ${meta.workText ? `<span class="vx-friend-task ${meta.isWorking ? "is-active" : ""}">${escapeHtml(meta.workText)}</span>` : ""}
                     </div>
                   </div>
                   <div class="vx-friend-actions">
@@ -412,12 +467,16 @@ export function createWorkspaceUI({
                         ? `<button type="button" class="vx-mini-btn is-primary" data-friend-action="join-office" data-office-id="${escapeHtml(meta.roomId)}">Ir</button>`
                         : ""
                     }
-                    <button type="button" class="vx-mini-btn is-ghost" data-friend-action="remove" data-pair-id="${escapeHtml(f.pairId)}" title="Eliminar conexión">×</button>
+                    <button type="button" class="vx-mini-btn is-ghost" data-friend-action="remove" data-pair-id="${escapeHtml(f.pairId)}" title="Quitar compañero">×</button>
                   </div>
                 </div>`;
               })
               .join("")
-          : `<div class="vx-friends-empty">Aún no tienes conexiones añadidas. Explora el <strong>Directorio HQ</strong> para conectar con el equipo.</div>`;
+          : `<div class="vx-friends-empty">${
+              friendsFilter !== "all" || qLower
+                ? "Ningún compañero coincide con este filtro."
+                : "Aún no tienes compañeros añadidos. Abre <strong>Directorio HQ</strong> para conectar con el equipo."
+            }</div>`;
 
       // Outgoing requests
       const outgoingHtml =
@@ -428,7 +487,7 @@ export function createWorkspaceUI({
                  .map(
                    (req) => `<div class="vx-friend-card is-compact">
                      <div class="vx-friend-info">
-                       <strong>${escapeHtml(req.toHandle || "Miembro VAXUR")}</strong>
+                       <strong>${escapeHtml(req.toHandle || "Compañero VAXUR")}</strong>
                        <span class="vx-friend-sub">Pendiente de respuesta</span>
                      </div>
                      <button type="button" class="vx-mini-btn" data-friend-action="cancel" data-req-id="${escapeHtml(req.id)}">Cancelar</button>
@@ -441,26 +500,28 @@ export function createWorkspaceUI({
       bodyHtml = `
         ${incomingHtml}
         <div class="vx-friends-section">
-          <div class="vx-friends-section-title">Tu equipo conectado (${enrichedFriends.length})</div>
+          <div class="vx-friends-section-title">Tus compañeros (${enrichedFriends.length})</div>
           ${friendsListHtml}
         </div>
         ${outgoingHtml}
       `;
     } else {
-      // Online Directory tab — live status & active GitHub/Linear task for all members
-      const filteredDir = directoryProfiles.filter((p) => {
-        if (!qLower) return true;
-        return (
-          (p.handle || "").toLowerCase().includes(qLower) ||
-          (p.division || "").toLowerCase().includes(qLower) ||
-          (p.activeTaskTitle || "").toLowerCase().includes(qLower)
-        );
-      });
+      // Online Directory tab — live status & active task for all members
+      const filteredDir = directoryProfiles
+        .filter((p) => matchesStatusFilter(p))
+        .filter((p) => {
+          if (!qLower) return true;
+          return (
+            (p.handle || "").toLowerCase().includes(qLower) ||
+            (p.division || "").toLowerCase().includes(qLower) ||
+            (p.activeTaskTitle || "").toLowerCase().includes(qLower)
+          );
+        });
 
       bodyHtml =
         filteredDir.length > 0
           ? `<div class="vx-friends-section">
-              <div class="vx-friends-section-title">Equipo en VAXUR HQ (${filteredDir.filter((p) => p.online).length} en línea)</div>
+              <div class="vx-friends-section-title">Todos en VAXUR HQ (${filteredDir.filter((p) => p.online).length} en línea)</div>
               ${filteredDir
                 .map((p) => {
                   const isMe = p.uid === myUid;
@@ -473,7 +534,7 @@ export function createWorkspaceUI({
                   if (isMe) {
                     actionBtn = `<span class="vx-self-tag">Tú</span>`;
                   } else if (isFriend) {
-                    actionBtn = `<button type="button" class="vx-mini-btn" data-friend-action="chat" data-target-uid="${escapeHtml(p.uid)}" data-target-handle="${escapeHtml(p.handle)}">Chat</button>`;
+                    actionBtn = `<span class="vx-self-tag is-friend">✓ Compañero</span>`;
                   } else if (isPendingOut) {
                     actionBtn = `<span class="vx-self-tag">Enviada</span>`;
                   } else if (isPendingIn) {
@@ -482,10 +543,10 @@ export function createWorkspaceUI({
                       ? `<button type="button" class="vx-mini-btn is-primary" data-friend-action="accept" data-req-id="${escapeHtml(req.id)}">Aceptar</button>`
                       : "";
                   } else {
-                    actionBtn = `<button type="button" class="vx-mini-btn" data-friend-action="add" data-target-uid="${escapeHtml(p.uid)}">+ Conectar</button>`;
+                    actionBtn = `<button type="button" class="vx-mini-btn is-primary" data-friend-action="add" data-target-uid="${escapeHtml(p.uid)}">+ Añadir</button>`;
                   }
 
-                  return `<div class="vx-friend-card">
+                  return `<div class="vx-friend-card ${p.online ? "is-live" : ""}">
                     <div class="vx-friend-main">
                       <span class="vx-friend-avatar" style="--avatar-col:${escapeHtml(p.topColor || "#00e599")}">
                         ${escapeHtml((p.handle || "V").slice(0, 1).toUpperCase())}
@@ -497,10 +558,15 @@ export function createWorkspaceUI({
                           <span class="vx-friend-lvl">${escapeHtml(formatDivisionTag(p.division))}</span>
                         </div>
                         <span class="vx-friend-sub">${escapeHtml(meta.statusText)}</span>
-                        ${meta.workText ? `<span class="vx-friend-task">${escapeHtml(meta.workText)}</span>` : ""}
+                        ${meta.workText ? `<span class="vx-friend-task ${meta.isWorking ? "is-active" : ""}">${escapeHtml(meta.workText)}</span>` : ""}
                       </div>
                     </div>
                     <div class="vx-friend-actions">
+                      ${
+                        !isMe
+                          ? `<button type="button" class="vx-mini-btn" data-friend-action="chat" data-target-uid="${escapeHtml(p.uid)}" data-target-handle="${escapeHtml(p.handle)}">Chat</button>`
+                          : ""
+                      }
                       ${
                         !isMe && meta.roomId
                           ? `<button type="button" class="vx-mini-btn is-ghost" data-friend-action="join-office" data-office-id="${escapeHtml(meta.roomId)}">Ir</button>`
@@ -512,27 +578,32 @@ export function createWorkspaceUI({
                 })
                 .join("")}
             </div>`
-          : `<div class="vx-friends-empty">No se encontraron miembros con ese filtro.</div>`;
+          : `<div class="vx-friends-empty">No se encontraron compañeros con ese filtro.</div>`;
     }
 
     friendsDrawerEl.innerHTML = `
       <div class="vx-drawer-head">
         <div>
-          <h3 class="vx-drawer-title">Equipo</h3>
-          <p class="vx-drawer-sub">Presencia en directo, conexiones y chat interno</p>
+          <h3 class="vx-drawer-title">Compañeros</h3>
+          <p class="vx-drawer-sub">${totalOnline} en línea · ${totalWorking} en tarea</p>
         </div>
         <button type="button" class="vx-icon-close" data-drawer-close aria-label="Cerrar">×</button>
       </div>
       <div class="vx-drawer-tabs">
         <button type="button" class="vx-drawer-tab ${friendsTab === "friends" ? "is-active" : ""}" data-friends-tab="friends">
-          Conexiones${friendsState.incoming.length > 0 ? ` (${friendsState.incoming.length})` : ""}
+          Compañeros${friendsState.incoming.length > 0 ? ` (${friendsState.incoming.length})` : ""}
         </button>
         <button type="button" class="vx-drawer-tab ${friendsTab === "directory" ? "is-active" : ""}" data-friends-tab="directory">
-          Directorio HQ (${directoryProfiles.filter((p) => p.online).length})
+          Directorio HQ (${totalOnline})
         </button>
       </div>
+      <div class="vx-drawer-filters">
+        <button type="button" class="vx-filter-pill ${friendsFilter === "all" ? "is-active" : ""}" data-friends-filter="all">Todos</button>
+        <button type="button" class="vx-filter-pill ${friendsFilter === "online" ? "is-active" : ""}" data-friends-filter="online">En línea</button>
+        <button type="button" class="vx-filter-pill ${friendsFilter === "working" ? "is-active" : ""}" data-friends-filter="working">En tarea</button>
+      </div>
       <div class="vx-drawer-search">
-        <input type="text" id="vx-friends-search-input" class="vx-sf-input" placeholder="Buscar por miembro, división o tarea..." value="${escapeHtml(friendsSearchQuery)}" />
+        <input type="text" id="vx-friends-search-input" class="vx-sf-input" placeholder="Buscar compañero, sede o tarea..." value="${escapeHtml(friendsSearchQuery)}" />
       </div>
       <div class="vx-drawer-body">${bodyHtml}</div>
     `;
@@ -582,6 +653,12 @@ export function createWorkspaceUI({
     if (tabBtn) {
       friendsTab = tabBtn.dataset.friendsTab;
       activeChatPeer = null;
+      renderFriendsDrawer();
+      return;
+    }
+    const filterBtn = ev.target.closest("[data-friends-filter]");
+    if (filterBtn) {
+      friendsFilter = filterBtn.dataset.friendsFilter || "all";
       renderFriendsDrawer();
       return;
     }
@@ -1020,13 +1097,13 @@ export function createWorkspaceUI({
       ? `<div class="vx-desk-wip-banner">
            <span class="vx-desk-wip-dot" aria-hidden="true"></span>
            <div>
-             <strong>Puesto en obras</strong>
-             <p>Este pupitre todavía no tiene un apartado de trabajo asignado. Un administrador puede asignarlo desde <code>/admin/campus</code>.</p>
+             <strong>Tarea en obras</strong>
+             <p>Esta estación todavía no tiene una tarea asignada. Un administrador puede asignarla desde <code>/admin/campus</code>.</p>
            </div>
          </div>`
       : currentSeat.assignedTopic
         ? `<div class="vx-desk-topic-strip">
-             <span class="vx-desk-topic-pill">Área asignada</span>
+             <span class="vx-desk-topic-pill">Tarea asignada</span>
              <strong>${escapeHtml(currentSeat.assignedTopic)}</strong>
              ${currentSeat.routePath ? `<code class="vx-desk-route-code">${escapeHtml(currentSeat.routePath)}</code>` : ""}
            </div>`
@@ -1035,15 +1112,15 @@ export function createWorkspaceUI({
     deskPanelEl.innerHTML = `
       <div class="vx-desk-head">
         <div>
-          <span class="vx-desk-kicker">${escapeHtml(officeName)} · ${escapeHtml(currentSeat.sectorLabel || "Despacho")}</span>
-          <h3 class="vx-desk-title">${escapeHtml(currentSeat.deskLabel || "Escritorio de trabajo")}</h3>
+          <span class="vx-desk-kicker">${escapeHtml(officeName)} · ${escapeHtml(currentSeat.sectorLabel || "Estación de tarea")}</span>
+          <h3 class="vx-desk-title">${escapeHtml(currentSeat.deskLabel || "Estación de tarea")}</h3>
         </div>
         <button type="button" class="vx-mini-btn" data-desk-stand>Levantarse (E)</button>
       </div>
       ${deskAreaBannerHtml}
       ${activeBannerHtml}
       <div class="vx-drawer-tabs">
-        <button type="button" class="vx-drawer-tab ${deskTab === "firestore" ? "is-active" : ""}" data-desk-tab="firestore">Despacho (${officeTasks.length})</button>
+        <button type="button" class="vx-drawer-tab ${deskTab === "firestore" ? "is-active" : ""}" data-desk-tab="firestore">Tareas (${officeTasks.length})</button>
         <button type="button" class="vx-drawer-tab ${deskTab === "github" ? "is-active" : ""}" data-desk-tab="github">GitHub</button>
         <button type="button" class="vx-drawer-tab ${deskTab === "linear" ? "is-active" : ""}" data-desk-tab="linear">Linear</button>
       </div>

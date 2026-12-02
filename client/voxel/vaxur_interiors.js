@@ -523,11 +523,11 @@ export function buildVaxurPillarRoom(creation, { playChime }) {
     const isUnderConstruction = !hasTitle;
     const assignedTopic = hasTitle ? cfgDesk.title.trim() : "";
     const deskLabel = isUnderConstruction
-      ? `Puesto ${numStr}`
-      : `Puesto ${numStr} · ${assignedTopic}`;
+      ? `Tarea ${numStr}`
+      : `Tarea ${numStr} · ${assignedTopic}`;
     const sectorLabel = isUnderConstruction
       ? "En obras"
-      : cfgDesk?.area || cfgDesk?.routePath || "Espacio activo";
+      : cfgDesk?.area || cfgDesk?.routePath || "Tarea activa";
 
     addWorkDesk({
       vox,

@@ -50,86 +50,44 @@ const SOLAR_OPTIONS = [
 const TOUR_STEPS = [
   {
     id: "planet",
-    kicker: "01 · EL CAMPUS VAXUR HQ",
-    title: "Un campus corporativo 3D vivo en tiempo real",
-    body: "Estás sobrevolando el campus abierto de VAXUR HQ. La luz natural se sincroniza con la hora solar real de Madrid — puedes alternar entre Auto, Amanecer, Día, Atardecer o Noche desde el reloj superior izquierdo. En el centro se alza la Gran Fuente Corporativa VAXUR // HQ, portal directo a vaxur.es.",
-    highlights: [
-      { label: "Reloj Madrid", text: "Cambia la iluminación solar en directo" },
-      { label: "Fuente VAXUR // HQ", text: "Pulsa E o haz clic para abrir vaxur.es" },
-    ],
+    kicker: "CAMPUS",
+    title: "VAXUR HQ en vivo",
+    body: "Explora el campus 3D en tiempo real. Toca la fuente central para abrir vaxur.es.",
     focus: { creationId: "c-vaxur-central-fountain", zoom: 1.12 },
   },
   {
     id: "offices",
-    kicker: "02 · LAS 4 SEDES CORPORATIVAS",
-    title: "Studio, AI, Innova y Numbers",
-    body: "Alrededor de la plaza central se levantan las 4 sedes arquitectónicas de VAXUR en vidrio y hormigón. Todas tienen interiores 3D transitables con estaciones interactivas y 6 escritorios de trabajo. Acércate a la entrada de cualquiera y pulsa E para entrar.",
+    kicker: "SEDES",
+    title: "4 edificios transitables",
+    body: "Acércate a cualquier entrada y pulsa E para entrar. Toca una sede para enfocarla:",
     officePreviewChips: [
-      { id: "c-vaxur-studio", label: "VAXUR Studio" },
-      { id: "c-vaxur-ai", label: "VAXUR AI" },
-      { id: "c-vaxur-innova", label: "VAXUR Innova" },
-      { id: "c-vaxur-numbers", label: "VAXUR Numbers" },
-    ],
-    highlights: [
-      { label: "Entrar / Salir", text: "Pulsa E en el umbral o usa Salir de la sala" },
-      { label: "Vista Interior Pan", text: "Explora cada oficina desde arriba sin salir de la sala" },
+      { id: "c-vaxur-studio", label: "Studio" },
+      { id: "c-vaxur-ai", label: "AI" },
+      { id: "c-vaxur-innova", label: "Innova" },
+      { id: "c-vaxur-numbers", label: "Numbers" },
     ],
     focus: { creationId: "c-vaxur-studio", zoom: 1.38 },
   },
   {
     id: "controls",
-    kicker: "03 · NAVEGACIÓN PAN Y WALK",
-    title: "Explora desde arriba o camina en 3ª persona",
-    body: "Alterna arriba entre Pan (paneo y orbitar unificados) y Walk (siempre en 3ª persona). Incluso en vista Pan puedes mover tu avatar con las flechas o WASD, entrar en las oficinas y usar la vista panorámica interior sin salir de la sala. Al hacer zoom in bajarás automáticamente a Walk.",
-    highlights: [
-      { label: "Vista Pan", text: "Arrastrar = Pan · Clic der. / Shift = Orbitar · Flechas / WASD = mover avatar · E = entrar" },
-      { label: "Vista Walk y Móvil", text: "3ª persona · Espacio saltar · Esc vuelve a Pan sin sacarte de la sala" },
-    ],
+    kicker: "CONTROLES",
+    title: "Mover cámara y avatar",
+    body: "Arrastra para mover cámara · 2 dedos o clic derecho para rotar · WASD o joystick para caminar · Arrastra tu muñeco para recolocarlo.",
     focus: { creationId: "c-vaxur-ai", zoom: 1.32 },
   },
   {
     id: "multiplayer",
-    kicker: "04 · EQUIPO, CHAT Y CONEXIONES",
-    title: "Conecta físicamente con el equipo en línea",
-    body: "Verás a los demás miembros del equipo caminando en tiempo real por el campus y dentro de las sedes con su nombre y rol. Apunta o toca cualquier avatar para ver su ficha, saludarle, conectar o abrir un chat privado 1 a 1.",
-    highlights: [
-      { label: "Chat • Vaxur HQ (T)", text: "Canal general y por oficina, con bocadillos 3D sobre tu avatar" },
-      { label: "Panel Equipo", text: "Directorio en vivo, conexiones, chat privado y botón Ir a su sala" },
-    ],
+    kicker: "EQUIPO Y VOZ",
+    title: "Chat y voz por proximidad",
+    body: "Acércate a otros para ver su nombre, hablar por voz o chatear. Toca cualquier avatar para añadirlo como compañero.",
     focus: { creationId: "c-vaxur-innova", zoom: 1.34 },
   },
   {
-    id: "voice",
-    kicker: "05 · SALAS DE VOZ POR SEDE",
-    title: "Audio en directo por edificio",
-    body: "Al entrar en VAXUR Studio, AI, Innova o Numbers se activa automáticamente la sala de voz WebRTC de ese edificio. Habla en directo con el equipo que esté en tu misma sede, silencia tu micrófono o ensordece el audio cuando necesites foco.",
-    highlights: [
-      { label: "Voz por sala", text: "Solo escuchas al equipo que comparte sede contigo" },
-      { label: "Controles rápidos", text: "Conectar, silenciar micro, ensordecer y estado de voz en vivo" },
-    ],
+    id: "tasks",
+    kicker: "TAREAS",
+    title: "Trabaja en cada sede",
+    body: "Dentro de cada edificio, siéntate en una estación de tarea (E) para registrar tu trabajo en vivo.",
     focus: { creationId: "c-vaxur-numbers", zoom: 1.4 },
-  },
-  {
-    id: "coop",
-    kicker: "06 · TRABAJO COOPERATIVO, GITHUB Y LINEAR",
-    title: "Siéntate en un puesto y sincroniza tu trabajo",
-    body: "Dentro de cada sede hay 6 despachos ejecutivos. Acércate a una silla y pulsa E para sentarte: abrirás el panel colaborativo donde gestionas tareas en Firestore o conectas GitHub Issues y Linear con cronómetro en vivo.",
-    highlights: [
-      { label: "GitHub & Linear", text: "Importa issues y asígnalos a tu puesto actual" },
-      { label: "Estado en equipo", text: "Tu tarea activa y sala aparecen en el Directorio Equipo" },
-    ],
-    focus: { creationId: "c-vaxur-studio", zoom: 1.56 },
-  },
-  {
-    id: "progression",
-    kicker: "07 · PABELLONES, TRANSPORTE Y PERFIL",
-    title: "Explora todo el campus abierto de VAXUR HQ",
-    body: "Rodeando las sedes descubrirás 8 Pabellones de Proyecto, arquitectura corporativa moderna y lanzaderas transitables. Edita tu perfil, división o apariencia desde la barra superior cuando quieras.",
-    highlights: [
-      { label: "Perfil en la nube", text: "Cambia tu avatar, división o repite esta guía cuando quieras" },
-      { label: "Todo listo", text: "Pulsa Finalizar para iniciar el acceso a VAXUR HQ" },
-    ],
-    focus: { creationId: "c-vaxur-project-plot-01", zoom: 1.25 },
   },
 ];
 
@@ -1031,23 +989,24 @@ export function createOnboardingAndTourController({
       : "";
 
     tourEl.innerHTML = `
-      <div class="vx-tour-card" role="dialog" aria-label="Guía de VAXUR HQ">
+      <div class="vx-tour-hud" role="dialog" aria-label="Guía rápida de VAXUR HQ">
         <div class="vx-tour-top">
-          <span class="vx-tour-kicker">${escapeHtml(step.kicker)}</span>
-          <span class="vx-tour-counter">${tourStep + 1} / ${TOUR_STEPS.length}</span>
+          <span class="vx-tour-kicker">${String(tourStep + 1).padStart(2, "0")} / ${String(TOUR_STEPS.length).padStart(2, "0")} · ${escapeHtml(step.kicker)}</span>
+          <button type="button" class="vx-tour-skip" data-tour-action="skip">Saltar</button>
         </div>
         <h2 class="vx-tour-title">${escapeHtml(step.title)}</h2>
         <p class="vx-tour-body">${escapeHtml(step.body)}</p>
         ${officeChipsHtml}
-        ${highlightsHtml}
-        <div class="vx-tour-dots">${dotsHtml}</div>
-        <div class="vx-tour-actions">
-          <button type="button" class="vx-ob-btn" data-tour-action="prev" ${isFirst ? "disabled" : ""}>← Anterior</button>
-          ${
-            isLast
-              ? `<button type="button" class="vx-ob-btn is-primary" data-tour-action="finish">Finalizar y entrar a VAXUR HQ</button>`
-              : `<button type="button" class="vx-ob-btn is-primary" data-tour-action="next">Siguiente →</button>`
-          }
+        <div class="vx-tour-bar">
+          <div class="vx-tour-dots">${dotsHtml}</div>
+          <div class="vx-tour-actions">
+            <button type="button" class="vx-tour-btn" data-tour-action="prev" ${isFirst ? "disabled" : ""} aria-label="Anterior">←</button>
+            ${
+              isLast
+                ? `<button type="button" class="vx-tour-btn is-primary" data-tour-action="finish">Entrar →</button>`
+                : `<button type="button" class="vx-tour-btn is-primary" data-tour-action="next">Siguiente →</button>`
+            }
+          </div>
         </div>
       </div>
     `;
@@ -1080,7 +1039,7 @@ export function createOnboardingAndTourController({
     } else if (action === "next" && tourStep < TOUR_STEPS.length - 1) {
       tourStep += 1;
       renderTourStep();
-    } else if (action === "finish") {
+    } else if (action === "finish" || action === "skip") {
       finishPlanetTour();
     }
   });

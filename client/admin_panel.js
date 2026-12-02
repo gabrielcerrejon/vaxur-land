@@ -81,7 +81,7 @@ function formatAnimLabel(anim, voiceSpeaking) {
     case "grabbed":
       return "En el aire (sacudido)";
     case "sit":
-      return "Sentado en pupitre";
+      return "En tarea";
     case "ride":
       return "En vehículo";
     case "run":
@@ -134,7 +134,10 @@ export function createAdminPanelController({
   getConnectionLogs,
   getTransportTelemetry,
   getUserRolesMap,
+  getUserModerationMap,
   onSetUserRole,
+  onKickUser,
+  onUnkickUser,
   onCampusConfigChanged,
   onServerConfigChanged,
   onOpenSectionIn3D,
@@ -163,6 +166,7 @@ export function createAdminPanelController({
   let purgingChat = false;
   let pruningLogs = false;
   let roleBusyUid = "";
+  let kickBusyUid = "";
   let serverRefreshTimer = null;
 
   let allConfigs = getAllCampusConfigs();
@@ -306,6 +310,21 @@ export function createAdminPanelController({
     const liveEntries = getLivePresenceEntries?.() || [];
     const liveByUid = new Map(liveEntries.map((entry) => [entry.uid, entry]));
     const rolesMap = getUserRolesMap?.() || new Map();
+    const moderationMap = getUserModerationMap?.() || new Map();
+    const now = Date.now();
+
+    const getKickMeta = (uid) => {
+      const m = typeof moderationMap.get === "function" ? moderationMap.get(uid) : moderationMap?.[uid];
+      const kickUntilMs = Number(m?.kickUntilMs) || 0;
+      const isKicked = kickUntilMs > now;
+      const kickMinsLeft = isKicked ? Math.max(1, Math.ceil((kickUntilMs - now) / 60_000)) : 0;
+      return {
+        isKicked,
+        kickUntilMs,
+        kickMinsLeft,
+        kickReason: m?.kickReason || "",
+      };
+    };
 
     const byUid = new Map();
     for (const u of users) {
@@ -317,15 +336,17 @@ export function createAdminPanelController({
         : getRoleFromMap(rolesMap, u.uid) === "admin" || u.role === "admin"
           ? "admin"
           : "user";
+      const kickMeta = role === "admin" ? { isKicked: false, kickUntilMs: 0, kickMinsLeft: 0, kickReason: "" } : getKickMeta(u.uid);
       byUid.set(u.uid, {
         ...u,
-        online: isOnlineNow,
+        online: isOnlineNow && !kickMeta.isKicked,
         lastSeenMs,
         currentRoomId: live?.isOnline ? live.room : u.currentRoomId,
         lastRoomId: live?.room || u.lastRoomId || u.currentRoomId || "",
         liveAnim: live?.anim || "idle",
         voiceSpeaking: Boolean(live?.voiceSpeaking),
         role,
+        ...kickMeta,
       });
     }
 
@@ -333,18 +354,20 @@ export function createAdminPanelController({
     for (const live of liveEntries) {
       if (byUid.has(live.uid)) continue;
       const role = getRoleFromMap(rolesMap, live.uid);
+      const kickMeta = role === "admin" ? { isKicked: false, kickUntilMs: 0, kickMinsLeft: 0, kickReason: "" } : getKickMeta(live.uid);
       byUid.set(live.uid, {
         uid: live.uid,
         handle: live.name || "Miembro HQ",
         division: live.division || "Explorer",
         topColor: "#10b981",
-        online: Boolean(live.isOnline),
+        online: Boolean(live.isOnline) && !kickMeta.isKicked,
         lastSeenMs: Number(live.updatedAtMs) || 0,
         currentRoomId: live.isOnline ? live.room : "",
         lastRoomId: live.room || "",
         liveAnim: live.anim || "idle",
         voiceSpeaking: Boolean(live.voiceSpeaking),
         role,
+        ...kickMeta,
       });
     }
 
@@ -386,7 +409,29 @@ export function createAdminPanelController({
               const taskLabel = u.activeTaskTitle || u.lastTaskTitle || "";
               const isSelf = u.uid === myUid;
               const isRoleBusy = roleBusyUid === u.uid;
+              const isKickBusy = kickBusyUid === u.uid;
               const nextRole = u.role === "admin" ? "user" : "admin";
+              const canKick = !isSelf && u.role !== "admin";
+
+              const kickBtnHtml = canKick
+                ? u.isKicked
+                  ? `<button
+                      type="button"
+                      class="vx-adm-btn is-primary"
+                      data-adm-action="unkick-user"
+                      data-uid="${escapeHtml(u.uid)}"
+                      data-handle="${escapeHtml(u.handle || "Usuario")}"
+                      ${isKickBusy ? "disabled" : ""}
+                    >${isKickBusy ? "…" : "Readmitir"}</button>`
+                  : `<button
+                      type="button"
+                      class="vx-adm-btn is-danger"
+                      data-adm-action="kick-user"
+                      data-uid="${escapeHtml(u.uid)}"
+                      data-handle="${escapeHtml(u.handle || "Usuario")}"
+                      ${isKickBusy ? "disabled" : ""}
+                    >${isKickBusy ? "Expulsando…" : "Expulsar"}</button>`
+                : "";
 
               return `
                 <div class="vx-adm-user-card">
@@ -400,10 +445,11 @@ export function createAdminPanelController({
                         <strong>${escapeHtml(u.handle || "Miembro VAXUR")}</strong>
                         <span class="vx-adm-badge ${u.role === "admin" ? "is-admin" : ""}">${u.role === "admin" ? "ADMIN" : "USER"}</span>
                         <span class="vx-adm-badge is-div">${escapeHtml(formatDivisionLabel(u.division))}</span>
+                        ${u.isKicked ? `<span class="vx-adm-badge is-kicked">EXPULSADO · ${u.kickMinsLeft}m</span>` : ""}
                         ${isSelf ? `<span class="vx-adm-badge is-self">Tú</span>` : ""}
                       </div>
                       <div class="vx-adm-user-meta">
-                        <span>${u.online ? "En línea" : "Offline (fantasma en mapa)"}</span>
+                        <span>${u.isKicked ? `Expulsado (${u.kickReason || "Sin motivo"})` : u.online ? "En línea" : "Offline (fantasma en mapa)"}</span>
                         <span>·</span>
                         <span>${escapeHtml(locLabel)}</span>
                         <span>·</span>
@@ -420,7 +466,7 @@ export function createAdminPanelController({
                     ${
                       isSelf
                         ? `<span class="vx-adm-locked-note">Cuenta actual</span>`
-                        : `<button
+                        : `${kickBtnHtml}<button
                             type="button"
                             class="vx-adm-btn"
                             data-adm-action="toggle-role"
@@ -494,7 +540,7 @@ export function createAdminPanelController({
         data-adm-section="${escapeHtml(s.id)}"
       >
         <strong>${escapeHtml(s.name)}</strong>
-        <span>${escapeHtml(s.route)} · ${allConfigs[s.id]?.deskCount || 6} pupitres</span>
+        <span>${escapeHtml(s.route)} · ${allConfigs[s.id]?.deskCount || 6} tareas</span>
       </button>`,
     ).join("");
 
@@ -509,16 +555,16 @@ export function createAdminPanelController({
             data-adm-desk-idx="${idx}"
           >
             <div class="vx-adm-desk-tile-top">
-              <span class="vx-adm-desk-num">Puesto ${String(idx + 1).padStart(2, "0")}</span>
+              <span class="vx-adm-desk-num">Tarea ${String(idx + 1).padStart(2, "0")}</span>
               <span class="vx-adm-desk-status ${isObras ? "is-obras" : "is-ok"}">
-                ${isObras ? "En obras" : "Asignado"}
+                ${isObras ? "En obras" : "Activa"}
               </span>
             </div>
             <div class="vx-adm-desk-tile-title">
               ${escapeHtml(isObras ? "Sin asignar · En obras" : d.title)}
             </div>
             <div class="vx-adm-desk-tile-sub">
-              ${escapeHtml(isObras ? "Pulsa para asignar un apartado de trabajo" : d.area || d.routePath || "Espacio activo")}
+              ${escapeHtml(isObras ? "Pulsa para asignar una tarea" : d.area || d.routePath || "Tarea activa")}
             </div>
           </button>
         `;
@@ -529,8 +575,8 @@ export function createAdminPanelController({
       <div class="vx-adm-section">
         <div class="vx-adm-head-row">
           <div>
-            <h1 class="vx-adm-h1">Campus · Estructura e Interiores</h1>
-            <p class="vx-adm-sub">Define cuántos pupitres tiene cada edificio y qué apartado de trabajo representa cada puesto. Los puestos vacíos se muestran como <strong>En obras</strong>.</p>
+            <h1 class="vx-adm-h1">Campus · Estructura y Tareas</h1>
+            <p class="vx-adm-sub">Define cuántas estaciones de tarea tiene cada edificio y qué tarea representa cada una. Las vacías se muestran como <strong>En obras</strong>.</p>
           </div>
           <button type="button" class="vx-adm-btn is-secondary" data-adm-action="open-3d-room">
             Entrar al interior 3D (${escapeHtml(sec.shortName)}) ↗
@@ -547,22 +593,22 @@ export function createAdminPanelController({
               <p class="vx-adm-sub">${escapeHtml(sec.subtitle)}</p>
             </div>
             <div class="vx-adm-stepper-wrap">
-              <span class="vx-adm-label">Número de pupitres</span>
+              <span class="vx-adm-label">Número de tareas</span>
               <div class="vx-adm-stepper">
                 <button type="button" class="vx-adm-step-btn" data-adm-action="desk-dec" ${draftDeskCount <= MIN_DESKS_PER_SECTION ? "disabled" : ""}>−</button>
                 <strong class="vx-adm-step-val">${draftDeskCount}</strong>
                 <button type="button" class="vx-adm-step-btn" data-adm-action="desk-inc" ${draftDeskCount >= MAX_DESKS_PER_SECTION ? "disabled" : ""}>+</button>
               </div>
-              <span class="vx-adm-step-hint">${assignedCount} asignados · ${obrasCount} en obras</span>
+              <span class="vx-adm-step-hint">${assignedCount} activas · ${obrasCount} en obras</span>
             </div>
           </div>
 
           <div class="vx-adm-campus-split">
             <div class="vx-adm-floorplan">
               <div class="vx-adm-floorplan-head">
-                <span>Distribución interior · ${escapeHtml(sec.name)}</span>
+                <span>Mapa de tareas · ${escapeHtml(sec.name)}</span>
                 <span class="vx-adm-legend">
-                  <i class="is-ok"></i>Asignado
+                  <i class="is-ok"></i>Activa
                   <i class="is-obras"></i>En obras
                 </span>
               </div>
@@ -570,16 +616,16 @@ export function createAdminPanelController({
             </div>
 
             <div class="vx-adm-desk-editor">
-              <div class="vx-adm-kicker">EDITANDO PUESTO ${String(selectedDeskIdx + 1).padStart(2, "0")} DE ${draftDeskCount}</div>
+              <div class="vx-adm-kicker">EDITANDO TAREA ${String(selectedDeskIdx + 1).padStart(2, "0")} DE ${draftDeskCount}</div>
               <h3 class="vx-adm-h3">
-                ${currentDesk?.title ? escapeHtml(currentDesk.title) : "Puesto en obras"}
+                ${currentDesk?.title ? escapeHtml(currentDesk.title) : "Tarea en obras"}
               </h3>
               <p class="vx-adm-sub">
-                Quien se siente en este pupitre dentro de ${escapeHtml(sec.name)} aparecerá trabajando en el apartado configurado aquí.
+                Quien se siente en esta estación de tarea dentro de ${escapeHtml(sec.name)} aparecerá trabajando en la tarea configurada aquí.
               </p>
 
               <label class="vx-adm-field">
-                <span class="vx-adm-label">Apartado de trabajo asignado</span>
+                <span class="vx-adm-label">Nombre de la tarea asignada</span>
                 <input
                   type="text"
                   id="vx-adm-desk-title"
@@ -662,6 +708,8 @@ export function createAdminPanelController({
         ? onlineUsers
             .map((u) => {
               const isSelf = u.uid === myUid;
+              const isKickBusy = kickBusyUid === u.uid;
+              const canKick = !isSelf && u.role !== "admin";
               const locLabel = formatRoomLabel(u.currentRoomId || u.lastRoomId);
               const actLabel = formatAnimLabel(u.liveAnim, u.voiceSpeaking);
               return `
@@ -683,7 +731,21 @@ export function createAdminPanelController({
                       </div>
                     </div>
                   </div>
-                  <div class="vx-adm-live-ping">${escapeHtml(formatRelativeTime(u.lastSeenMs))}</div>
+                  <div class="vx-adm-live-right">
+                    <span class="vx-adm-live-ping">${escapeHtml(formatRelativeTime(u.lastSeenMs))}</span>
+                    ${
+                      canKick
+                        ? `<button
+                            type="button"
+                            class="vx-adm-btn is-danger is-xs"
+                            data-adm-action="kick-user"
+                            data-uid="${escapeHtml(u.uid)}"
+                            data-handle="${escapeHtml(u.handle || "Usuario")}"
+                            ${isKickBusy ? "disabled" : ""}
+                          >${isKickBusy ? "…" : "Expulsar"}</button>`
+                        : ""
+                    }
+                  </div>
                 </div>
               `;
             })
@@ -1222,8 +1284,8 @@ export function createAdminPanelController({
         onCampusConfigChanged?.(selectedSectionId, res.config);
         showToast?.(
           res.syncedCloud
-            ? `Guardado ${CAMPUS_SECTION_BY_ID[selectedSectionId]?.name}: ${draftDeskCount} pupitres sincronizados`
-            : `Guardado ${CAMPUS_SECTION_BY_ID[selectedSectionId]?.name} (${draftDeskCount} pupitres)`,
+            ? `Guardado ${CAMPUS_SECTION_BY_ID[selectedSectionId]?.name}: ${draftDeskCount} tareas sincronizadas`
+            : `Guardado ${CAMPUS_SECTION_BY_ID[selectedSectionId]?.name} (${draftDeskCount} tareas)`,
           3200,
         );
       } else {
@@ -1329,6 +1391,55 @@ export function createAdminPanelController({
         }
       } finally {
         roleBusyUid = "";
+        render();
+      }
+      return;
+    }
+
+    if (act === "kick-user") {
+      const targetUid = actBtn.dataset.uid;
+      const handle = actBtn.dataset.handle || "Usuario";
+      if (!targetUid || kickBusyUid) return;
+      const reasonInput = window.prompt(
+        `¿Expulsar a ${handle} de VAXUR HQ (15 min)?\nMotivo opcional:`,
+        "Expulsado temporalmente por administración",
+      );
+      if (reasonInput === null) return;
+      kickBusyUid = targetUid;
+      render();
+      try {
+        const res = await onKickUser?.(targetUid, {
+          handle,
+          reason: reasonInput.trim(),
+          durationMinutes: 15,
+        });
+        if (res?.ok) {
+          showToast?.(`${handle} expulsado de VAXUR HQ`, 3000);
+        } else {
+          showToast?.(res?.error || "No se pudo expulsar al usuario.", 3200);
+        }
+      } finally {
+        kickBusyUid = "";
+        render();
+      }
+      return;
+    }
+
+    if (act === "unkick-user") {
+      const targetUid = actBtn.dataset.uid;
+      const handle = actBtn.dataset.handle || "Usuario";
+      if (!targetUid || kickBusyUid) return;
+      kickBusyUid = targetUid;
+      render();
+      try {
+        const res = await onUnkickUser?.(targetUid, { handle });
+        if (res?.ok) {
+          showToast?.(`${handle} readmitido en VAXUR HQ`, 2800);
+        } else {
+          showToast?.(res?.error || "No se pudo readmitir al usuario.", 3000);
+        }
+      } finally {
+        kickBusyUid = "";
         render();
       }
     }
