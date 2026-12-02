@@ -3715,12 +3715,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   const CartoonInkFilmShader = {
     uniforms: {
       tDiffuse: { value: null },
-      uResolution: { value: new THREE.Vector2(Math.max(1, w0), Math.max(1, h0)) },
+      uResolution: {
+        value: new THREE.Vector2(
+          Math.max(1, Math.round(w0 * renderer.getPixelRatio())),
+          Math.max(1, Math.round(h0 * renderer.getPixelRatio())),
+        ),
+      },
       uDpr: { value: renderer.getPixelRatio() },
       uTime: { value: 0 },
-      uStrokePx: { value: 1.25 },
-      uOutlineStrength: { value: 0.88 },
-      uGrainAmount: { value: 0.028 },
+      uZoomDetail: { value: 0.5 },
+      uGrainAmount: { value: 0.025 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -3734,13 +3738,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       uniform vec2 uResolution;
       uniform float uDpr;
       uniform float uTime;
-      uniform float uStrokePx;
-      uniform float uOutlineStrength;
+      uniform float uZoomDetail;
       uniform float uGrainAmount;
       varying vec2 vUv;
 
       void main() {
-        vec2 texel = uStrokePx / max(uResolution, vec2(1.0));
+        // Scale sample radius in physical framebuffer texels: hairline when zoomed out, crisp comic ink up close
+        float stepPx = mix(0.62, 0.92, uZoomDetail);
+        vec2 texel = stepPx / max(uResolution, vec2(1.0));
 
         vec3 cTL = texture2D(tDiffuse, vUv + vec2(-texel.x,  texel.y)).rgb;
         vec3 cT  = texture2D(tDiffuse, vUv + vec2( 0.0,      texel.y)).rgb;
@@ -3753,24 +3758,34 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         vec3 cB  = texture2D(tDiffuse, vUv + vec2( 0.0,     -texel.y)).rgb;
         vec3 cBR = texture2D(tDiffuse, vUv + vec2( texel.x, -texel.y)).rgb;
 
-        vec3 gx = -cTL - 2.0 * cL - cBL + cTR + 2.0 * cR + cBR;
-        vec3 gy = -cTL - 2.0 * cT - cTR + cBL + 2.0 * cB + cBR;
+        // Isotropic 3x3 Scharr gradient (3, 10, 3) prevents diagonal sawtooth steps at zero extra GPU cost
+        vec3 gx = (3.0 * (cTR - cTL + cBR - cBL) + 10.0 * (cR - cL)) * 0.0625;
+        vec3 gy = (3.0 * (cBL - cTL + cBR - cTR) + 10.0 * (cB - cT)) * 0.0625;
 
         vec3 lumaW = vec3(0.299, 0.587, 0.114);
         float lumaC = dot(cC, lumaW);
-        float rgbMag = sqrt(dot(gx, gx) + dot(gy, gy)) * 0.25;
-        float lumaGx = dot(gx, lumaW) * 0.25;
-        float lumaGy = dot(gy, lumaW) * 0.25;
+        float rgbMag = sqrt(dot(gx, gx) + dot(gy, gy));
+        float lumaGx = dot(gx, lumaW);
+        float lumaGy = dot(gy, lumaW);
         float lumaMag = sqrt(lumaGx * lumaGx + lumaGy * lumaGy);
 
-        // Adaptive contrast keeps dark-interior silhouettes crisp while leaving sky & soft grass clean
-        float contrastScale = 1.0 / (0.62 + lumaC * 0.52);
-        float edge = max(rgbMag * 0.88, lumaMag * 1.18) * contrastScale;
-        float ink = smoothstep(0.135, 0.31, edge);
+        // Adaptive contrast keeps dark-interior silhouettes clean while ignoring faint grass grids & micro-noise
+        float contrastScale = 1.0 / (0.68 + lumaC * 0.54);
+        float edge = max(rgbMag * 0.84, lumaMag * 1.12) * contrastScale;
 
-        // Semi-thick darkened cartoon ink stroke preserving the rest of the original palette
-        vec3 inkCol = cC * 0.12 + vec3(0.015, 0.018, 0.026);
-        vec3 col = mix(cC, inkCol, ink * uOutlineStrength);
+        float thLow = mix(0.26, 0.17, uZoomDetail);
+        float thHigh = mix(0.54, 0.37, uZoomDetail);
+        float ink = smoothstep(thLow, thHigh, edge);
+        ink = ink * ink * (3.0 - 2.0 * ink);
+
+        // Edge-selective single-pass antialiasing using the 8 already-fetched neighbors
+        vec3 cRing = 0.15 * (cT + cB + cL + cR) + 0.10 * (cTL + cTR + cBL + cBR);
+        vec3 baseCol = mix(cC, mix(cC, cRing, 0.24), smoothstep(thLow * 0.78, thHigh, edge));
+
+        // Softer charcoal ink at overview distance; crisp cartoon ink close up & while walking
+        float inkOpacity = mix(0.46, 0.74, uZoomDetail);
+        vec3 inkCol = baseCol * mix(0.28, 0.17, uZoomDetail) + vec3(0.02, 0.025, 0.033);
+        vec3 col = mix(baseCol, inkCol, ink * inkOpacity);
 
         // Subtle 24fps 35mm cinematic film grain strictly on the 3D game canvas
         float frameSeed = floor(uTime * 24.0);
@@ -3787,8 +3802,20 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     `,
   };
 
-  // Run lightweight composer on all hardware GPUs (skipping heavy multi-pass bloom on low-tier/mobile GPUs)
-  const composer = isSoftwareGpu ? null : new EffectComposer(renderer);
+  // Run lightweight composer with native WebGL2 MSAA so distant silhouettes stay razor-smooth with minimal GPU load
+  const dpr0 = renderer.getPixelRatio();
+  const maxMsaaSamples =
+    !isSoftwareGpu && renderer.capabilities.isWebGL2
+      ? Math.min(isTouchDevice ? 2 : 4, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0)
+      : 0;
+  const composerTarget =
+    !isSoftwareGpu && maxMsaaSamples > 0
+      ? new THREE.WebGLRenderTarget(w0, h0, {
+          type: THREE.HalfFloatType,
+          samples: maxMsaaSamples,
+        })
+      : undefined;
+  const composer = isSoftwareGpu ? null : new EffectComposer(renderer, composerTarget);
   let usePostProcessing = Boolean(composer);
   let renderPass = null;
   let gtaoPass = null;
@@ -3810,6 +3837,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     composer.addPass(new OutputPass());
     cartoonFilmPass = new ShaderPass(CartoonInkFilmShader);
     composer.addPass(cartoonFilmPass);
+    composer.setPixelRatio(dpr0);
   }
 
   function syncComposerCamera(activeCam) {
@@ -8105,13 +8133,18 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
     fpCamera.updateProjectionMatrix();
     if (composer && usePostProcessing) {
+      const nextDpr = renderer.getPixelRatio();
+      composer._pixelRatio = nextDpr;
       composer.setSize(w, h);
       gtaoPass?.setSize(w, h);
       bloomPass?.setSize?.(w, h);
       smaaPass?.setSize(w, h);
       if (cartoonFilmPass?.uniforms) {
-        cartoonFilmPass.uniforms.uResolution.value.set(Math.max(1, w), Math.max(1, h));
-        cartoonFilmPass.uniforms.uDpr.value = renderer.getPixelRatio();
+        cartoonFilmPass.uniforms.uResolution.value.set(
+          Math.max(1, Math.round(w * nextDpr)),
+          Math.max(1, Math.round(h * nextDpr)),
+        );
+        cartoonFilmPass.uniforms.uDpr.value = nextDpr;
       }
       syncComposerCamera(fp.active || introSweep.usingFpCam ? fpCamera : camera);
     }
@@ -9368,6 +9401,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (usePostProcessing && composer) {
       if (cartoonFilmPass?.uniforms) {
         cartoonFilmPass.uniforms.uTime.value = t;
+        let zoomDetail = 1.0;
+        if (!fp.active && !introSweep.usingFpCam) {
+          const rawZoom = interiorSystem?.isInside?.()
+            ? Math.max(0.55, Math.min(1.0, (cam.zoom - 1.2) / 1.4))
+            : Math.max(0.0, Math.min(1.0, (cam.zoom - 0.42) / 1.18));
+          zoomDetail = rawZoom * rawZoom * (3.0 - 2.0 * rawZoom);
+        }
+        cartoonFilmPass.uniforms.uZoomDetail.value = zoomDetail;
       }
       try {
         composer.render();
