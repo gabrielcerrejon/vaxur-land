@@ -678,5 +678,57 @@ service cloud.firestore {
         && incoming().role in ['admin', 'user'];
       allow delete: if isAdmin();
     }
+
+    // ---------------- VAXUR Meet Video Call Rooms (Max 8 · WebRTC Signaling & Chat) ----------------
+    match /meetingParticipants/{docId} {
+      allow get: if isSignedIn() && isValidId(docId);
+      allow list: if isSignedIn() && request.query.limit <= 32;
+
+      allow create, update: if isVerified()
+        && isValidId(docId)
+        && incoming().uid == request.auth.uid
+        && incoming().roomCode is string
+        && incoming().roomCode.size() >= 2 && incoming().roomCode.size() <= 32;
+
+      allow delete: if isVerified()
+        && isValidId(docId)
+        && (existing().uid == request.auth.uid || isAdmin());
+    }
+
+    match /meetingSignals/{signalId} {
+      allow get: if isSignedIn() && isValidId(signalId);
+      allow list: if isSignedIn() && request.query.limit <= 80;
+
+      allow create: if isVerified()
+        && isValidId(signalId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().roomCode is string
+        && incoming().roomCode.size() >= 2 && incoming().roomCode.size() <= 32;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(signalId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin());
+    }
+
+    match /meetingMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId);
+      allow list: if isSignedIn() && request.query.limit <= 100;
+
+      allow create: if isVerified()
+        && isValidId(messageId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().roomCode is string
+        && incoming().roomCode.size() >= 2 && incoming().roomCode.size() <= 32
+        && incoming().text is string
+        && incoming().text.size() >= 1 && incoming().text.size() <= 360;
+
+      allow update: if false;
+
+      allow delete: if isVerified()
+        && isValidId(messageId)
+        && (existing().fromUid == request.auth.uid || isAdmin());
+    }
   }
 }

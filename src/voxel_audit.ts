@@ -834,6 +834,7 @@ const SEED_PATH_IDS = new Set([
   "vaxur-avenue-ai",
   "vaxur-avenue-innova",
   "vaxur-avenue-numbers",
+  "vaxur-avenue-meet",
   "vaxur-spoke-n",
   "vaxur-spoke-e",
   "vaxur-spoke-s",

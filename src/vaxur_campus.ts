@@ -15,6 +15,7 @@ export const VAXUR_STUDIO_ID = "c-vaxur-studio";
 export const VAXUR_AI_ID = "c-vaxur-ai";
 export const VAXUR_INNOVA_ID = "c-vaxur-innova";
 export const VAXUR_NUMBERS_ID = "c-vaxur-numbers";
+export const VAXUR_MEETING_HALL_ID = "c-vaxur-meeting-hall";
 
 export const VAXUR_CORE_IDS = new Set([
   VAXUR_FOUNTAIN_ID,
@@ -22,6 +23,7 @@ export const VAXUR_CORE_IDS = new Set([
   VAXUR_AI_ID,
   VAXUR_INNOVA_ID,
   VAXUR_NUMBERS_ID,
+  VAXUR_MEETING_HALL_ID,
 ]);
 
 export interface VaxurProjectPlotSpec {
@@ -834,6 +836,47 @@ function buildVaxurCoreCreations(): WorldCreation[] {
       createdAt: 1794500005000,
       isSeed: true,
     },
+    {
+      id: VAXUR_MEETING_HALL_ID,
+      name: "Vaxur Meet · Sala de Reuniones",
+      description:
+        "Gran auditorio y sala de videollamadas VAXUR Meet con cámara, micrófono, pantalla compartida y chat en directo. Aforo máximo: 8 personas.",
+      creatorPrompt: "Gran sala de reuniones corporativa VAXUR Meet para videollamadas del equipo (máx. 8 personas)",
+      category: "building",
+      scaleClass: "colossal",
+      x: 42,
+      z: -42,
+      yaw: -Math.PI / 4,
+      blueprint: normalizeAndGroundBlueprint(
+        {
+          name: "Vaxur Meet · Sala de Reuniones",
+          description:
+            "Gran sala de videollamadas VAXUR Meet con acceso por código. Aforo máximo: 8 personas.",
+          category: "building",
+          scaleClass: "colossal",
+          palette: {
+            obsidian: "#141d1a",
+            glass: "#84e8c4",
+            concrete: "#e9edf2",
+            emerald: "#10b981",
+          },
+          ops: [
+            { op: "box", x0: -12, y0: 0, z0: -9, x1: 12, y1: 12, z1: 9, color: "concrete" },
+            { op: "box", x0: -10, y0: 1, z0: 9, x1: 10, y1: 9, z1: 10, color: "glass" },
+          ],
+        },
+        "Vaxur Meet · Sala de Reuniones",
+      ),
+      behavior: {
+        type: "landmark",
+        facingYaw: -Math.PI / 4,
+        activity: "live video conference and team meeting auditorium (max 8 participants)",
+        statusLine: "Sala de Reuniones · Pulsa E o acércate para entrar con código (Máx. 8)",
+      },
+      integratedLevel: 2,
+      createdAt: 1794500006000,
+      isSeed: true,
+    },
   ];
 }
 
@@ -1100,6 +1143,14 @@ export function applyVaxurLandTransformation(state: {
       ],
     },
     {
+      id: "vaxur-avenue-meet",
+      kind: "cobblestone",
+      points: [
+        [10.3, -10.3],
+        [31.5, -31.5],
+      ],
+    },
+    {
       id: "vaxur-spoke-n",
       kind: "cobblestone",
       points: [
@@ -1157,13 +1208,14 @@ export function applyVaxurLandTransformation(state: {
     changed = true;
   }
 
-  // 6. Clean Architectural Obsidian Stone Plazas beneath Fountain, 4 Pillars, and 8 Project Plots
+  // 6. Clean Architectural Obsidian Stone Plazas beneath Fountain, 4 Pillars, Meeting Hall, and 8 Project Plots
   const vaxurCoreZones: WorldTerrainZone[] = [
     { id: "zone-vaxur-fountain-plaza", biome: "stone_plaza", x: 0, z: 0, radius: 18.0, intensity: 0.94 },
     { id: "zone-vaxur-studio-pad", biome: "stone_plaza", x: 0, z: -36, radius: 12.0, intensity: 0.88 },
     { id: "zone-vaxur-ai-pad", biome: "stone_plaza", x: 36, z: 0, radius: 12.0, intensity: 0.88 },
     { id: "zone-vaxur-innova-pad", biome: "stone_plaza", x: 0, z: 36, radius: 12.0, intensity: 0.88 },
     { id: "zone-vaxur-numbers-pad", biome: "stone_plaza", x: -36, z: 0, radius: 12.0, intensity: 0.88 },
+    { id: "zone-vaxur-meet-pad", biome: "stone_plaza", x: 42, z: -42, radius: 16.5, intensity: 0.92 },
     ...VAXUR_PROJECT_PLOTS.map((p) => ({
       id: `zone-vaxur-plot-${p.slot}`,
       biome: "stone_plaza" as const,

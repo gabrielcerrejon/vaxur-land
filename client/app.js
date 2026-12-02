@@ -6,6 +6,7 @@ import { createVaxurStationController } from "./vaxur_stations.js";
 import { createOfficeVoiceManager } from "./voice_chat.js";
 import { createWorkspaceUI } from "./workspace_ui.js";
 import { createAdminPanelController } from "./admin_panel.js";
+import { createVaxurMeetingRoomController, MEETING_HALL_ID } from "./meeting_room.js";
 import {
   CAMPUS_SECTIONS,
   getCampusSectionConfig,
@@ -91,6 +92,7 @@ const adminViewEl = document.getElementById("vaxur-admin-view");
 const zoneBarEl = document.getElementById("vaxur-zone-bar");
 const zoneLoaderEl = document.getElementById("vaxur-zone-loader");
 const serverGateEl = document.getElementById("vaxur-server-gate");
+const meetOverlayEl = document.getElementById("vaxur-meet-overlay");
 const avatarBtn = document.getElementById("avatar-btn");
 const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
@@ -153,6 +155,7 @@ const ALLOWED_EXTERIOR_CREATION_IDS = new Set([
   "c-vaxur-ai",
   "c-vaxur-innova",
   "c-vaxur-numbers",
+  MEETING_HALL_ID,
   "c-vaxur-project-plot-01",
   "c-vaxur-project-plot-02",
   "c-vaxur-project-plot-03",
@@ -342,6 +345,7 @@ let engine = null;
 let characterBuilder = null;
 let stationController = null;
 let adminPanel = null;
+let meetingRoom = null;
 let mpClient = null;
 let voiceManager = null;
 let workspaceUI = null;
@@ -531,6 +535,7 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     mpClient?.setTrafficGateBlocked?.(true);
     void mpClient?.markOfflineGracefully?.();
     voiceManager?.leaveRoom?.(false);
+    meetingRoom?.close?.({ pushUrl: false });
     if (chatWrapEl) chatWrapEl.hidden = true;
     renderServerGateOverlay("kicked", 0, activeKick);
     const msLeft = Math.max(1200, Math.min(2_147_000_000, activeKick.kickUntilMs - Date.now() + 500));
@@ -549,6 +554,7 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     sessionAdmitted = false;
     mpClient?.setTrafficGateBlocked?.(true);
     voiceManager?.leaveRoom?.(false);
+    meetingRoom?.close?.({ pushUrl: false });
     if (chatWrapEl) chatWrapEl.hidden = true;
     renderServerGateOverlay("maintenance", othersOnline);
     if (logBlock && lastBlockedLogReason !== "maintenance") {
@@ -567,6 +573,7 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     serverGateReason = "capacity";
     mpClient?.setTrafficGateBlocked?.(true);
     voiceManager?.leaveRoom?.(false);
+    meetingRoom?.close?.({ pushUrl: false });
     if (chatWrapEl) chatWrapEl.hidden = true;
     renderServerGateOverlay("capacity", othersOnline);
     if (logBlock && lastBlockedLogReason !== "capacity") {
@@ -980,6 +987,10 @@ engine = createMeadowWorldEngine(
         stationController?.openFountainPortal?.();
         return;
       }
+      if (creation.id === MEETING_HALL_ID) {
+        openMeetingHall();
+        return;
+      }
       if (VAXUR_PILLAR_IDS.has(creation.id)) {
         hoverCard.hidden = true;
         resetWalkJoystick();
@@ -1080,8 +1091,15 @@ engine = createMeadowWorldEngine(
       engine?.releaseWalkPointerLock?.();
       stationController?.openProjectPlot?.(creation);
     },
+    onOpenMeetingHall() {
+      openMeetingHall();
+    },
     onAutoEnterBuilding(buildingId) {
       if (!buildingId || isOgCapture) return;
+      if (buildingId === MEETING_HALL_ID) {
+        openMeetingHall();
+        return;
+      }
       void navigateToCampusZone(buildingId, { pushUrl: true });
     },
     onInteriorChange(roomInfo) {
@@ -1539,6 +1557,34 @@ adminPanel = createAdminPanelController({
   showToast: (msg, ms = 3000) => showToast(msg, ms),
 });
 
+function openMeetingHall({ code = "", pushUrl = true } = {}) {
+  if (isOgCapture || serverGateReason) return;
+  hoverCard.hidden = true;
+  resetWalkJoystick();
+  closePlayerInteractionCard();
+  engine?.releaseWalkPointerLock?.();
+  stationController?.close?.({ silentRoute: true });
+  adminPanel?.close?.({ pushUrl: false });
+  voiceManager?.leaveRoom?.(false);
+  meetingRoom?.openLobby?.({ code, pushUrl });
+}
+
+meetingRoom = createVaxurMeetingRoomController({
+  rootEl: meetOverlayEl,
+  getUser: () => currentUser,
+  getProfile: () => currentProfile,
+  isAdminFn: () => isCurrentUserAdmin(),
+  onOpenChange(isOpen) {
+    if (chatWrapEl) {
+      chatWrapEl.hidden = isOpen || isOgCapture || !currentUser || Boolean(serverGateReason);
+    }
+  },
+  onRouteChange(path) {
+    pushCampusRoute(path);
+  },
+  showToast: (msg, ms = 3000) => showToast(msg, ms),
+});
+
 startCampusConfigSync();
 subscribeCampusConfig((_all, changedOfficeId) => {
   if (changedOfficeId) {
@@ -1585,6 +1631,7 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
   try {
     if (parts[0] === "admin") {
       stationController?.close?.({ silentRoute: true });
+      meetingRoom?.close?.({ pushUrl: false });
       if (isCurrentUserAdmin()) {
         const tab =
           parts[1] === "campus"
@@ -1603,6 +1650,13 @@ function applyRouteFromLocation(rawPath = window.location.pathname) {
     }
 
     adminPanel?.close?.({ pushUrl: false });
+
+    if (parts[0] === "meet") {
+      openMeetingHall({ code: parts[1] || "", pushUrl: false });
+      return;
+    }
+
+    meetingRoom?.close?.({ pushUrl: false });
 
     if (parts.length === 0) {
       stationController?.close?.({ silentRoute: true });
@@ -2226,6 +2280,7 @@ if (isOgCapture) {
       if (chatWrapEl) chatWrapEl.hidden = true;
       closePlayerInteractionCard();
       adminPanel?.close?.({ pushUrl: false });
+      meetingRoom?.close?.({ pushUrl: false });
       mpClient?.setTrafficGateBlocked?.(false);
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);

@@ -1160,6 +1160,76 @@ function buildSmoothOuterBuilding(creation) {
   return group;
 }
 
+// ── 6. Grand Conference Auditorium: VAXUR MEET (Max 8 Live Video Call Hall) ──
+
+function buildCorporateMeetingHall() {
+  const M = getCorporateMaterials();
+  const group = new THREE.Group();
+  group.name = "corp-vaxur-meeting-hall";
+
+  // Grand stepped monumental podium (larger than the 4 division buildings: 24.4m × 18.8m)
+  addBox(group, 24.4, 0.42, 18.8, 0, 0.21, 0, M.travertine, false, true);
+  addBox(group, 22.6, 0.34, 17.0, 0, 0.58, 0, M.slatePlinth, true, true);
+
+  // Double-height panoramic conference auditorium core + curtain glass wall
+  addBox(group, 18.8, 10.8, 12.2, 0, 6.1, -0.5, M.warmInterior, false, true);
+  addBox(group, 20.4, 11.0, 13.6, 0, 6.2, -0.5, M.glass, true, false);
+
+  // Architectural white-concrete cantilevered horizontal slabs + dramatic sweeping wing roof
+  addBox(group, 21.8, 0.46, 15.0, 0, 0.85, -0.3, M.whiteConcrete, true, true);
+  addBox(group, 21.4, 0.36, 14.4, 0, 5.4, -0.3, M.whiteConcrete, true, true);
+  addBox(group, 23.6, 0.56, 16.4, 0, 11.75, -0.2, M.whiteConcrete, true, true);
+  addBox(group, 23.8, 0.14, 16.6, 0, 12.08, -0.2, M.darkSteel, false, false);
+
+  // Sculptural flanking concrete buttress wings with vertical emerald broadcast blades
+  for (const sx of [-10.7, 10.7]) {
+    addBox(group, 1.5, 11.6, 11.4, sx, 6.4, -0.5, M.whiteConcrete, true, true);
+    addBox(group, 0.24, 10.8, 0.65, sx + Math.sign(sx) * 0.72, 6.4, 4.4, M.emeraldBright, false, false);
+  }
+
+  // Panoramic dark-steel facade mullions front & back
+  for (let mx = -9.6; mx <= 9.6; mx += 2.4) {
+    addBox(group, 0.18, 10.8, 0.26, mx, 6.2, 6.32, M.darkSteel, true, false);
+    addBox(group, 0.18, 10.8, 0.26, mx, 6.2, -7.32, M.darkSteel, true, false);
+  }
+
+  // Grand double-height glass lobby entrance canopy facing +Z toward the central fountain
+  addBox(group, 8.6, 0.34, 4.2, 0, 4.75, 8.2, M.darkSteel, true, true);
+  addBox(group, 8.8, 0.12, 0.26, 0, 4.95, 10.25, M.emeraldBright, false, false);
+  for (const px of [-3.8, 3.8]) {
+    addCyl(group, 0.24, 0.26, 4.2, 12, px, 2.7, 9.7, M.titanium, true, false);
+  }
+  addBox(group, 5.8, 3.9, 0.2, 0, 2.6, 6.45, M.darkSteel, false, false);
+  addBox(group, 5.1, 3.5, 0.22, 0, 2.55, 6.5, M.glassClear, false, false);
+  addBox(group, 5.6, 0.1, 0.34, 0, 0.88, 7.1, M.emeraldBright, false, false);
+
+  // Rooftop cylindrical conference skylight dome + glowing emerald LIVE halo ring
+  addCyl(group, 5.2, 5.8, 2.1, 24, 0, 13.05, -0.4, M.glass, true, false);
+  addCyl(group, 5.5, 5.5, 0.28, 24, 0, 14.18, -0.4, M.darkSteel, true, true);
+  const haloRing = new THREE.Mesh(
+    new THREE.TorusGeometry(6.1, 0.14, 10, 48),
+    M.emeraldBright,
+  );
+  haloRing.rotation.x = Math.PI / 2;
+  haloRing.position.set(0, 14.18, -0.4);
+  group.add(haloRing);
+
+  // Huge elevated pixel title sign visible across the entire campus
+  addElevatedBuildingBanner(group, "VAXUR MEET", "SALA DE REUNIONES · MÁX. 8 PERSONAS", {
+    y: 18.2,
+    scaleW: 17.6,
+    scaleH: 3.8,
+    accent: "#10b981",
+  });
+
+  group.userData.animate = (t) => {
+    const time = Number(t) || 0;
+    haloRing.position.y = 14.18 + Math.sin(time * 2.2) * 0.12;
+  };
+
+  return group;
+}
+
 // ── Public Building Dispatch ─────────────────────────────────────────────────
 
 export function buildCorporateArchitectureGroup(creation) {
@@ -1172,6 +1242,7 @@ export function buildCorporateArchitectureGroup(creation) {
   if (id === "c-vaxur-ai") return buildCorporateAiHub();
   if (id === "c-vaxur-innova") return buildCorporateInnovaHQ();
   if (id === "c-vaxur-numbers") return buildCorporateNumbersHQ();
+  if (id === "c-vaxur-meeting-hall") return buildCorporateMeetingHall();
   if (id.startsWith("c-vaxur-project-plot-")) return buildCorporateProjectPavilion(creation);
 
   // Convert all outer-island buildings & monumental architectural props from blocky cubes to smooth corporate structures

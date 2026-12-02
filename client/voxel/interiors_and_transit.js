@@ -194,8 +194,8 @@ function resolveVehicleDisplayName(ent, isSecondary = false) {
  */
 export function canEnterCreation(creation) {
   if (!creation || typeof creation !== "object") return false;
-  // Strictly allow entry ONLY into the 4 main VAXUR pillar offices (Studio, AI, Innova, Numbers)
-  return isVaxurPillarId(creation.id);
+  // Allow entry into the 4 main VAXUR pillar offices + the VAXUR Meet Grand Conference Hall
+  return isVaxurPillarId(creation.id) || creation.id === "c-vaxur-meeting-hall";
 }
 
 // ─── Export 3: Building Doorway World Trigger ────────────────────────────────
