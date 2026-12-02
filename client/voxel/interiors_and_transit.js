@@ -29,7 +29,7 @@ export const INTERIOR_ORIGIN = Object.freeze({ x: 0, y: 520, z: 0 });
 const ROOM_VOX_SCALE = 0.16;
 const FINE_VOX_SCALE = 0.08;
 const ROOM_HALF_WALK = 4.75;
-const PLAYER_INTERIOR_RADIUS = 0.42;
+const PLAYER_INTERIOR_RADIUS = 0.48;
 const FP_DEFAULT_EYE_HEIGHT = 1.65;
 const SEAT_EYE_OFFSET = 1.24;
 const MAX_CACHED_ROOMS = 6;
@@ -215,21 +215,28 @@ export function getBuildingDoorwayTrigger(ent) {
         ? creation.behavior.facingYaw
         : Number(creation?.yaw || 0);
 
-  const footprintR =
-    Number(ent.footprintRadius) ||
-    getCreationFootprintRadius(
-      creation?.scaleClass || creation?.blueprint?.scaleClass || "medium",
-      creation?.blueprint?.stats?.footprintX ?? 14,
-      creation?.blueprint?.stats?.footprintZ ?? 14,
-    ) ||
-    3.4;
+  const solidHalfZ =
+    ent?.solidBox && Number.isFinite(ent.solidBox.halfZ)
+      ? ent.solidBox.halfZ + (Number(ent.solidBox.offsetZ) || 0)
+      : null;
 
-  // Blueprints face local +Z -> world (+sin(eyaw), +cos(eyaw))
+  const footprintR =
+    solidHalfZ !== null
+      ? solidHalfZ
+      : Number(ent.footprintRadius) ||
+        getCreationFootprintRadius(
+          creation?.scaleClass || creation?.blueprint?.scaleClass || "medium",
+          creation?.blueprint?.stats?.footprintX ?? 14,
+          creation?.blueprint?.stats?.footprintZ ?? 14,
+        ) ||
+        3.4;
+
+  // Blueprints & corporate HQ facades face local +Z -> world (+sin(eyaw), +cos(eyaw))
   const frontX = Math.sin(eyaw);
   const frontZ = Math.cos(eyaw);
 
-  const doorDist = footprintR + 0.62;
-  const exitDist = footprintR + 1.18;
+  const doorDist = footprintR + 0.72;
+  const exitDist = footprintR + 1.55;
   const doorX = ex + frontX * doorDist;
   const doorZ = ez + frontZ * doorDist;
   const exitX = ex + frontX * exitDist;
@@ -246,7 +253,7 @@ export function getBuildingDoorwayTrigger(ent) {
     exitYaw,
     buildingYaw: eyaw,
     footprintRadius: footprintR,
-    triggerRadius: 3.6,
+    triggerRadius: 3.8,
   };
 }
 
@@ -1629,7 +1636,7 @@ export function createInteriorAndTransitSystem({
     if (!activeRoom) return [x, z];
 
     const pr = PLAYER_INTERIOR_RADIUS;
-    for (let pass = 0; pass < 2; pass++) {
+    for (let pass = 0; pass < 3; pass++) {
       for (const c of activeRoom.circleObstacles) {
         const minR = c.r + pr;
         const dx = x - c.x;

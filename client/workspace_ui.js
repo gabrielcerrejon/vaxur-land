@@ -123,22 +123,52 @@ export function createWorkspaceUI({
     }
   })();
 
-  // ── 1. Discord-Style Office Voice Dock ─────────────────────────────────────
+  // ── 1. Compact Collapsible Liquid Glass Office Voice Dock ──────────────────
+  let voiceDockCollapsed =
+    typeof window !== "undefined" && (window.innerWidth <= 900 || window.innerHeight <= 540);
+
   function renderVoiceDock() {
     if (!voiceDockEl) return;
     if (!voiceSnapshot || !voiceSnapshot.roomId) {
       voiceDockEl.hidden = true;
+      voiceDockEl.classList.remove("is-collapsed");
       voiceDockEl.innerHTML = "";
       return;
     }
 
     voiceDockEl.hidden = false;
+    voiceDockEl.classList.toggle("is-collapsed", voiceDockCollapsed);
     const officeLabel = OFFICE_LABELS[voiceSnapshot.roomId] || voiceSnapshot.officeName || "Oficina VAXUR";
     const participants = voiceSnapshot.participants || [];
     const elapsedSec =
       activeSessionId && sessionStartedAtMs > 0
         ? Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 1000))
         : 0;
+
+    const micIconSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>${voiceSnapshot.muted ? '<line x1="3" y1="3" x2="21" y2="21"/>' : ""}</svg>`;
+    const audioIconSvg = `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>${voiceSnapshot.deafened ? '<line x1="3" y1="3" x2="21" y2="21"/>' : ""}</svg>`;
+
+    if (voiceDockCollapsed) {
+      voiceDockEl.innerHTML = `
+        <div class="vx-voice-compact-bar">
+          <button type="button" class="vx-voice-compact-toggle" data-voice-action="toggle-collapse" title="Expandir sala de voz">
+            <span class="vx-voice-signal-dot ${voiceSnapshot.connected ? "is-live" : ""}"></span>
+            <span class="vx-voice-compact-label">Voz · ${voiceSnapshot.connected ? participants.length : 0}</span>
+            <span class="vx-voice-chevron">▾</span>
+          </button>
+          <button type="button" class="vx-voice-icon-btn ${voiceSnapshot.muted ? "is-danger" : ""}" data-voice-action="mute" ${!voiceSnapshot.connected ? "disabled" : ""} title="${voiceSnapshot.muted ? "Activar micro" : "Silenciar micro"}" aria-label="Micrófono">
+            ${micIconSvg}
+          </button>
+          <button type="button" class="vx-voice-icon-btn ${voiceSnapshot.deafened ? "is-danger" : ""}" data-voice-action="deafen" ${!voiceSnapshot.connected ? "disabled" : ""} title="${voiceSnapshot.deafened ? "Activar audio" : "Ensordecer audio"}" aria-label="Audio">
+            ${audioIconSvg}
+          </button>
+          <button type="button" class="vx-voice-icon-btn ${voiceSnapshot.connected ? "is-leave" : "is-join"}" data-voice-action="toggle-connect" title="${voiceSnapshot.connected ? "Salir de voz" : "Unirse a voz"}" aria-label="${voiceSnapshot.connected ? "Salir de voz" : "Unirse a voz"}">
+            ${voiceSnapshot.connected ? "×" : "●"}
+          </button>
+        </div>
+      `;
+      return;
+    }
 
     const micDeniedBanner =
       voiceSnapshot.connected && voiceSnapshot.micPermission !== "granted" && voiceSnapshot.micError
@@ -201,22 +231,25 @@ export function createWorkspaceUI({
             <strong class="vx-voice-channel-name">${escapeHtml(officeLabel)}</strong>
           </div>
         </div>
-        <span class="vx-voice-count">${voiceSnapshot.connected ? participants.length : 0}</span>
+        <div class="vx-voice-head-right">
+          <span class="vx-voice-count">${voiceSnapshot.connected ? participants.length : 0}</span>
+          <button type="button" class="vx-voice-collapse-btn" data-voice-action="toggle-collapse" title="Minimizar panel de voz" aria-label="Minimizar">▴</button>
+        </div>
       </div>
       ${micDeniedBanner}
       ${activeWorkStrip}
       <div class="vx-voice-members">${participantsHtml}</div>
       <div class="vx-voice-controls">
         <button type="button" class="vx-voice-btn ${voiceSnapshot.muted ? "is-danger" : ""}" data-voice-action="mute" ${!voiceSnapshot.connected ? "disabled" : ""} title="Silenciar o activar micrófono">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/>${voiceSnapshot.muted ? '<line x1="3" y1="3" x2="21" y2="21"/>' : ""}</svg>
+          ${micIconSvg}
           <span>${voiceSnapshot.muted ? "Silenciado" : "Micro"}</span>
         </button>
         <button type="button" class="vx-voice-btn ${voiceSnapshot.deafened ? "is-danger" : ""}" data-voice-action="deafen" ${!voiceSnapshot.connected ? "disabled" : ""} title="Ensordecer audio de la sala">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a9 9 0 0 1 18 0v7a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3"/>${voiceSnapshot.deafened ? '<line x1="3" y1="3" x2="21" y2="21"/>' : ""}</svg>
+          ${audioIconSvg}
           <span>${voiceSnapshot.deafened ? "Sordo" : "Audio"}</span>
         </button>
         <button type="button" class="vx-voice-btn ${voiceSnapshot.connected ? "is-leave" : "is-join"}" data-voice-action="toggle-connect" title="${voiceSnapshot.connected ? "Desconectar voz" : "Unirse a voz"}">
-          <span>${voiceSnapshot.connected ? "Salir voz" : "Unirse"}</span>
+          <span>${voiceSnapshot.connected ? "Salir" : "Unirse"}</span>
         </button>
       </div>
     `;
@@ -226,7 +259,10 @@ export function createWorkspaceUI({
     const btn = ev.target.closest("[data-voice-action]");
     if (!btn) return;
     const action = btn.dataset.voiceAction;
-    if (action === "mute") void voiceManager?.toggleMute?.();
+    if (action === "toggle-collapse") {
+      voiceDockCollapsed = !voiceDockCollapsed;
+      renderVoiceDock();
+    } else if (action === "mute") void voiceManager?.toggleMute?.();
     else if (action === "deafen") voiceManager?.toggleDeafen?.();
     else if (action === "toggle-connect") void voiceManager?.toggleConnect?.();
   });
@@ -956,10 +992,12 @@ export function createWorkspaceUI({
     if (!currentSeat) {
       deskPanelEl.hidden = true;
       deskPanelEl.innerHTML = "";
+      delete document.body.dataset.deskOpen;
       return;
     }
 
     deskPanelEl.hidden = false;
+    document.body.dataset.deskOpen = "1";
     const officeName = OFFICE_LABELS[currentSeat.officeId] || "Oficina VAXUR";
     const elapsedSec =
       activeSessionId && sessionStartedAtMs > 0

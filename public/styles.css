@@ -7684,6 +7684,558 @@ button.online-pill:hover {
   flex-shrink: 0;
 }
 
+/* ==========================================================================
+   APPLE iOS LIQUID GLASS HUD & MOBILE VISIBILITY OVERHAUL
+   Translucent refractive glass, specular top highlights, adaptive dark glass
+   inside interiors, compact touch controls, and zero overlap on phones.
+   ========================================================================== */
+:root {
+  --lg-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.64) 0%, rgba(242, 246, 252, 0.44) 100%);
+  --lg-bg-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(244, 247, 252, 0.62) 100%);
+  --lg-border: rgba(255, 255, 255, 0.58);
+  --lg-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 rgba(15, 23, 42, 0.06),
+    0 8px 24px rgba(15, 23, 42, 0.14);
+  --lg-blur: blur(22px) saturate(195%);
+  --lg-ink: #0f172a;
+  --lg-muted: #475569;
+
+  --lg-dark-bg: linear-gradient(180deg, rgba(22, 32, 44, 0.56) 0%, rgba(12, 18, 28, 0.42) 100%);
+  --lg-dark-bg-strong: linear-gradient(180deg, rgba(20, 30, 42, 0.78) 0%, rgba(12, 18, 28, 0.68) 100%);
+  --lg-dark-border: rgba(255, 255, 255, 0.22);
+  --lg-dark-shadow:
+    inset 0 1px 0.5px rgba(255, 255, 255, 0.28),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.28),
+    0 10px 28px rgba(0, 0, 0, 0.36);
+  --lg-dark-ink: #f8fafc;
+  --lg-dark-muted: rgba(226, 232, 240, 0.76);
+}
+
+/* Unified Liquid Glass Surface for all HUD Pills, Toolbars & Touch Controls */
+.madrid-time-btn,
+.cam-mode-group,
+.cam-recenter-btn,
+.online-pill,
+.vx-zone-bar,
+.vx-chat-wrap,
+.vx-voice-dock,
+.interact-prompt,
+.dock-pill,
+.mobile-action-btn,
+.mobile-action-pill,
+.walk-joystick,
+.vx-player-card,
+.vx-desk-panel,
+.vx-friends-drawer {
+  background: var(--lg-bg) !important;
+  backdrop-filter: var(--lg-blur) !important;
+  -webkit-backdrop-filter: var(--lg-blur) !important;
+  border: 1px solid var(--lg-border) !important;
+  box-shadow: var(--lg-shadow) !important;
+  color: var(--lg-ink) !important;
+  transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+
+.vx-desk-panel,
+.vx-friends-drawer,
+.vx-player-card {
+  background: var(--lg-bg-strong) !important;
+}
+
+.madrid-time-btn:active,
+.cam-mode-btn:active,
+.cam-recenter-btn:active,
+.online-pill:active,
+.mobile-action-btn:active,
+.mobile-action-pill:active,
+.interact-prompt:active,
+.vx-zone-back-btn:active,
+.vx-voice-icon-btn:active {
+  transform: scale(0.95);
+}
+
+.cam-mode-btn {
+  border-radius: 999px !important;
+  color: var(--lg-ink);
+}
+
+.cam-mode-btn.is-active {
+  background: linear-gradient(180deg, rgba(17, 24, 39, 0.88) 0%, rgba(15, 23, 42, 0.96) 100%) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 10px rgba(15, 23, 42, 0.22) !important;
+}
+
+.mobile-action-btn.is-primary {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.78) 0%, rgba(235, 245, 242, 0.56) 100%) !important;
+  color: #0f172a !important;
+}
+
+.walk-joystick-knob {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.92) 0%, rgba(235, 242, 250, 0.72) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.85) !important;
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.18), inset 0 1px 0 #ffffff !important;
+}
+
+/* Adaptive Dark Liquid Glass inside Dark Architectural Interiors */
+body[data-in-interior="1"] .madrid-time-btn,
+body[data-in-interior="1"] .cam-mode-group,
+body[data-in-interior="1"] .cam-recenter-btn,
+body[data-in-interior="1"] .online-pill,
+body[data-in-interior="1"] .vx-zone-bar,
+body[data-in-interior="1"] .vx-chat-wrap,
+body[data-in-interior="1"] .vx-voice-dock,
+body[data-in-interior="1"] .interact-prompt,
+body[data-in-interior="1"] .mobile-action-btn,
+body[data-in-interior="1"] .mobile-action-pill,
+body[data-in-interior="1"] .walk-joystick,
+body[data-in-interior="1"] .vx-player-card {
+  background: var(--lg-dark-bg) !important;
+  border-color: var(--lg-dark-border) !important;
+  box-shadow: var(--lg-dark-shadow) !important;
+  color: var(--lg-dark-ink) !important;
+}
+
+body[data-in-interior="1"] .madrid-time-btn span,
+body[data-in-interior="1"] .cam-mode-btn,
+body[data-in-interior="1"] .cam-recenter-btn,
+body[data-in-interior="1"] .online-pill,
+body[data-in-interior="1"] .vx-zone-title,
+body[data-in-interior="1"] .vx-chat-head-title,
+body[data-in-interior="1"] .vx-chat-toggle,
+body[data-in-interior="1"] .vx-voice-channel-name,
+body[data-in-interior="1"] .vx-voice-compact-label,
+body[data-in-interior="1"] .vx-voice-member,
+body[data-in-interior="1"] .vx-voice-btn,
+body[data-in-interior="1"] .vx-voice-icon-btn,
+body[data-in-interior="1"] .mobile-action-btn,
+body[data-in-interior="1"] .mobile-action-pill {
+  color: var(--lg-dark-ink) !important;
+}
+
+body[data-in-interior="1"] .vx-zone-meta,
+body[data-in-interior="1"] .vx-voice-channel-kicker,
+body[data-in-interior="1"] .vx-voice-state,
+body[data-in-interior="1"] .vx-voice-chevron {
+  color: var(--lg-dark-muted) !important;
+}
+
+body[data-in-interior="1"] .cam-mode-btn.is-active {
+  background: rgba(255, 255, 255, 0.22) !important;
+  color: #ffffff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+body[data-in-interior="1"] .vx-zone-back-btn {
+  background: rgba(255, 255, 255, 0.16) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+  color: #ffffff !important;
+}
+
+body[data-in-interior="1"] .vx-zone-route {
+  background: rgba(16, 185, 129, 0.2) !important;
+  color: #6ee7b7 !important;
+}
+
+body[data-in-interior="1"] .vx-voice-member {
+  background: rgba(255, 255, 255, 0.08) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+body[data-in-interior="1"] .vx-voice-btn,
+body[data-in-interior="1"] .vx-voice-icon-btn,
+body[data-in-interior="1"] .vx-voice-collapse-btn {
+  background: rgba(255, 255, 255, 0.11) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+
+body[data-in-interior="1"] .vx-voice-btn.is-leave,
+body[data-in-interior="1"] .vx-voice-icon-btn.is-leave {
+  background: rgba(239, 68, 68, 0.24) !important;
+  border-color: rgba(248, 113, 113, 0.42) !important;
+  color: #fecaca !important;
+}
+
+body[data-in-interior="1"] .walk-joystick-knob {
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85) 0%, rgba(203, 213, 225, 0.58) 100%) !important;
+  border-color: rgba(255, 255, 255, 0.55) !important;
+}
+
+body[data-in-interior="1"] .walk-joy-chevron {
+  stroke: rgba(255, 255, 255, 0.46) !important;
+}
+
+/* Compact Collapsible Voice Dock Bar */
+.vx-voice-dock.is-collapsed {
+  width: auto !important;
+  padding: 4px 6px 4px 10px !important;
+  border-radius: 999px !important;
+}
+
+.vx-voice-compact-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vx-voice-compact-toggle {
+  appearance: none;
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px 2px 0;
+  cursor: pointer;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 650;
+  color: inherit;
+}
+
+.vx-voice-chevron {
+  font-size: 0.72rem;
+  opacity: 0.75;
+}
+
+.vx-voice-icon-btn {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.55);
+  color: #0f172a;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0.86rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.vx-voice-icon-btn.is-danger {
+  background: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(239, 68, 68, 0.38) !important;
+  color: #dc2626 !important;
+}
+
+.vx-voice-icon-btn.is-leave {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.34);
+  color: #dc2626;
+}
+
+.vx-voice-icon-btn.is-join {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #059669;
+}
+
+.vx-voice-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.vx-voice-collapse-btn {
+  appearance: none;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(15, 23, 42, 0.06);
+  color: inherit;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  cursor: pointer;
+  font-size: 0.72rem;
+}
+
+/* Never show bottom Stand/Interact prompt behind an open Task Panel */
+body[data-desk-open="1"] .interact-prompt {
+  display: none !important;
+}
+
+/* Scrollable Task Panel structure so inputs never clip */
+.vx-desk-panel {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden !important;
+}
+
+.vx-desk-panel[hidden] {
+  display: none !important;
+}
+
+.vx-desk-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── Mobile Portrait Refinements (<= 700px) ─────────────────────────────── */
+@media (max-width: 700px) {
+  .cam-controls {
+    gap: 4px !important;
+  }
+
+  .cam-mode-btn,
+  .cam-recenter-btn,
+  .online-pill {
+    min-height: 30px !important;
+    font-size: 0.72rem !important;
+  }
+
+  .madrid-time-btn {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+    min-height: 28px !important;
+    padding: 3px 9px !important;
+    font-size: 0.68rem !important;
+  }
+
+  .vx-chat-wrap,
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+  }
+
+  .vx-zone-bar {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 72px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    padding: 4px 10px 4px 5px !important;
+    gap: 6px !important;
+  }
+
+  .vx-zone-back-btn {
+    padding: 3px 8px !important;
+    font-size: 11px !important;
+  }
+
+  .vx-zone-title {
+    font-size: 10.5px !important;
+  }
+
+  .vx-zone-route,
+  .vx-zone-meta {
+    display: none !important;
+  }
+
+  .walk-joystick {
+    width: 84px !important;
+    height: 84px !important;
+    left: max(14px, env(safe-area-inset-left, 14px)) !important;
+    bottom: max(16px, env(safe-area-inset-bottom, 16px)) !important;
+  }
+
+  .walk-joystick-knob {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  .mobile-action-pad {
+    right: max(14px, env(safe-area-inset-right, 14px)) !important;
+    bottom: max(18px, env(safe-area-inset-bottom, 18px)) !important;
+    gap: 6px !important;
+  }
+
+  .mobile-action-btn {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .mobile-action-btn.is-primary {
+    width: 46px !important;
+    height: 46px !important;
+  }
+
+  .mobile-action-pill {
+    min-height: 28px !important;
+    padding: 3px 10px !important;
+    font-size: 0.72rem !important;
+  }
+
+  .vx-voice-dock.is-collapsed {
+    left: auto !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 72px) !important;
+    bottom: auto !important;
+  }
+
+  body[data-walk-mobile="1"] .interact-prompt {
+    bottom: max(112px, calc(env(safe-area-inset-bottom, 0px) + 112px)) !important;
+    padding: 7px 14px !important;
+    font-size: 0.78rem !important;
+  }
+}
+
+/* ── Mobile Landscape Refinements (iPhone / Android Horizontal) ─────────── */
+@media (max-height: 540px) and (orientation: landscape), (max-height: 460px) {
+  .madrid-time-btn {
+    top: max(6px, env(safe-area-inset-top, 6px)) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    min-height: 26px !important;
+    padding: 3px 8px !important;
+    font-size: 0.67rem !important;
+  }
+
+  .cam-controls {
+    top: max(6px, env(safe-area-inset-top, 6px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    gap: 4px !important;
+  }
+
+  .cam-mode-btn {
+    min-height: 24px !important;
+    padding: 2px 7px !important;
+    font-size: 0.69rem !important;
+  }
+
+  .cam-recenter-btn,
+  .online-pill {
+    min-height: 26px !important;
+    padding: 2px 7px !important;
+    font-size: 0.69rem !important;
+  }
+
+  #recenter-btn {
+    width: 26px !important;
+  }
+
+  /* Zone Bar sits cleanly on Row 2 left (never overlapping Chat!) */
+  .vx-zone-bar {
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 30px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    padding: 3px 9px 3px 4px !important;
+    gap: 6px !important;
+    max-width: 48vw !important;
+  }
+
+  .vx-zone-back-btn {
+    padding: 2px 8px !important;
+    font-size: 10.5px !important;
+  }
+
+  .vx-zone-title {
+    font-size: 10px !important;
+  }
+
+  .vx-zone-route,
+  .vx-zone-meta {
+    display: none !important;
+  }
+
+  /* Chat Pill outdoors on Row 2; inside interior pushed cleanly to Row 3 below Zone Bar! */
+  .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 30px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    font-size: 0.72rem !important;
+  }
+
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 60px) !important;
+  }
+
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    min-height: 26px !important;
+    padding: 3px 7px 3px 9px !important;
+  }
+
+  /* Voice Dock: sleek compact glass pill on top-right Row 2 (zero screen clutter!) */
+  .vx-voice-dock {
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 30px) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    width: min(230px, 38vw);
+    padding: 8px 10px;
+  }
+
+  .vx-voice-dock.is-collapsed {
+    width: auto !important;
+    padding: 3px 5px 3px 9px !important;
+  }
+
+  /* Compact Liquid Glass Joystick & Action Pad */
+  .walk-joystick {
+    left: max(14px, env(safe-area-inset-left, 14px)) !important;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+    width: 72px !important;
+    height: 72px !important;
+  }
+
+  .walk-joystick-knob {
+    width: 24px !important;
+    height: 24px !important;
+  }
+
+  .mobile-action-pad {
+    right: max(14px, env(safe-area-inset-right, 14px)) !important;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+    gap: 5px !important;
+  }
+
+  .mobile-action-row {
+    gap: 6px !important;
+  }
+
+  .mobile-action-btn {
+    width: 36px !important;
+    height: 36px !important;
+  }
+
+  .mobile-action-btn.is-primary {
+    width: 40px !important;
+    height: 40px !important;
+  }
+
+  .mobile-action-btn .cam-icon {
+    width: 15px !important;
+    height: 15px !important;
+  }
+
+  .mobile-action-pill {
+    min-height: 26px !important;
+    padding: 3px 9px !important;
+    font-size: 0.68rem !important;
+  }
+
+  .interact-prompt,
+  body[data-in-interior="1"] .interact-prompt,
+  body[data-walk-mobile="1"] .interact-prompt {
+    bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+    padding: 6px 12px !important;
+    font-size: 0.72rem !important;
+  }
+
+  /* Compact scrollable Task Panel & Player Card in Landscape */
+  .vx-desk-panel,
+  .vx-friends-drawer {
+    top: max(6px, env(safe-area-inset-top, 6px)) !important;
+    bottom: max(6px, env(safe-area-inset-bottom, 6px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    width: min(330px, 50vw) !important;
+    max-height: calc(100dvh - 12px) !important;
+    padding: 10px 12px !important;
+    border-radius: 18px !important;
+  }
+
+  .vx-player-card {
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 32px) !important;
+    width: min(275px, 46vw) !important;
+    padding: 8px 10px !important;
+    border-radius: 16px !important;
+  }
+}
+
+
 
 
 

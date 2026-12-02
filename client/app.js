@@ -1080,6 +1080,10 @@ engine = createMeadowWorldEngine(
       engine?.releaseWalkPointerLock?.();
       stationController?.openProjectPlot?.(creation);
     },
+    onAutoEnterBuilding(buildingId) {
+      if (!buildingId || isOgCapture) return;
+      void navigateToCampusZone(buildingId, { pushUrl: true });
+    },
     onInteriorChange(roomInfo) {
       hoverCard.hidden = true;
       mpClient?.forcePoseSync();

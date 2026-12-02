@@ -2134,6 +2134,41 @@ class CreationSimEntity {
           creation.blueprint?.stats?.footprintX ?? 14,
           creation.blueprint?.stats?.footprintZ ?? 14,
         );
+
+    // Compute accurate local-space ground-level solid bounding box from actual rendered 3D geometry
+    // (ignores elevated roof spires/signs above y=3.6m and flat floor plates <= 0.08m)
+    this.solidBox = null;
+    if (!splitGroups && this.group) {
+      try {
+        this.group.updateMatrixWorld(true);
+        const groundBox = new THREE.Box3();
+        const tmpMeshBox = new THREE.Box3();
+        let hasGroundMesh = false;
+        this.group.traverse((obj) => {
+          if (!obj.isMesh || !obj.geometry || obj.userData?.noSolidCollision) return;
+          if (!obj.geometry.boundingBox) obj.geometry.computeBoundingBox();
+          if (!obj.geometry.boundingBox) return;
+          tmpMeshBox.copy(obj.geometry.boundingBox).applyMatrix4(obj.matrixWorld);
+          if (tmpMeshBox.min.y < 3.6 && tmpMeshBox.max.y > 0.08) {
+            groundBox.union(tmpMeshBox);
+            hasGroundMesh = true;
+          }
+        });
+        if (hasGroundMesh && !groundBox.isEmpty()) {
+          const halfX = Math.max(0.55, (groundBox.max.x - groundBox.min.x) * 0.5);
+          const halfZ = Math.max(0.55, (groundBox.max.z - groundBox.min.z) * 0.5);
+          const offsetX = (groundBox.min.x + groundBox.max.x) * 0.5;
+          const offsetZ = (groundBox.min.z + groundBox.max.z) * 0.5;
+          this.solidBox = { halfX, halfZ, offsetX, offsetZ };
+          if (corporateGroup) {
+            this.footprintRadius = Math.max(this.footprintRadius, Math.max(halfX, halfZ));
+          }
+        }
+      } catch {
+        this.solidBox = null;
+      }
+    }
+
     this.topY = Math.max(1.8, (creation.blueprint?.stats?.maxY || 14) * worldUnit);
     this.feedReading = null;
     this.feedBadgeText = "";
@@ -5614,9 +5649,44 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return true;
   }
 
-  function resolveWalkPosition(rawX, rawZ, curFeetY = fp.feetY) {
+  const VAXUR_PILLAR_IDS = new Set([
+    "c-vaxur-studio",
+    "c-vaxur-ai",
+    "c-vaxur-innova",
+    "c-vaxur-numbers",
+  ]);
+  let autoEnterCooldownUntil = 0;
+
+  function getEntitySolidWorldObb(ent) {
+    if (!ent) return null;
+    const yaw = ent.yaw || 0;
+    if (ent.solidBox && Number.isFinite(ent.solidBox.halfX) && Number.isFinite(ent.solidBox.halfZ)) {
+      const sinY = Math.sin(yaw);
+      const cosY = Math.cos(yaw);
+      const ox = Number(ent.solidBox.offsetX) || 0;
+      const oz = Number(ent.solidBox.offsetZ) || 0;
+      return {
+        cx: ent.x + ox * cosY + oz * sinY,
+        cz: ent.z - ox * sinY + oz * cosY,
+        yaw,
+        halfX: ent.solidBox.halfX,
+        halfZ: ent.solidBox.halfZ,
+      };
+    }
+    const box = getBuildingTightBox(ent, 0.96);
+    return {
+      cx: ent.x,
+      cz: ent.z,
+      yaw,
+      halfX: box.halfX,
+      halfZ: box.halfZ,
+    };
+  }
+
+  function resolveWalkPosition(rawX, rawZ, curFeetY = fp.feetY, collisionMeta = null) {
     let x = rawX;
     let z = rawZ;
+    const PLAYER_SOLID_R = 0.48;
 
     const pushOut = (ox, oz, minR) => {
       const dx = x - ox;
@@ -5629,48 +5699,67 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         } else {
           x = ox + minR;
         }
+        return true;
       }
+      return false;
     };
 
-    for (let pass = 0; pass < 2; pass++) {
-      pushOut(CITY_SIGN_POS[0], CITY_SIGN_POS[1], 1.85);
+    for (let pass = 0; pass < 3; pass++) {
+      pushOut(CITY_SIGN_POS[0], CITY_SIGN_POS[1], 2.15);
       for (const pr of currentWorld?.props || []) {
         if (pr.kind === "pond") {
-          pushOut(pr.x, pr.z, (pr.radius || 6.6) + 0.25);
-        } else if (pr.kind === "bus_stop" || pr.kind === "bench" || pr.kind === "lamp_post") {
-          pushOut(pr.x, pr.z, 0.48);
+          pushOut(pr.x, pr.z, (pr.radius || 6.6) + 0.42);
+        } else if (pr.kind === "bus_stop") {
+          const pushedStop = pushPointOutOfVehicleOBB(
+            x,
+            z,
+            PLAYER_SOLID_R,
+            pr.x,
+            pr.z,
+            pr.yaw || 0,
+            2.3,
+            1.1,
+          );
+          if (pushedStop) {
+            x = pushedStop[0];
+            z = pushedStop[1];
+          }
+        } else if (pr.kind === "bench") {
+          const pushedBench = pushPointOutOfVehicleOBB(
+            x,
+            z,
+            PLAYER_SOLID_R,
+            pr.x,
+            pr.z,
+            pr.yaw || 0,
+            1.12,
+            0.52,
+          );
+          if (pushedBench) {
+            x = pushedBench[0];
+            z = pushedBench[1];
+          }
+        } else if (pr.kind === "lamp_post") {
+          pushOut(pr.x, pr.z, 0.52);
+        } else if (pr.radius) {
+          pushOut(pr.x, pr.z, pr.radius + PLAYER_SOLID_R);
         }
       }
       for (const ent of creationEntities.values()) {
         if (ent.interactive?.allowWalkOver) continue;
+        if (ent.data?.category === "aircraft" || ent.data?.behavior?.type === "fly_circle") continue;
         if (isSkateHalfpipeEntity(ent)) {
           [x, z] = resolveHalfpipeCollision(ent, x, z, curFeetY);
-        } else if (ent.data.category === "building" || ent.data.behavior?.type === "landmark") {
-          const box = getBuildingTightBox(ent, 0.8);
-          const pushedBld = pushPointOutOfVehicleOBB(
-            x,
-            z,
-            0.34,
-            ent.x,
-            ent.z,
-            ent.yaw || 0,
-            box.halfX,
-            box.halfZ,
-          );
-          if (pushedBld) {
-            x = pushedBld[0];
-            z = pushedBld[1];
-          }
         } else if (ent.data.behavior?.type === "vehicle_route") {
           const pushedMain = pushPointOutOfVehicleOBB(
             x,
             z,
-            0.38,
+            PLAYER_SOLID_R,
             ent.x,
             ent.z,
             ent.yaw || 0,
-            ent.phys?.hw || 0.92,
-            ent.phys?.hl || 2.1,
+            ent.phys?.hw || 0.96,
+            ent.phys?.hl || 2.18,
           );
           if (pushedMain) {
             x = pushedMain[0];
@@ -5681,28 +5770,75 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             const pushedSec = pushPointOutOfVehicleOBB(
               x,
               z,
-              0.38,
+              PLAYER_SOLID_R,
               sv.x,
               sv.z,
               sv.yaw || 0,
-              sv.phys?.hw || 0.84,
-              sv.phys?.hl || 2.32,
+              sv.phys?.hw || 0.88,
+              sv.phys?.hl || 2.38,
             );
             if (pushedSec) {
               x = pushedSec[0];
               z = pushedSec[1];
             }
           }
+        } else {
+          const obb = getEntitySolidWorldObb(ent);
+          if (!obb) continue;
+          const pushedSolid = pushPointOutOfVehicleOBB(
+            x,
+            z,
+            PLAYER_SOLID_R,
+            obb.cx,
+            obb.cz,
+            obb.yaw,
+            obb.halfX,
+            obb.halfZ,
+          );
+          if (pushedSolid) {
+            x = pushedSolid[0];
+            z = pushedSolid[1];
+            if (collisionMeta && VAXUR_PILLAR_IDS.has(ent.id)) {
+              collisionMeta.bumpedBuildingId = ent.id;
+            }
+          }
         }
       }
       for (const sc of perimeterScenery) {
         if ((sc.isTree || sc.isCoastalRock) && !sc.blocked) {
-          pushOut(sc.x, sc.z, sc.isCoastalRock ? 0.85 : 0.52);
+          pushOut(sc.x, sc.z, sc.isCoastalRock ? 0.95 : 0.62);
         }
       }
       [x, z] = clampPointToIsland(x, z, -5.0);
     }
     return [x, z];
+  }
+
+  function maybeAutoEnterBumpedBuilding(bumpedBuildingId, moveVx, moveVz) {
+    if (!bumpedBuildingId || !VAXUR_PILLAR_IDS.has(bumpedBuildingId)) return false;
+    if (interiorSystem.isInside() || interiorSystem.isSitting() || interiorSystem.isRiding() || avatarDrag.active) {
+      return false;
+    }
+    if (performance.now() < autoEnterCooldownUntil) return false;
+    const speed = Math.hypot(moveVx, moveVz);
+    if (speed < 0.4) return false;
+    const ent = creationEntities.get(bumpedBuildingId);
+    if (!ent) return false;
+    // Verify player is actually walking toward this building (not just grazing past it)
+    const toBldX = ent.x - fp.x;
+    const toBldZ = ent.z - fp.z;
+    const toLen = Math.hypot(toBldX, toBldZ);
+    if (toLen < 0.1) return false;
+    const approachDot = (moveVx * toBldX + moveVz * toBldZ) / (speed * toLen);
+    if (approachDot < 0.32) return false;
+
+    autoEnterCooldownUntil = performance.now() + 2800;
+    if (typeof callbacks.onAutoEnterBuilding === "function") {
+      callbacks.onAutoEnterBuilding(bumpedBuildingId);
+    } else {
+      enterBuildingById(bumpedBuildingId);
+    }
+    return true;
   }
 
   {
@@ -5742,6 +5878,25 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return true;
   }
 
+  // Realistic athletic jump physics: higher initial arc + stronger downward gravity acceleration
+  const JUMP_PRIMARY_VY = 7.55;
+  const JUMP_DOUBLE_VY = 6.75;
+  const JUMP_GRAVITY_RISE = 22.8;
+  const JUMP_GRAVITY_FALL = 35.5;
+
+  function stepJumpPhysics(dt) {
+    if (fp.jumpY <= 0 && fp.jumpVy <= 0) return;
+    const safeDt = Math.max(0.001, Math.min(0.05, Number(dt) || 0.016));
+    const grav = fp.jumpVy >= 0 ? JUMP_GRAVITY_RISE : JUMP_GRAVITY_FALL;
+    fp.jumpY += fp.jumpVy * safeDt - 0.5 * grav * safeDt * safeDt;
+    fp.jumpVy -= grav * safeDt;
+    if (fp.jumpY <= 0) {
+      fp.jumpY = 0;
+      fp.jumpVy = 0;
+      fp.jumpsUsed = 0;
+    }
+  }
+
   function triggerLocalJump() {
     if (interiorSystem.isRiding()) {
       hopOffCurrentVehicle();
@@ -5764,13 +5919,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       return true;
     }
     if (fp.jumpY <= 0.015) {
-      fp.jumpVy = 5.45;
+      fp.jumpVy = JUMP_PRIMARY_VY;
       fp.jumpsUsed = 1;
       callbacks.onLocalEmote?.("jump");
       return true;
     }
     if (fp.jumpsUsed < 2) {
-      fp.jumpVy = 5.15;
+      fp.jumpVy = JUMP_DOUBLE_VY;
       fp.jumpsUsed = 2;
       callbacks.onLocalEmote?.("jump");
       return true;
@@ -6132,12 +6287,6 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return remotePlayers.getPeerCount();
   }
 
-  const VAXUR_PILLAR_IDS = new Set([
-    "c-vaxur-studio",
-    "c-vaxur-ai",
-    "c-vaxur-innova",
-    "c-vaxur-numbers",
-  ]);
   let lastHoveredCreationId = null;
 
   function findExteriorFallbackVaxurTarget() {
@@ -6399,6 +6548,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function exitCurrentBuilding() {
     if (!interiorSystem.isInside()) return false;
+    autoEnterCooldownUntil = performance.now() + 2800;
     interiorSystem.setActiveRoomCutaway?.(false, 0);
     const res = interiorSystem.exitBuilding();
     if (!res?.ok || !res.exteriorPose) return false;
@@ -6906,7 +7056,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   function zoomAt(factor, clientX, clientY) {
     const inside = Boolean(interiorSystem?.isInside?.());
     const minZ = inside ? 1.35 : MIN_ORTHO_ZOOM;
-    const maxZ = inside ? 5.2 : 3.4;
+    const maxZ = inside ? 6.4 : 5.4;
     const next = Math.min(maxZ, Math.max(minZ, cam.goalZoom * factor));
     const p = screenToGround(clientX, clientY);
     if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < (inside ? 22 : 135)) {
@@ -6917,7 +7067,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     cam.goalZoom = next;
     clampTarget();
 
-    // Zooming in closely always drops seamlessly into 3rd-person Walk mode (outdoors OR inside a room!)
+    // Only drop into 3rd-person Walk after deliberately zooming deeply inward
     const blocked =
       ogMode ||
       fp.active ||
@@ -6928,7 +7078,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       document.body?.dataset?.serverGate === "1" ||
       document.body?.dataset?.tourActive === "1" ||
       document.body?.dataset?.stationOpen === "1";
-    const walkThreshold = inside ? 4.35 : 2.45;
+    const walkThreshold = inside ? 5.75 : 4.65;
     if (!blocked && factor > 1.002 && next >= walkThreshold) {
       fp.thirdPerson = true;
       if (!inside) {
@@ -8325,15 +8475,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           fp.localX = nx;
           fp.localZ = nz;
 
-          if (fp.jumpY > 0 || fp.jumpVy > 0) {
-            fp.jumpY += fp.jumpVy * dt;
-            fp.jumpVy -= 15.5 * dt;
-            if (fp.jumpY <= 0) {
-              fp.jumpY = 0;
-              fp.jumpVy = 0;
-              fp.jumpsUsed = 0;
-            }
-          }
+          stepJumpPhysics(dt);
 
           const floorY = interiorSystem.getInteriorFloorHeight?.(fp.localX, fp.localZ) || 0;
           fp.localY = floorY + fp.jumpY;
@@ -8470,19 +8612,15 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
         const prevX = fp.x;
         const prevZ = fp.z;
-        const [rx, rz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY);
+        const walkColMeta = { bumpedBuildingId: null };
+        const [rx, rz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY, walkColMeta);
         fp.x = rx;
         fp.z = rz;
-
-        if (fp.jumpY > 0 || fp.jumpVy > 0) {
-          fp.jumpY += fp.jumpVy * dt;
-          fp.jumpVy -= 15.5 * dt;
-          if (fp.jumpY <= 0) {
-            fp.jumpY = 0;
-            fp.jumpVy = 0;
-            fp.jumpsUsed = 0;
-          }
+        if (walkColMeta.bumpedBuildingId) {
+          maybeAutoEnterBumpedBuilding(walkColMeta.bumpedBuildingId, fp.vx, fp.vz);
         }
+
+        stepJumpPhysics(dt);
 
         if (fp.settleT < 1) {
           fp.settleT = Math.min(1, fp.settleT + dt * 3.4);
@@ -8990,15 +9128,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             fp.sprinting = fp.horizSpeed > (insidePan ? 5.1 : 6.8);
             fp.crouching = panCrouch && fp.jumpY <= 0.02 && avatarDrag.liftY <= 0.02;
 
-            if (fp.jumpY > 0 || fp.jumpVy > 0) {
-              fp.jumpY += fp.jumpVy * dt;
-              fp.jumpVy -= 15.5 * dt;
-              if (fp.jumpY <= 0) {
-                fp.jumpY = 0;
-                fp.jumpVy = 0;
-                fp.jumpsUsed = 0;
-              }
-            }
+            stepJumpPhysics(dt);
           }
 
           if (insidePan) {
@@ -9028,9 +9158,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             const prevX = fp.x;
             const prevZ = fp.z;
             if (!avatarDrag.active && fp.horizSpeed > 0.02) {
-              const [nx, nz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY);
+              const panColMeta = { bumpedBuildingId: null };
+              const [nx, nz] = resolveWalkPosition(fp.x + fp.vx * dt, fp.z + fp.vz * dt, fp.feetY, panColMeta);
               fp.x = nx;
               fp.z = nz;
+              if (panColMeta.bumpedBuildingId) {
+                maybeAutoEnterBumpedBuilding(panColMeta.bumpedBuildingId, fp.vx, fp.vz);
+              }
               const dCam = Math.hypot(fp.x - cam.goalTx, fp.z - cam.goalTz);
               if (dCam > 18) {
                 const pull = 1 - Math.exp(-dt * 4.5);
