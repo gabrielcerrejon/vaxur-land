@@ -651,29 +651,7 @@ export function createCharacterBuilderController({
     bioCard.appendChild(bioArea);
     bodyEl.appendChild(bioCard);
 
-    // 3. Solar Lighting Preference
-    const solarCard = document.createElement("div");
-    solarCard.className = "cb-group-card";
-    const solarLabel = document.createElement("div");
-    solarLabel.className = "vx-prof-field-label";
-    solarLabel.textContent = "Iluminación del campus";
-    solarCard.appendChild(solarLabel);
-    const solarMap = Object.fromEntries(SOLAR_LABELS.map((s) => [s.id, s.label]));
-    solarCard.appendChild(
-      createChipRow(
-        SOLAR_LABELS.map((s) => s.id),
-        profileMeta.solarPref,
-        (pref) => {
-          profileMeta.solarPref = pref;
-          onSolarPrefChange?.(pref);
-          renderControls();
-        },
-        solarMap,
-      ),
-    );
-    bodyEl.appendChild(solarCard);
-
-    // 4. Interactive Guide Replay
+    // 3. Interactive Guide Replay
     if (onReplayTour) {
       const tourCard = document.createElement("div");
       tourCard.className = "cb-group-card vx-prof-acct-row";

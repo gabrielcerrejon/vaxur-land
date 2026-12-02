@@ -1198,22 +1198,6 @@ engine = createMeadowWorldEngine(
 
 syncMadridTimeBadge(engine.getMadridTimeInfo?.());
 
-madridTimeBtn?.addEventListener("click", () => {
-  const idx = SOLAR_CYCLE_ORDER.indexOf(currentSolarOverride);
-  currentSolarOverride = SOLAR_CYCLE_ORDER[(idx + 1) % SOLAR_CYCLE_ORDER.length];
-  const info = engine?.setTimePhaseOverride?.(currentSolarOverride);
-  if (info) {
-    syncMadridTimeBadge(info);
-    showToast(
-      currentSolarOverride === "auto"
-        ? `Luz sincronizada con Madrid (${info.timeText} · ${info.phaseLabel})`
-        : `Vista solar: ${info.phaseLabel}`,
-      2400,
-    );
-  }
-  madridTimeBtn.blur();
-});
-
 window.__geminIslandCam = () => engine.getCameraState();
 window.__geminIslandEngine = engine;
 
@@ -1249,11 +1233,7 @@ characterBuilder = createCharacterBuilderController({
   onCameraViewChange() {
     engine?.setWalkPerspective?.("third");
   },
-  onSolarPrefChange(pref) {
-    currentSolarOverride = pref;
-    const info = engine?.setTimePhaseOverride?.(pref);
-    if (info) syncMadridTimeBadge(info);
-  },
+  onSolarPrefChange() {},
   onReplayTour() {
     if (engine?.isInsideBuilding?.()) {
       engine.exitCurrentBuilding?.();
@@ -2184,11 +2164,6 @@ onboardingTour = createOnboardingAndTourController({
       syncAvatarSwatchDot(patch.appearance);
       mpClient?.sendProfile?.(patch.appearance);
     }
-    if (patch?.solarPref) {
-      currentSolarOverride = patch.solarPref;
-      const info = engine?.setTimePhaseOverride?.(patch.solarPref);
-      if (info) syncMadridTimeBadge(info);
-    }
     if (currentUser && currentProfile) {
       try {
         currentProfile = await saveUserProfile(currentProfile, patch);
@@ -2209,11 +2184,7 @@ onboardingTour = createOnboardingAndTourController({
     engine?.setLocalAppearance?.(app);
     syncAvatarSwatchDot(app);
   },
-  onPreviewSolar(pref) {
-    currentSolarOverride = pref;
-    const info = engine?.setTimePhaseOverride?.(pref);
-    if (info) syncMadridTimeBadge(info);
-  },
+  onPreviewSolar() {},
   onFocusTourTarget(focus) {
     if (!engine || !focus) return;
     if (engine.isInsideBuilding?.()) {
@@ -2318,11 +2289,8 @@ if (isOgCapture) {
       syncAvatarSwatchDot(profile.appearance);
     }
     engine?.setWalkPerspective?.("third");
-    if (profile.solarPref) {
-      currentSolarOverride = profile.solarPref;
-      const info = engine?.setTimePhaseOverride?.(profile.solarPref);
-      if (info) syncMadridTimeBadge(info);
-    }
+    const lockedSolarInfo = engine?.setTimePhaseOverride?.("auto");
+    if (lockedSolarInfo) syncMadridTimeBadge(lockedSolarInfo);
 
     // Re-attach cloud config listeners with authenticated credentials so pre-auth rejections never leave stale defaults
     startServerConfigSync({ forceRestart: true });

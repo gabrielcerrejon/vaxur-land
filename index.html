@@ -50,18 +50,17 @@
     <!-- Sunlit Corporate Campus 3D Canvas -->
     <canvas id="world-canvas" aria-label="Campus corporativo interactivo 3D VAXUR HQ"></canvas>
 
-    <!-- Live Spanish Solar Clock (Europe/Madrid) — click to preview Amanecer / Día / Atardecer / Noche -->
-    <button
-      type="button"
+    <!-- Live Spanish Solar Clock (Europe/Madrid — automatic lighting locked) -->
+    <div
       id="madrid-time-btn"
       class="madrid-time-btn"
-      title="Horario de España (Madrid) · Haz clic para previsualizar Amanecer, Día, Atardecer o Noche"
-      aria-label="Cambiar fase solar de Madrid"
+      role="status"
+      aria-label="Horario solar de Madrid"
     >
       <span class="madrid-time-dot" aria-hidden="true"></span>
       <span id="madrid-time-label">MADRID --:--</span>
       <span id="madrid-phase-label" class="madrid-phase-label">Auto</span>
-    </button>
+    </div>
 
     <!-- Frontend Zone Header Bar (visible when inside /studio, /ai, /innova, /numbers) -->
     <div id="vaxur-zone-bar" class="vx-zone-bar" aria-label="Zona actual de VAXUR HQ" hidden></div>

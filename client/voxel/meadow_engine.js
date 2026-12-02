@@ -3724,7 +3724,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       uDpr: { value: renderer.getPixelRatio() },
       uTime: { value: 0 },
       uZoomDetail: { value: 0.5 },
-      uGrainAmount: { value: 0.025 },
+      uGrainAmount: { value: 0.044 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -3743,8 +3743,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       varying vec2 vUv;
 
       void main() {
-        // Scale sample radius in physical framebuffer texels: hairline when zoomed out, crisp comic ink up close
-        float stepPx = mix(0.62, 0.92, uZoomDetail);
+        // Calibrated physical-texel radius: clean 1px comic pen when zoomed out, crisp semi-thick ink close up
+        float stepPx = mix(1.02, 1.38, uZoomDetail);
         vec2 texel = stepPx / max(uResolution, vec2(1.0));
 
         vec3 cTL = texture2D(tDiffuse, vUv + vec2(-texel.x,  texel.y)).rgb;
@@ -3758,7 +3758,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         vec3 cB  = texture2D(tDiffuse, vUv + vec2( 0.0,     -texel.y)).rgb;
         vec3 cBR = texture2D(tDiffuse, vUv + vec2( texel.x, -texel.y)).rgb;
 
-        // Isotropic 3x3 Scharr gradient (3, 10, 3) prevents diagonal sawtooth steps at zero extra GPU cost
+        // Isotropic 3x3 Scharr gradient (3, 10, 3) keeps diagonals smooth with MSAA and zero extra GPU passes
         vec3 gx = (3.0 * (cTR - cTL + cBR - cBL) + 10.0 * (cR - cL)) * 0.0625;
         vec3 gy = (3.0 * (cBL - cTL + cBR - cTR) + 10.0 * (cB - cT)) * 0.0625;
 
@@ -3769,25 +3769,24 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         float lumaGy = dot(gy, lumaW);
         float lumaMag = sqrt(lumaGx * lumaGx + lumaGy * lumaGy);
 
-        // Adaptive contrast keeps dark-interior silhouettes clean while ignoring faint grass grids & micro-noise
-        float contrastScale = 1.0 / (0.68 + lumaC * 0.54);
-        float edge = max(rgbMag * 0.84, lumaMag * 1.12) * contrastScale;
+        // Adaptive contrast brings back crisp cartoon outlines on characters, buildings, and color seams
+        float contrastScale = 1.0 / (0.62 + lumaC * 0.50);
+        float edge = max(rgbMag * 0.96, lumaMag * 1.24) * contrastScale;
 
-        float thLow = mix(0.26, 0.17, uZoomDetail);
-        float thHigh = mix(0.54, 0.37, uZoomDetail);
+        float thLow = mix(0.14, 0.11, uZoomDetail);
+        float thHigh = mix(0.30, 0.24, uZoomDetail);
         float ink = smoothstep(thLow, thHigh, edge);
-        ink = ink * ink * (3.0 - 2.0 * ink);
 
-        // Edge-selective single-pass antialiasing using the 8 already-fetched neighbors
+        // Gentle edge-only softening using already-sampled neighbors so outlines look drawn, not jagged
         vec3 cRing = 0.15 * (cT + cB + cL + cR) + 0.10 * (cTL + cTR + cBL + cBR);
-        vec3 baseCol = mix(cC, mix(cC, cRing, 0.24), smoothstep(thLow * 0.78, thHigh, edge));
+        vec3 baseCol = mix(cC, mix(cC, cRing, 0.18), smoothstep(thLow * 0.85, thHigh, edge));
 
-        // Softer charcoal ink at overview distance; crisp cartoon ink close up & while walking
-        float inkOpacity = mix(0.46, 0.74, uZoomDetail);
-        vec3 inkCol = baseCol * mix(0.28, 0.17, uZoomDetail) + vec3(0.02, 0.025, 0.033);
+        // Unmistakable cartoon dark-ink contour preserving the rest of the original palette
+        float inkOpacity = mix(0.80, 0.92, uZoomDetail);
+        vec3 inkCol = baseCol * 0.10 + vec3(0.012, 0.015, 0.022);
         vec3 col = mix(baseCol, inkCol, ink * inkOpacity);
 
-        // Subtle 24fps 35mm cinematic film grain strictly on the 3D game canvas
+        // Tactile 24fps 35mm cinematic film grain strictly on the 3D game canvas
         float frameSeed = floor(uTime * 24.0);
         vec2 grainCoord = floor(gl_FragCoord.xy / max(1.0, uDpr * 0.75));
         float n1 = fract(sin(dot(grainCoord + vec2(frameSeed * 17.31, frameSeed * 9.17), vec2(12.9898, 78.233))) * 43758.5453);
@@ -8229,11 +8228,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
   }
 
-  function setTimePhaseOverride(phase = "auto") {
-    timePhaseOverride =
-      phase === "dawn" || phase === "day" || phase === "sunset" || phase === "night"
-        ? phase
-        : "auto";
+  function setTimePhaseOverride() {
+    timePhaseOverride = "auto";
     applyMadridAtmosphere(true);
     return getMadridTimeInfo();
   }

@@ -641,7 +641,7 @@ export function createOnboardingAndTourController({
         <div class="vx-ob-step-head">
           <div class="vx-ob-kicker">PASO 2 DE 3 · TU ÁREA EN VAXUR HQ</div>
           <h1 class="vx-ob-title">Elige tu división en VAXUR</h1>
-          <p class="vx-ob-sub">Define tu departamento principal y la iluminación del campus.</p>
+          <p class="vx-ob-sub">Define tu departamento principal dentro del campus.</p>
         </div>
         <div class="vx-ob-div-grid">
           ${DIVISION_CARDS.map(
@@ -656,20 +656,6 @@ export function createOnboardingAndTourController({
               <span>${escapeHtml(d.desc)}</span>
             </button>`,
           ).join("")}
-        </div>
-        <div class="vx-ob-solar-block">
-          <span class="vx-ob-label">Iluminación preferida</span>
-          <div class="vx-ob-seg-row">
-            ${SOLAR_OPTIONS.map(
-              (s) => `
-              <button
-                type="button"
-                class="vx-ob-seg-btn ${draftSolarPref === s.id ? "is-selected" : ""}"
-                aria-pressed="${draftSolarPref === s.id ? "true" : "false"}"
-                data-ob-solar="${escapeHtml(s.id)}"
-              >${escapeHtml(s.label)}</button>`,
-            ).join("")}
-          </div>
         </div>
       `;
       footerHtml = `
