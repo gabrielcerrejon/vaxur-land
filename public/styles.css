@@ -11770,45 +11770,380 @@ body[data-in-interior="1"] .mobile-action-btn.is-primary {
   color: var(--mb-bg) !important;
 }
 
-/* ── 12. Mobile Portrait & Landscape Alignment (No Clock Gap) ───────────── */
-@media (max-width: 700px) {
+/* ── 12. Building Choice Modal & Collapsed Chat Fix ─────────────────────── */
+.vx-chat-wrap.is-collapsed .vx-chat-log,
+.vx-chat-wrap.is-collapsed .vx-chat-form {
+  display: none !important;
+}
+
+.vx-station-topbar {
+  justify-content: space-between !important;
+}
+
+.vx-choice-btn {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: none !important;
+}
+
+.vx-choice-btn strong {
+  color: var(--mb-ink-bright) !important;
+  font-weight: 500 !important;
+}
+
+.vx-choice-btn span {
+  color: var(--mb-muted) !important;
+}
+
+.vx-choice-btn:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-surface-hover) !important;
+  transform: none !important;
+}
+
+.vx-choice-btn.is-primary {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-choice-btn.is-primary strong {
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.vx-choice-btn.is-primary span {
+  color: rgba(10, 10, 11, 0.72) !important;
+}
+
+.vx-choice-btn.is-primary:hover {
+  background: var(--mb-ink-bright) !important;
+}
+
+/* ── 13. Mobile Portrait Vertical Layout Overhaul (<= 768px) ────────────── */
+@media (max-width: 768px) {
+  /* Row 1: Single clean 36px full-width toolbar — zero wrapping, zero overlap */
+  .cam-controls {
+    top: max(10px, env(safe-area-inset-top, 10px)) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    gap: 5px !important;
+    overflow: visible !important;
+    padding: 0 !important;
+  }
+
+  .cam-mode-group,
+  body[data-in-interior="1"] .cam-mode-group {
+    margin-right: auto !important;
+    height: 36px !important;
+    padding: 2px !important;
+    gap: 2px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    flex-shrink: 0 !important;
+  }
+
   .cam-mode-btn,
+  body[data-in-interior="1"] .cam-mode-btn {
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 9px !important;
+    font-size: 0.76rem !important;
+    gap: 4px !important;
+  }
+
   .cam-recenter-btn,
   .online-pill,
-  body[data-in-interior="1"] .cam-mode-btn,
   body[data-in-interior="1"] .cam-recenter-btn,
   body[data-in-interior="1"] .online-pill {
-    min-height: 30px !important;
-    font-size: 0.74rem !important;
-    padding: 0 8px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0 9px !important;
+    font-size: 0.76rem !important;
+    flex-shrink: 0 !important;
   }
 
+  /* Icon-only crisp 36x36 squares for secondary toolbar actions in portrait */
+  #recenter-btn,
+  #friends-btn,
+  #admin-btn,
+  #avatar-btn,
+  body[data-in-interior="1"] #recenter-btn,
+  body[data-in-interior="1"] #friends-btn,
+  body[data-in-interior="1"] #admin-btn,
+  body[data-in-interior="1"] #avatar-btn {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+    gap: 0 !important;
+  }
+
+  #recenter-btn > span,
+  #friends-btn > span:not(.friends-badge),
+  #admin-btn > span,
+  #avatar-btn > span {
+    display: none !important;
+  }
+
+  #friends-btn {
+    position: relative !important;
+  }
+
+  #friends-btn .friends-badge {
+    position: absolute !important;
+    top: -4px !important;
+    right: -4px !important;
+    min-width: 15px !important;
+    height: 15px !important;
+    padding: 0 3px !important;
+    font-size: 0.62rem !important;
+  }
+
+  .cam-controls .cam-icon {
+    width: 16px !important;
+    height: 16px !important;
+  }
+
+  .profile-btn-img {
+    width: 22px !important;
+    height: 22px !important;
+  }
+
+  .online-pill,
+  body[data-in-interior="1"] .online-pill {
+    padding: 0 9px !important;
+    gap: 5px !important;
+    font-size: 0.74rem !important;
+  }
+
+  /* Row 2 Left (Interior): Zone Info Bar — cleanly capped so it NEVER touches Voice Dock */
   .vx-zone-bar,
   body[data-in-interior="1"] .vx-zone-bar {
-    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px) !important;
     left: max(10px, env(safe-area-inset-left, 10px)) !important;
-    padding: 3px 10px 3px 3px !important;
+    right: auto !important;
+    height: 34px !important;
+    max-width: calc(56vw - 14px) !important;
+    padding: 3px 9px 3px 3px !important;
+    gap: 7px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    overflow: hidden !important;
   }
 
+  .vx-zone-back-btn,
+  body[data-in-interior="1"] .vx-zone-back-btn {
+    height: 26px !important;
+    padding: 0 8px !important;
+    font-size: 0.74rem !important;
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+  }
+
+  .vx-zone-title,
+  body[data-in-interior="1"] .vx-zone-title {
+    font-size: 0.72rem !important;
+    letter-spacing: 0.06em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    min-width: 0 !important;
+  }
+
+  .vx-zone-route,
+  .vx-zone-meta {
+    display: none !important;
+  }
+
+  /* Row 2 Right (Interior): Compact Voice Dock — never collides with Zone Bar */
+  .vx-voice-dock.is-collapsed,
+  body[data-in-interior="1"] .vx-voice-dock.is-collapsed {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px) !important;
+    left: auto !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    bottom: auto !important;
+    height: 34px !important;
+    max-width: calc(44vw - 12px) !important;
+    padding: 3px 4px 3px 8px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .vx-voice-compact-label {
+    font-size: 0.72rem !important;
+    white-space: nowrap !important;
+  }
+
+  .vx-voice-icon-btn {
+    width: 24px !important;
+    height: 24px !important;
+    font-size: 0.74rem !important;
+  }
+
+  /* Row 2 (Exterior) / Row 3 (Interior): Chat — compact tag when collapsed, full clean sheet when open */
   .vx-chat-wrap,
-  body[data-in-interior="1"] .vx-chat-wrap,
   body[data-walk-mobile="1"] .vx-chat-wrap {
-    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    bottom: auto !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    z-index: 26 !important;
   }
 
   body[data-in-interior="1"] .vx-chat-wrap,
   body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
-    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 74px) !important;
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 86px) !important;
   }
 
-  .vx-voice-dock.is-collapsed {
-    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: auto !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    min-height: 0 !important;
+  }
+
+  .vx-chat-wrap.is-collapsed .vx-chat-head {
+    padding: 6px 8px 6px 10px !important;
+    gap: 8px !important;
+  }
+
+  .vx-chat-log {
+    max-height: 24dvh !important;
+  }
+
+  /* System Toast Notification — always clearly visible, never hidden behind chat */
+  .weave-toast {
+    top: auto !important;
+    bottom: max(22px, env(safe-area-inset-bottom, 22px)) !important;
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    width: max-content !important;
+    max-width: calc(100vw - 24px) !important;
+    text-align: center !important;
+    font-size: 0.84rem !important;
+    padding: 9px 16px !important;
+    z-index: 70 !important;
+  }
+
+  body[data-walk-mobile="1"] .weave-toast {
+    bottom: max(134px, calc(env(safe-area-inset-bottom, 0px) + 134px)) !important;
+  }
+
+  /* Bottom Walk Controls — balanced thumb ergonomics in portrait */
+  .walk-joystick {
+    width: 96px !important;
+    height: 96px !important;
+    left: max(16px, env(safe-area-inset-left, 16px)) !important;
+    bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 16px)) !important;
+  }
+
+  .mobile-action-pad {
+    right: max(16px, env(safe-area-inset-right, 16px)) !important;
+    bottom: max(24px, calc(env(safe-area-inset-bottom, 0px) + 18px)) !important;
+    gap: 8px !important;
+    align-items: flex-end !important;
+  }
+
+  /* Redundant bottom exit button hidden in portrait because top-left "← Campus" is always visible */
+  #mobile-exit-room-btn {
+    display: none !important;
+  }
+
+  .mobile-action-row {
+    align-items: flex-end !important;
+    gap: 10px !important;
+  }
+
+  .mobile-action-btn {
+    width: 44px !important;
+    height: 44px !important;
+  }
+
+  .mobile-action-btn.is-primary {
+    width: 52px !important;
+    height: 52px !important;
+  }
+
+  body[data-walk-mobile="1"] .interact-prompt,
+  .interact-prompt {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: max(136px, calc(env(safe-area-inset-bottom, 0px) + 136px)) !important;
+    padding: 10px 16px !important;
+    font-size: 0.84rem !important;
+    max-width: calc(100vw - 24px) !important;
+    white-space: nowrap !important;
+  }
+
+  /* Drawers, Profile Dialog & Modals in Portrait */
+  .vx-friends-drawer,
+  .vx-desk-panel {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    bottom: max(10px, env(safe-area-inset-bottom, 10px)) !important;
+    width: auto !important;
+    max-height: none !important;
+  }
+
+  .vx-player-card {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 86px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    width: auto !important;
+  }
+
+  .avatar-dialog {
+    width: calc(100vw - 16px) !important;
+    max-width: calc(100vw - 16px) !important;
+    border-radius: 2px !important;
+  }
+
+  .cb-stage {
+    border-right: none !important;
+    border-bottom: 1px solid var(--mb-border) !important;
+  }
+
+  .vx-station-card {
+    width: calc(100vw - 16px) !important;
+    max-height: calc(100dvh - 24px) !important;
   }
 }
 
 @media (max-height: 540px) and (orientation: landscape), (max-height: 460px) {
+  .cam-controls {
+    top: max(6px, env(safe-area-inset-top, 6px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    left: auto !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+  }
+
+  .cam-mode-group,
+  body[data-in-interior="1"] .cam-mode-group {
+    height: 30px !important;
+    margin-right: 0 !important;
+  }
+
   .cam-mode-btn,
   body[data-in-interior="1"] .cam-mode-btn {
+    height: 24px !important;
     min-height: 24px !important;
     padding: 0 7px !important;
     font-size: 0.7rem !important;
@@ -11818,26 +12153,54 @@ body[data-in-interior="1"] .mobile-action-btn.is-primary {
   .online-pill,
   body[data-in-interior="1"] .cam-recenter-btn,
   body[data-in-interior="1"] .online-pill {
-    min-height: 28px !important;
-    padding: 0 7px !important;
+    height: 30px !important;
+    min-height: 30px !important;
+    padding: 0 8px !important;
     font-size: 0.7rem !important;
+  }
+
+  #recenter-btn,
+  #friends-btn,
+  #admin-btn,
+  #avatar-btn {
+    width: 30px !important;
+    min-width: 30px !important;
+    height: 30px !important;
+    padding: 0 !important;
+    justify-content: center !important;
+  }
+
+  #recenter-btn > span,
+  #friends-btn > span:not(.friends-badge),
+  #admin-btn > span,
+  #avatar-btn > span {
+    display: none !important;
   }
 
   .vx-zone-bar,
   body[data-in-interior="1"] .vx-zone-bar {
     top: max(6px, env(safe-area-inset-top, 6px)) !important;
     left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    height: 30px !important;
   }
 
   .vx-chat-wrap,
   body[data-walk-mobile="1"] .vx-chat-wrap {
     top: max(6px, env(safe-area-inset-top, 6px)) !important;
     left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: auto !important;
+    width: min(300px, 44vw) !important;
   }
 
   body[data-in-interior="1"] .vx-chat-wrap,
   body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
-    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 34px) !important;
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 36px) !important;
+  }
+
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    width: auto !important;
   }
 
   .vx-desk-panel,
@@ -11846,4 +12209,5 @@ body[data-in-interior="1"] .mobile-action-btn.is-primary {
     border-radius: 2px !important;
   }
 }
+
 

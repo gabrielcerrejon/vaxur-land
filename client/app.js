@@ -95,6 +95,7 @@ const serverGateEl = document.getElementById("vaxur-server-gate");
 const meetOverlayEl = document.getElementById("vaxur-meet-overlay");
 const avatarBtn = document.getElementById("avatar-btn");
 const profileBtnImg = document.getElementById("profile-btn-img");
+const profileBtnIcon = document.getElementById("profile-btn-icon");
 const profileBtnLabel = document.getElementById("profile-btn-label");
 const onlinePill = document.getElementById("online-pill");
 const onlineCountEl = document.getElementById("online-count");
@@ -704,8 +705,10 @@ function syncProfileButtonUI(profile) {
   if (profile && profile.photoURL && profileBtnImg) {
     profileBtnImg.src = profile.photoURL;
     profileBtnImg.hidden = false;
-  } else if (profileBtnImg) {
-    profileBtnImg.hidden = true;
+    if (profileBtnIcon) profileBtnIcon.hidden = true;
+  } else {
+    if (profileBtnImg) profileBtnImg.hidden = true;
+    if (profileBtnIcon) profileBtnIcon.hidden = false;
   }
   if (profileBtnLabel) {
     const shortName = profile?.appearance?.name || profile?.displayName || "Perfil";
