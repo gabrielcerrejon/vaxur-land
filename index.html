@@ -50,18 +50,6 @@
     <!-- Sunlit Corporate Campus 3D Canvas -->
     <canvas id="world-canvas" aria-label="Campus corporativo interactivo 3D VAXUR HQ"></canvas>
 
-    <!-- Live Spanish Solar Clock (Europe/Madrid — automatic lighting locked) -->
-    <div
-      id="madrid-time-btn"
-      class="madrid-time-btn"
-      role="status"
-      aria-label="Horario solar de Madrid"
-    >
-      <span class="madrid-time-dot" aria-hidden="true"></span>
-      <span id="madrid-time-label">MADRID --:--</span>
-      <span id="madrid-phase-label" class="madrid-phase-label">Auto</span>
-    </div>
-
     <!-- Frontend Zone Header Bar (visible when inside /studio, /ai, /innova, /numbers) -->
     <div id="vaxur-zone-bar" class="vx-zone-bar" aria-label="Zona actual de VAXUR HQ" hidden></div>
 
@@ -107,9 +95,9 @@
         title="Recentrar cámara"
       >
         <svg class="cam-icon cam-compass-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.35" />
+          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.4" />
           <g id="recenter-compass">
-            <polygon points="12,4.2 14.7,12 9.3,12" fill="#d94e43" />
+            <polygon points="12,4.2 14.7,12 9.3,12" fill="#ef4444" />
             <polygon points="12,19.8 14.7,12 9.3,12" fill="currentColor" fill-opacity="0.55" />
           </g>
         </svg>
@@ -156,10 +144,7 @@
         title="Abrir tu perfil, división y avatar"
       >
         <img id="profile-btn-img" class="profile-btn-img" alt="" hidden />
-        <span class="avatar-swatch-dot" id="avatar-swatch-dot" aria-hidden="true"></span>
         <span id="profile-btn-label">Perfil</span>
-        <span id="profile-btn-sep" class="hq-profile-sep" aria-hidden="true" hidden>•</span>
-        <span id="profile-btn-role" class="hq-profile-role" hidden>HQ</span>
       </button>
 
       <button type="button" id="online-pill" class="online-pill" title="Usuarios conectados en tiempo real" hidden>
@@ -181,15 +166,14 @@
     <!-- Mobile First-Person Walk Joystick (forward/back + strafe) -->
     <div id="walk-joystick" class="walk-joystick" aria-label="Walk movement joystick" hidden>
       <svg class="walk-joystick-svg" viewBox="-64 -64 128 128" fill="none" aria-hidden="true">
-        <circle cx="0" cy="0" r="55" stroke="#111318" stroke-opacity="0.12" stroke-width="1.2" />
+        <circle cx="0" cy="0" r="55" stroke="#f4f4f2" stroke-opacity="0.16" stroke-width="1.2" />
         <polyline id="walk-joy-up" class="walk-joy-chevron" points="-7,-41 0,-49 7,-41" />
         <polyline id="walk-joy-down" class="walk-joy-chevron" points="-7,41 0,49 7,41" />
         <polyline id="walk-joy-left" class="walk-joy-chevron" points="-41,-7 -49,0 -41,7" />
         <polyline id="walk-joy-right" class="walk-joy-chevron" points="41,-7 49,0 41,7" />
         <g id="walk-joystick-knob" transform="translate(0 0)">
-          <circle cx="0" cy="3" r="22" fill="#0f172a" fill-opacity="0.14" />
-          <circle cx="0" cy="0" r="21.5" fill="#ffffff" stroke="#111318" stroke-opacity="0.14" stroke-width="1.4" />
-          <circle cx="0" cy="0" r="6.5" fill="#111318" fill-opacity="0.14" />
+          <circle cx="0" cy="0" r="21" fill="#f4f4f2" stroke="#0a0a0b" stroke-opacity="0.35" stroke-width="1.2" />
+          <circle cx="0" cy="0" r="5.5" fill="#0a0a0b" fill-opacity="0.28" />
         </g>
       </svg>
     </div>
@@ -222,11 +206,6 @@
       </div>
     </div>
 
-    <!-- Subtle Exit Walk Hint (Desktop Walk Mode) -->
-    <button type="button" id="walk-esc-hint" class="walk-esc-hint" aria-label="Pulsa Escape para volver a vista Pan" hidden>
-      <kbd class="walk-esc-key">Esc</kbd><span>Vista Pan</span>
-    </button>
-
     <!-- Contextual Third-Person Interaction Prompt -->
     <button type="button" id="interact-prompt" class="interact-prompt" hidden>
       <kbd id="interact-key" class="interact-key">E</kbd><span id="interact-label">Entrar</span>
@@ -251,7 +230,7 @@
     <!-- In-World / Office Live Chat Panel -->
     <section id="vaxur-chat-wrap" class="vx-chat-wrap" aria-label="Chat interno" hidden>
       <div class="vx-chat-head">
-        <span id="vx-chat-channel-label" class="vx-chat-channel">Chat • Vaxur HQ</span>
+        <span id="vx-chat-channel-label" class="vx-chat-channel">CHAT · VAXUR HQ</span>
         <button type="button" id="vx-chat-toggle-btn" class="vx-chat-toggle" title="Minimizar / expandir chat" aria-label="Minimizar chat">–</button>
       </div>
       <div id="vx-chat-log" class="vx-chat-log" aria-live="polite"></div>
@@ -260,7 +239,7 @@
           id="vx-chat-input"
           type="text"
           maxlength="220"
-          placeholder="Escribe en el chat (T)…"
+          placeholder="Escribir mensaje…"
           aria-label="Enviar mensaje de chat"
         />
         <button type="submit" id="vx-chat-send-btn" class="vx-chat-send-btn" title="Enviar mensaje">

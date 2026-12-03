@@ -10307,3 +10307,1543 @@ body[data-meet-open="1"] .hover-card {
     height: 42px;
   }
 }
+
+/* ==========================================================================
+   GLOBAL MINIMALIST BRUTALISM DESIGN SYSTEM (APP-WIDE UNIFICATION)
+   Matches the Meet entry screen (.vx-mb-*):
+   - Matte obsidian surfaces (#0a0a0b / #111113 / #161619)
+   - Hairline architectural 1px borders (#222226 / #2c2c30 / #323238)
+   - Sharp geometric 0-2px corners (zero bubbly pills, zero glass blur blobs)
+   - Clean SF Pro / Plus Jakarta Sans + SF Mono tracked uppercase metadata
+   - Inverted solid #f4f4f2 / #0a0a0b active & primary controls
+   ========================================================================== */
+
+:root {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Plus Jakarta Sans", "Google Sans", "Segoe UI", Roboto, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --mb-bg: #0a0a0b;
+  --mb-bg-hud: rgba(10, 10, 11, 0.92);
+  --mb-surface: #111113;
+  --mb-surface-hover: #17171b;
+  --mb-border: #26262b;
+  --mb-border-strong: #34343b;
+  --mb-ink: #f4f4f2;
+  --mb-ink-bright: #ffffff;
+  --mb-muted: #9e9ea6;
+  --mb-dim: #71717a;
+  --mb-danger: #ef4444;
+  --mb-danger-soft: #f87171;
+  --mb-live: #22c55e;
+}
+
+body {
+  font-family: var(--font-sans) !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* ── 1. Top HUD Toolbar (#cam-controls) ─────────────────────────────────── */
+.cam-controls {
+  gap: 6px !important;
+  font-family: var(--font-sans) !important;
+}
+
+.cam-mode-group,
+.cam-recenter-btn,
+.online-pill,
+body[data-in-interior="1"] .cam-mode-group,
+body[data-in-interior="1"] .cam-recenter-btn,
+body[data-in-interior="1"] .online-pill {
+  background: var(--mb-bg-hud) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease !important;
+}
+
+.cam-mode-group {
+  padding: 2px !important;
+  gap: 2px !important;
+}
+
+.cam-mode-btn,
+body[data-in-interior="1"] .cam-mode-btn {
+  border-radius: 1px !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.84rem !important;
+  font-weight: 500 !important;
+  min-height: 32px !important;
+  padding: 0 11px !important;
+  box-shadow: none !important;
+}
+
+.cam-mode-btn:hover:not(.is-active),
+body[data-in-interior="1"] .cam-mode-btn:hover:not(.is-active) {
+  color: var(--mb-ink-bright) !important;
+  background: var(--mb-surface-hover) !important;
+}
+
+.cam-mode-btn.is-active,
+body[data-in-interior="1"] .cam-mode-btn.is-active {
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  box-shadow: none !important;
+  font-weight: 600 !important;
+}
+
+.cam-recenter-btn,
+.online-pill,
+body[data-in-interior="1"] .cam-recenter-btn,
+body[data-in-interior="1"] .online-pill {
+  min-height: 38px !important;
+  padding: 0 12px !important;
+  font-size: 0.84rem !important;
+}
+
+.cam-recenter-btn:hover,
+.online-pill:hover,
+body[data-in-interior="1"] .cam-recenter-btn:hover,
+body[data-in-interior="1"] .online-pill:hover {
+  background: var(--mb-surface-hover) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.cam-recenter-btn:active,
+.cam-mode-btn:active,
+.online-pill:active {
+  transform: none !important;
+}
+
+.online-pill {
+  font-family: var(--font-mono) !important;
+  font-size: 0.78rem !important;
+  letter-spacing: 0.04em !important;
+  gap: 7px !important;
+}
+
+.online-pill .live-dot {
+  width: 6px !important;
+  height: 6px !important;
+  background: var(--mb-live) !important;
+  box-shadow: none !important;
+}
+
+.friends-badge {
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  border-radius: 2px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.68rem !important;
+  font-weight: 700 !important;
+  padding: 1px 5px !important;
+  min-width: 17px !important;
+  height: 17px !important;
+  box-shadow: none !important;
+}
+
+.profile-btn-img {
+  border-radius: 1px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+}
+
+/* ── 2. Room / Zone Header Bar (#vaxur-zone-bar) ────────────────────────── */
+.vx-zone-bar,
+body[data-in-interior="1"] .vx-zone-bar {
+  top: max(14px, env(safe-area-inset-top, 14px)) !important;
+  left: max(14px, env(safe-area-inset-left, 14px)) !important;
+  background: var(--mb-bg-hud) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  padding: 4px 14px 4px 4px !important;
+  gap: 12px !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-zone-back-btn,
+body[data-in-interior="1"] .vx-zone-back-btn {
+  appearance: none !important;
+  border-radius: 1px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  padding: 5px 11px !important;
+  box-shadow: none !important;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+}
+
+.vx-zone-back-btn:hover,
+body[data-in-interior="1"] .vx-zone-back-btn:hover {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-zone-title,
+body[data-in-interior="1"] .vx-zone-title {
+  font-family: var(--font-sans) !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.08em !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-zone-route,
+body[data-in-interior="1"] .vx-zone-route {
+  font-family: var(--font-mono) !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.06em !important;
+  background: transparent !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 1px !important;
+  color: var(--mb-muted) !important;
+  padding: 2px 7px !important;
+}
+
+.vx-zone-meta,
+body[data-in-interior="1"] .vx-zone-meta {
+  font-family: var(--font-mono) !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.04em !important;
+  color: var(--mb-dim) !important;
+}
+
+/* ── 3. Messages, Toasts, Hover Info Card & Interaction Prompt ──────────── */
+.weave-toast {
+  background: var(--mb-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-left: 2px solid var(--mb-ink) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.88rem !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.01em !important;
+  padding: 10px 18px !important;
+}
+
+.hover-card {
+  background: var(--mb-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important;
+  color: var(--mb-ink) !important;
+  padding: 10px 14px !important;
+  font-family: var(--font-sans) !important;
+}
+
+.hover-name {
+  font-family: var(--font-sans) !important;
+  font-size: 0.92rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.hover-feed {
+  font-family: var(--font-mono) !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.04em !important;
+  color: var(--mb-ink) !important;
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 1px !important;
+  padding: 3px 7px !important;
+  margin-top: 5px !important;
+}
+
+.hover-status {
+  font-family: var(--font-mono) !important;
+  font-size: 0.74rem !important;
+  letter-spacing: 0.02em !important;
+  color: var(--mb-muted) !important;
+  margin-top: 4px !important;
+}
+
+.interact-prompt,
+body[data-in-interior="1"] .interact-prompt {
+  background: var(--mb-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42) !important;
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.9rem !important;
+  font-weight: 500 !important;
+  padding: 9px 16px 9px 10px !important;
+  gap: 10px !important;
+}
+
+.interact-prompt:hover,
+body[data-in-interior="1"] .interact-prompt:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-surface-hover) !important;
+}
+
+.interact-key {
+  font-family: var(--font-mono) !important;
+  font-size: 0.76rem !important;
+  font-weight: 700 !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  border: none !important;
+  border-radius: 1px !important;
+  min-width: 24px !important;
+  height: 24px !important;
+  padding: 0 6px !important;
+  box-shadow: none !important;
+}
+
+/* ── 4. In-World & Room Live Chat (#vaxur-chat-wrap) ────────────────────── */
+.vx-chat-wrap,
+body[data-in-interior="1"] .vx-chat-wrap,
+body[data-walk-mobile="1"] .vx-chat-wrap {
+  background: var(--mb-bg-hud) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+}
+
+.vx-chat-wrap.is-collapsed,
+body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+  padding: 0 !important;
+  border-radius: 2px !important;
+}
+
+.vx-chat-head {
+  padding: 9px 12px !important;
+  border-bottom: 1px solid var(--mb-border) !important;
+  background: var(--mb-bg) !important;
+  gap: 10px !important;
+}
+
+.vx-chat-wrap.is-collapsed .vx-chat-head {
+  border-bottom: none !important;
+}
+
+.vx-chat-channel,
+body[data-in-interior="1"] .vx-chat-channel {
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  color: var(--mb-muted) !important;
+}
+
+.vx-chat-toggle,
+body[data-in-interior="1"] .vx-chat-toggle {
+  border-radius: 1px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+  width: 22px !important;
+  height: 22px !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.84rem !important;
+}
+
+.vx-chat-toggle:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-chat-log {
+  padding: 10px 12px !important;
+  gap: 7px !important;
+  background: transparent !important;
+}
+
+.vx-chat-empty {
+  font-family: var(--font-sans) !important;
+  font-size: 0.82rem !important;
+  color: var(--mb-dim) !important;
+  padding: 4px 0 !important;
+}
+
+.vx-chat-msg {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid #1a1a1f !important;
+  border-radius: 0 !important;
+  padding: 4px 0 6px !important;
+  color: #d4d4d8 !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.85rem !important;
+  line-height: 1.42 !important;
+}
+
+.vx-chat-msg:last-child {
+  border-bottom: none !important;
+  padding-bottom: 2px !important;
+}
+
+.vx-chat-msg strong {
+  color: var(--mb-ink-bright) !important;
+  font-weight: 600 !important;
+}
+
+.vx-chat-msg.is-mine strong {
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-chat-form {
+  display: flex !important;
+  align-items: stretch !important;
+  padding: 0 !important;
+  gap: 0 !important;
+  border: none !important;
+  border-top: 1px solid var(--mb-border) !important;
+  border-radius: 0 !important;
+  background: var(--mb-surface) !important;
+}
+
+.vx-chat-form:focus-within {
+  border-top-color: var(--mb-ink) !important;
+  box-shadow: none !important;
+}
+
+.vx-chat-form input {
+  flex: 1 1 auto !important;
+  border: none !important;
+  background: transparent !important;
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.86rem !important;
+  padding: 10px 12px !important;
+  border-radius: 0 !important;
+}
+
+.vx-chat-form input::placeholder {
+  color: var(--mb-dim) !important;
+}
+
+.vx-chat-send-btn {
+  border-radius: 0 !important;
+  border: none !important;
+  border-left: 1px solid var(--mb-border) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.82rem !important;
+  font-weight: 600 !important;
+  padding: 0 14px !important;
+  box-shadow: none !important;
+}
+
+.vx-chat-send-btn:hover {
+  background: var(--mb-ink-bright) !important;
+}
+
+/* ── 5. Team / Friends Drawer, Desk Tasks Panel & Player Card ───────────── */
+.vx-friends-drawer,
+.vx-desk-panel,
+.vx-player-card,
+body[data-in-interior="1"] .vx-friends-drawer,
+body[data-in-interior="1"] .vx-desk-panel,
+body[data-in-interior="1"] .vx-player-card {
+  background: var(--mb-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.56) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-drawer-head,
+.vx-desk-head,
+.vx-player-card-head {
+  border-bottom: 1px solid var(--mb-border) !important;
+  padding-bottom: 12px !important;
+}
+
+.vx-drawer-title,
+.vx-desk-title,
+.vx-player-card-name {
+  font-family: var(--font-sans) !important;
+  font-size: 1.04rem !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-drawer-sub,
+.vx-desk-kicker,
+.vx-friends-section-title,
+.vx-friend-sub,
+.vx-task-meta,
+.vx-player-card-sub,
+.vx-ext-note,
+.vx-dm-meta {
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.06em !important;
+  color: var(--mb-muted) !important;
+}
+
+.vx-friends-section-title,
+.vx-desk-kicker {
+  text-transform: uppercase !important;
+  letter-spacing: 0.1em !important;
+  color: var(--mb-dim) !important;
+}
+
+.vx-icon-close {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+  width: 30px !important;
+  height: 30px !important;
+}
+
+.vx-icon-close:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-drawer-tabs {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid var(--mb-border) !important;
+  border-radius: 0 !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+.vx-drawer-tab {
+  border-radius: 0 !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  background: transparent !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.86rem !important;
+  font-weight: 500 !important;
+  padding: 10px 12px !important;
+  box-shadow: none !important;
+}
+
+.vx-drawer-tab:hover {
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-drawer-tab.is-active {
+  background: transparent !important;
+  color: var(--mb-ink-bright) !important;
+  border-bottom-color: var(--mb-ink) !important;
+  box-shadow: none !important;
+}
+
+.vx-filter-pill {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  padding: 5px 10px !important;
+}
+
+.vx-filter-pill.is-active {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-sf-input {
+  border-radius: 0 !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.9rem !important;
+  box-shadow: none !important;
+}
+
+.vx-sf-input::placeholder {
+  color: var(--mb-dim) !important;
+}
+
+.vx-sf-input:focus {
+  border-color: var(--mb-ink) !important;
+  background: #151518 !important;
+  box-shadow: none !important;
+}
+
+.vx-friend-card,
+.vx-task-row,
+.vx-desk-active-card,
+.vx-desk-empty-active,
+.vx-desk-wip-banner,
+.vx-desk-topic-strip,
+.vx-new-task-form {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-friend-card:hover,
+.vx-task-row:hover {
+  border-color: var(--mb-border-strong) !important;
+  background: var(--mb-surface-hover) !important;
+}
+
+.vx-desk-active-card {
+  border-left: 2px solid var(--mb-ink) !important;
+}
+
+.vx-friend-name-row,
+.vx-task-title,
+.vx-desk-active-title,
+.vx-friend-card strong {
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+}
+
+.vx-friend-task,
+.vx-player-card-task,
+.vx-desk-active-meta {
+  color: var(--mb-muted) !important;
+  background: var(--mb-bg) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  font-size: 0.8rem !important;
+}
+
+.vx-friend-avatar,
+.vx-player-card-avatar {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: #1c1c21 !important;
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-mono) !important;
+  font-weight: 600 !important;
+}
+
+.vx-friend-lvl,
+.vx-self-tag,
+.vx-source-tag,
+.vx-task-key,
+.vx-task-desk-pin,
+.vx-desk-live-badge,
+.vx-desk-topic-pill,
+.vx-desk-route-code,
+.vx-pc-online-pill,
+.vx-pc-offline-pill {
+  border-radius: 1px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-bg) !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-mono) !important;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+  box-shadow: none !important;
+}
+
+.vx-pc-online-pill,
+.vx-desk-live-badge {
+  color: var(--mb-live) !important;
+  border-color: rgba(34, 197, 94, 0.35) !important;
+}
+
+.vx-mini-btn,
+.vx-player-card-btn {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.82rem !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+}
+
+.vx-mini-btn:hover:not(:disabled),
+.vx-player-card-btn:hover:not(:disabled) {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-mini-btn.is-primary,
+.vx-player-card-btn.is-primary {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.vx-mini-btn.is-primary:hover:not(:disabled),
+.vx-player-card-btn.is-primary:hover:not(:disabled) {
+  background: var(--mb-ink-bright) !important;
+}
+
+.vx-mini-btn.is-danger,
+.vx-player-card-btn.is-danger {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  color: var(--mb-danger-soft) !important;
+  background: transparent !important;
+}
+
+.vx-mini-btn.is-danger:hover:not(:disabled),
+.vx-player-card-btn.is-danger:hover:not(:disabled) {
+  background: var(--mb-danger) !important;
+  border-color: var(--mb-danger) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-friends-empty {
+  color: var(--mb-dim) !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.88rem !important;
+  background: transparent !important;
+  border: 1px dashed var(--mb-border) !important;
+  border-radius: 2px !important;
+}
+
+.vx-dm-bubble {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-dm-bubble.is-mine {
+  background: #1c1c21 !important;
+  border-color: var(--mb-border-strong) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-dm-text {
+  color: inherit !important;
+  font-family: var(--font-sans) !important;
+  font-size: 0.88rem !important;
+}
+
+/* ── 6. Office Voice Dock (#vaxur-voice-dock) ───────────────────────────── */
+.vx-voice-dock,
+body[data-in-interior="1"] .vx-voice-dock,
+.vx-voice-dock.is-collapsed {
+  background: var(--mb-bg-hud) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-voice-channel-kicker {
+  font-family: var(--font-mono) !important;
+  font-size: 0.68rem !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  color: var(--mb-dim) !important;
+}
+
+.vx-voice-channel-name,
+.vx-voice-compact-label {
+  font-family: var(--font-sans) !important;
+  font-size: 0.86rem !important;
+  font-weight: 500 !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-voice-count {
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  color: var(--mb-muted) !important;
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 1px !important;
+}
+
+.vx-voice-member,
+.vx-voice-work-strip,
+.vx-voice-notice {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-voice-btn,
+.vx-voice-icon-btn,
+.vx-voice-collapse-btn,
+body[data-in-interior="1"] .vx-voice-btn,
+body[data-in-interior="1"] .vx-voice-icon-btn,
+body[data-in-interior="1"] .vx-voice-collapse-btn {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: none !important;
+}
+
+.vx-voice-btn:hover,
+.vx-voice-icon-btn:hover,
+.vx-voice-collapse-btn:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-voice-btn.is-leave,
+.vx-voice-icon-btn.is-leave,
+.vx-voice-btn.is-danger,
+.vx-voice-icon-btn.is-danger {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  background: rgba(239, 68, 68, 0.14) !important;
+  color: var(--mb-danger-soft) !important;
+}
+
+/* ── 7. Station / Fountain / Building / Project Plot Modals ─────────────── */
+.vx-station-backdrop {
+  background: rgba(5, 5, 7, 0.78) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.vx-station-card {
+  background: var(--mb-bg) !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-station-topbar {
+  background: var(--mb-bg) !important;
+  border-bottom: 1px solid var(--mb-border) !important;
+}
+
+.vx-station-brand {
+  font-family: var(--font-sans) !important;
+  font-size: 0.84rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.1em !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-station-body {
+  background: var(--mb-bg) !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-station-modal .vx-kicker,
+.vx-station-modal .vx-meta-line,
+.vx-station-modal .vx-metric-label {
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+  color: var(--mb-muted) !important;
+}
+
+.vx-station-modal .vx-title,
+.vx-station-modal .vx-portal-headline {
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.03em !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-station-modal .vx-portal-headline em {
+  color: var(--mb-ink) !important;
+  font-style: normal !important;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.vx-station-modal .vx-block-title,
+.vx-station-modal .vx-portal-div-title,
+.vx-station-modal .vx-metric-val,
+.vx-station-modal .vx-slider-row strong,
+.vx-station-modal .vx-check,
+.vx-station-modal .vx-funnel-item strong {
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-station-modal .vx-mono,
+.vx-station-modal .vx-metric-val {
+  font-family: var(--font-mono) !important;
+}
+
+.vx-station-modal .vx-lead,
+.vx-station-modal .vx-body,
+.vx-station-modal .vx-slider-row,
+.vx-station-modal .vx-portal-div-desc,
+.vx-station-modal .vx-funnel-item span {
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-station-modal .vx-panel-block,
+.vx-station-modal .vx-portal-hero,
+.vx-station-modal .vx-portal-div,
+.vx-station-modal .vx-funnel-item,
+.vx-station-modal .vx-note-quote,
+.vx-station-modal .vx-plot-card {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+.vx-station-modal .vx-funnel-item.is-highlight {
+  border-color: var(--mb-ink) !important;
+}
+
+.vx-station-tabs,
+.vx-station-modal .vx-seg-row {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  padding: 2px !important;
+}
+
+.vx-station-modal .vx-seg-btn,
+.vx-station-tabs button {
+  border-radius: 1px !important;
+  background: transparent !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.vx-station-modal .vx-seg-btn.is-active,
+.vx-station-tabs button.is-active {
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.vx-station-modal .vx-btn,
+.vx-station-modal .vx-portal-div-cta {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.vx-station-modal .vx-btn:hover,
+.vx-station-modal .vx-portal-div-cta:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-station-modal .vx-btn.is-primary {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.vx-station-modal .vx-btn.is-primary:hover {
+  background: var(--mb-ink-bright) !important;
+}
+
+/* ── 8. Profile & 3D Avatar Dialog (#avatar-dialog) ─────────────────────── */
+.avatar-dialog {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 2px !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.avatar-dialog::backdrop {
+  background: rgba(5, 5, 7, 0.78) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.cb-shell {
+  background: var(--mb-bg) !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  color: var(--mb-ink) !important;
+  box-shadow: none !important;
+}
+
+.cb-stage {
+  background: #111114 !important;
+  border-right: 1px solid var(--mb-border) !important;
+}
+
+.cb-panel {
+  background: var(--mb-bg) !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-prof-display-name {
+  font-family: var(--font-sans) !important;
+  color: var(--mb-ink-bright) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.02em !important;
+}
+
+.vx-prof-email,
+.vx-prof-xp-meta,
+.vx-prof-level-tag,
+.vx-prof-field-label,
+.vx-prof-acct-meta {
+  font-family: var(--font-mono) !important;
+  color: var(--mb-muted) !important;
+  letter-spacing: 0.05em !important;
+}
+
+.vx-prof-div-badge {
+  border-radius: 1px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-mono) !important;
+}
+
+.vx-prof-avatar-img,
+.vx-prof-avatar-fallback {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.cb-name-input,
+.vx-prof-textarea {
+  border-radius: 0 !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: none !important;
+}
+
+.cb-name-input:focus,
+.vx-prof-textarea:focus {
+  border-color: var(--mb-ink) !important;
+  background: #151518 !important;
+  box-shadow: none !important;
+}
+
+.cb-close-btn {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+}
+
+.cb-close-btn:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.cb-tabs {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  padding: 2px !important;
+}
+
+.cb-tab-btn {
+  border-radius: 1px !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.cb-tab-btn:hover:not(.is-active) {
+  color: var(--mb-ink-bright) !important;
+}
+
+.cb-tab-btn.is-active {
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.cb-group-card {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+}
+
+.cb-chip {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-bg) !important;
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.cb-chip:hover:not(.is-active) {
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.cb-chip.is-active {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.cb-swatch {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+}
+
+.cb-swatch.is-active {
+  outline: 2px solid var(--mb-ink) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+.cb-btn,
+.vx-prof-signout-btn {
+  border-radius: 2px !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.cb-btn-secondary,
+.vx-prof-signout-btn {
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+}
+
+.cb-btn-secondary:hover,
+.vx-prof-signout-btn:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-prof-signout-btn.is-danger {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  color: var(--mb-danger-soft) !important;
+}
+
+.vx-prof-signout-btn.is-danger:hover {
+  background: var(--mb-danger) !important;
+  border-color: var(--mb-danger) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+.cb-btn-primary {
+  background: var(--mb-ink) !important;
+  border: 1px solid var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.cb-btn-primary:hover {
+  background: var(--mb-ink-bright) !important;
+}
+
+/* ── 9. Admin Panel (#vaxur-admin-view) ─────────────────────────────────── */
+.vx-admin-view,
+.vx-adm-shell {
+  background: var(--mb-bg) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-adm-topbar {
+  background: var(--mb-bg) !important;
+  border-bottom: 1px solid var(--mb-border) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.vx-adm-brand,
+.vx-adm-h1,
+.vx-adm-h2,
+.vx-adm-h3,
+.vx-adm-kpi strong,
+.vx-adm-log-name {
+  font-family: var(--font-sans) !important;
+  color: var(--mb-ink-bright) !important;
+  letter-spacing: -0.025em !important;
+}
+
+.vx-adm-h1 {
+  font-weight: 500 !important;
+}
+
+.vx-adm-sub,
+.vx-adm-user-meta,
+.vx-adm-log-meta,
+.vx-adm-kpi span,
+.vx-adm-kpi-foot,
+.vx-adm-kicker,
+.vx-adm-label {
+  color: var(--mb-muted) !important;
+}
+
+.vx-adm-kicker,
+.vx-adm-role-pill,
+.vx-adm-badge,
+.vx-adm-live-chip,
+.vx-adm-log-time,
+.vx-adm-desk-num,
+.vx-adm-desk-status {
+  font-family: var(--font-mono) !important;
+  border-radius: 1px !important;
+  letter-spacing: 0.08em !important;
+  text-transform: uppercase !important;
+}
+
+.vx-adm-role-pill,
+.vx-adm-badge,
+.vx-adm-live-chip {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-adm-nav {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  padding: 2px !important;
+}
+
+.vx-adm-nav-btn {
+  border-radius: 1px !important;
+  color: var(--mb-muted) !important;
+  background: transparent !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+}
+
+.vx-adm-nav-btn:hover {
+  color: var(--mb-ink-bright) !important;
+}
+
+.vx-adm-nav-btn.is-active {
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+  box-shadow: none !important;
+}
+
+.vx-adm-kpi,
+.vx-adm-user-card,
+.vx-adm-server-card,
+.vx-adm-desk-tile,
+.vx-adm-sec-pill,
+.vx-adm-switch-row,
+.vx-adm-live-row,
+.vx-adm-log-row {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-adm-sec-pill.is-active,
+.vx-adm-desk-tile.is-selected {
+  border-color: var(--mb-ink) !important;
+  background: #18181d !important;
+}
+
+.vx-adm-input {
+  border-radius: 0 !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: var(--mb-surface) !important;
+  color: var(--mb-ink-bright) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-adm-input:focus {
+  border-color: var(--mb-ink) !important;
+  box-shadow: none !important;
+}
+
+.vx-adm-btn,
+.vx-adm-back-btn {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+.vx-adm-btn:hover:not(:disabled),
+.vx-adm-back-btn:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-adm-btn.is-primary {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.vx-adm-btn.is-danger {
+  border-color: rgba(239, 68, 68, 0.45) !important;
+  color: var(--mb-danger-soft) !important;
+}
+
+.vx-adm-btn.is-danger:hover:not(:disabled) {
+  background: var(--mb-danger) !important;
+  border-color: var(--mb-danger) !important;
+  color: var(--mb-ink-bright) !important;
+}
+
+/* ── 10. Guided Tour Overlay (#vaxur-tour-overlay) ──────────────────────── */
+.vx-tour-hud {
+  background: var(--mb-bg) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.58) !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-tour-kicker {
+  font-family: var(--font-mono) !important;
+  font-size: 0.72rem !important;
+  letter-spacing: 0.1em !important;
+  text-transform: uppercase !important;
+  color: var(--mb-muted) !important;
+}
+
+.vx-tour-title {
+  font-family: var(--font-sans) !important;
+  color: var(--mb-ink-bright) !important;
+  font-weight: 500 !important;
+  letter-spacing: -0.03em !important;
+}
+
+.vx-tour-body {
+  color: var(--mb-muted) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.vx-tour-skip,
+.vx-tour-btn,
+.vx-tour-office-chip {
+  border-radius: 2px !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  background: transparent !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+  box-shadow: none !important;
+}
+
+.vx-tour-skip:hover,
+.vx-tour-btn:hover:not(:disabled),
+.vx-tour-office-chip:hover {
+  border-color: var(--mb-ink) !important;
+  background: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+.vx-tour-btn.is-primary {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+  font-weight: 600 !important;
+}
+
+.vx-tour-hl-item {
+  background: var(--mb-surface) !important;
+  border: 1px solid var(--mb-border) !important;
+  border-radius: 2px !important;
+  color: var(--mb-ink) !important;
+}
+
+.vx-tour-dot {
+  border-radius: 0 !important;
+  background: #2e2e36 !important;
+}
+
+.vx-tour-dot.is-active,
+.vx-tour-dot.is-done {
+  background: var(--mb-ink) !important;
+}
+
+/* ── 11. Mobile Walk Joystick & Action Pad ──────────────────────────────── */
+.walk-joystick,
+body[data-in-interior="1"] .walk-joystick {
+  background: rgba(10, 10, 11, 0.76) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  box-shadow: none !important;
+}
+
+.walk-joy-chevron {
+  stroke: rgba(244, 244, 242, 0.35) !important;
+}
+
+.mobile-action-btn,
+.mobile-action-pill,
+body[data-in-interior="1"] .mobile-action-btn,
+body[data-in-interior="1"] .mobile-action-pill {
+  background: var(--mb-bg-hud) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  box-shadow: none !important;
+  color: var(--mb-ink) !important;
+  font-family: var(--font-sans) !important;
+}
+
+.mobile-action-btn.is-primary,
+body[data-in-interior="1"] .mobile-action-btn.is-primary {
+  background: var(--mb-ink) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-bg) !important;
+}
+
+/* ── 12. Mobile Portrait & Landscape Alignment (No Clock Gap) ───────────── */
+@media (max-width: 700px) {
+  .cam-mode-btn,
+  .cam-recenter-btn,
+  .online-pill,
+  body[data-in-interior="1"] .cam-mode-btn,
+  body[data-in-interior="1"] .cam-recenter-btn,
+  body[data-in-interior="1"] .online-pill {
+    min-height: 30px !important;
+    font-size: 0.74rem !important;
+    padding: 0 8px !important;
+  }
+
+  .vx-zone-bar,
+  body[data-in-interior="1"] .vx-zone-bar {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    padding: 3px 10px 3px 3px !important;
+  }
+
+  .vx-chat-wrap,
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+  }
+
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 74px) !important;
+  }
+
+  .vx-voice-dock.is-collapsed {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 38px) !important;
+  }
+}
+
+@media (max-height: 540px) and (orientation: landscape), (max-height: 460px) {
+  .cam-mode-btn,
+  body[data-in-interior="1"] .cam-mode-btn {
+    min-height: 24px !important;
+    padding: 0 7px !important;
+    font-size: 0.7rem !important;
+  }
+
+  .cam-recenter-btn,
+  .online-pill,
+  body[data-in-interior="1"] .cam-recenter-btn,
+  body[data-in-interior="1"] .online-pill {
+    min-height: 28px !important;
+    padding: 0 7px !important;
+    font-size: 0.7rem !important;
+  }
+
+  .vx-zone-bar,
+  body[data-in-interior="1"] .vx-zone-bar {
+    top: max(6px, env(safe-area-inset-top, 6px)) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+  }
+
+  .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap {
+    top: max(6px, env(safe-area-inset-top, 6px)) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+  }
+
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(6px, env(safe-area-inset-top, 6px)) + 34px) !important;
+  }
+
+  .vx-desk-panel,
+  .vx-friends-drawer,
+  .vx-player-card {
+    border-radius: 2px !important;
+  }
+}
+

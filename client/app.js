@@ -94,17 +94,13 @@ const zoneLoaderEl = document.getElementById("vaxur-zone-loader");
 const serverGateEl = document.getElementById("vaxur-server-gate");
 const meetOverlayEl = document.getElementById("vaxur-meet-overlay");
 const avatarBtn = document.getElementById("avatar-btn");
-const avatarSwatchDot = document.getElementById("avatar-swatch-dot");
 const profileBtnImg = document.getElementById("profile-btn-img");
 const profileBtnLabel = document.getElementById("profile-btn-label");
-const profileBtnSep = document.getElementById("profile-btn-sep");
-const profileBtnRole = document.getElementById("profile-btn-role");
 const onlinePill = document.getElementById("online-pill");
 const onlineCountEl = document.getElementById("online-count");
 const interactPromptBtn = document.getElementById("interact-prompt");
 const interactKeyEl = document.getElementById("interact-key");
 const interactLabelEl = document.getElementById("interact-label");
-const walkEscHintBtn = document.getElementById("walk-esc-hint");
 const avatarDialog = document.getElementById("avatar-dialog");
 const vaxurStationModal = document.getElementById("vaxur-station-modal");
 const friendsBtn = document.getElementById("friends-btn");
@@ -112,9 +108,6 @@ const friendsBadge = document.getElementById("friends-badge");
 const voiceDockEl = document.getElementById("vaxur-voice-dock");
 const friendsDrawerEl = document.getElementById("vaxur-friends-drawer");
 const deskPanelEl = document.getElementById("vaxur-desk-panel");
-const madridTimeBtn = document.getElementById("madrid-time-btn");
-const madridTimeLabel = document.getElementById("madrid-time-label");
-const madridPhaseLabel = document.getElementById("madrid-phase-label");
 const loginGateEl = document.getElementById("vaxur-login-gate");
 const tourOverlayEl = document.getElementById("vaxur-tour-overlay");
 const chatWrapEl = document.getElementById("vaxur-chat-wrap");
@@ -185,27 +178,6 @@ function filterAllowedCampusWorld(snapshot) {
     creations,
     props,
   };
-}
-
-const SOLAR_CYCLE_ORDER = ["auto", "dawn", "day", "sunset", "night"];
-let currentSolarOverride = "auto";
-
-function syncMadridTimeBadge(info) {
-  if (!madridTimeBtn || !info) return;
-  if (isOgCapture) {
-    madridTimeBtn.hidden = true;
-    return;
-  }
-  madridTimeBtn.hidden = false;
-  if (madridTimeLabel) {
-    madridTimeLabel.textContent = `MADRID ${info.timeText || "--:--"}`;
-  }
-  if (madridPhaseLabel) {
-    madridPhaseLabel.textContent =
-      info.override && info.override !== "auto"
-        ? `${info.phaseLabel} (Vista)`
-        : info.phaseLabel || "Auto";
-  }
 }
 
 const walkJoystick = document.getElementById("walk-joystick");
@@ -718,13 +690,8 @@ function pushCampusRoute(path, { replace = false } = {}) {
   }
 }
 
-function syncAvatarSwatchDot(app) {
-  if (!avatarSwatchDot || !app || typeof app !== "object") return;
-  const swatchColor =
-    (typeof app.topColor === "string" && app.topColor) ||
-    (typeof app.hatColor === "string" && app.hatColor) ||
-    "#10b981";
-  avatarSwatchDot.style.backgroundColor = swatchColor;
+function syncAvatarSwatchDot() {
+  // Swatch dot removed for minimalist HUD
 }
 
 function formatDivisionRole(division) {
@@ -737,26 +704,12 @@ function syncProfileButtonUI(profile) {
   if (profile && profile.photoURL && profileBtnImg) {
     profileBtnImg.src = profile.photoURL;
     profileBtnImg.hidden = false;
-    if (avatarSwatchDot) avatarSwatchDot.hidden = true;
-  } else {
-    if (profileBtnImg) profileBtnImg.hidden = true;
-    if (avatarSwatchDot) avatarSwatchDot.hidden = false;
+  } else if (profileBtnImg) {
+    profileBtnImg.hidden = true;
   }
   if (profileBtnLabel) {
     const shortName = profile?.appearance?.name || profile?.displayName || "Perfil";
     profileBtnLabel.textContent = shortName.slice(0, 18);
-  }
-  if (profileBtnRole) {
-    if (profile) {
-      profileBtnRole.textContent = isCurrentUserAdmin()
-        ? "ADMIN"
-        : formatDivisionRole(profile.division);
-      profileBtnRole.hidden = false;
-      if (profileBtnSep) profileBtnSep.hidden = false;
-    } else {
-      profileBtnRole.hidden = true;
-      if (profileBtnSep) profileBtnSep.hidden = true;
-    }
   }
   syncAdminButtonVisibility();
   syncAdminTelemetrySubscriptions();
@@ -879,9 +832,6 @@ function syncCameraModeUI(mode) {
   }
   syncWalkJoystickVisibility();
   syncWalkPerspectiveUI("third");
-  if (walkEscHintBtn) {
-    walkEscHintBtn.hidden = isOgCapture || !isWalk || isMobileWalkViewport();
-  }
 }
 
 const demoClickTimers = new WeakMap();
@@ -1189,14 +1139,9 @@ engine = createMeadowWorldEngine(
     onTrafficIncident(incident) {
       void reportTrafficIncidentToObserver(incident);
     },
-    onTimeInfoChange(info) {
-      syncMadridTimeBadge(info);
-    },
   },
   { ogMode: isOgCapture, deferIntro: !isOgCapture },
 );
-
-syncMadridTimeBadge(engine.getMadridTimeInfo?.());
 
 window.__geminIslandCam = () => engine.getCameraState();
 window.__geminIslandEngine = engine;
@@ -1321,7 +1266,7 @@ function renderActiveZoneBar(roomId) {
     <button type="button" class="vx-zone-back-btn" data-zone-exit>← Campus</button>
     <span class="vx-zone-title">${escapeChatHtml(title.toUpperCase())}</span>
     <span class="vx-zone-route">${escapeChatHtml(route)}</span>
-    <span class="vx-zone-meta">${activeDesks} activos · ${obrasDesks} en obras</span>
+    <span class="vx-zone-meta">${activeDesks} / ${deskCount}</span>
   `;
   zoneBarEl.hidden = false;
 }
@@ -1717,12 +1662,6 @@ avatarBtn?.addEventListener("click", () => {
   characterBuilder?.open(engine?.getLocalAppearance?.(), currentProfile);
 });
 
-walkEscHintBtn?.addEventListener("click", () => {
-  hoverCard.hidden = true;
-  engine?.setDragMode("pan");
-  walkEscHintBtn.blur();
-});
-
 window.__geminIslandCharacterBuilder = characterBuilder;
 
 const OFFICE_NAMES = {
@@ -1751,10 +1690,10 @@ let lastProximityRenderSig = "";
 function formatChatChannelLabel(roomId, nearbyCount = 0) {
   if (!roomId || roomId === "global") {
     return nearbyCount > 0
-      ? `Chat proximidad • ${nearbyCount} cerca`
-      : `Chat proximidad • Vaxur HQ`;
+      ? `PROXIMIDAD · ${nearbyCount} CERCA`
+      : `CHAT · VAXUR HQ`;
   }
-  return `Chat sala • ${OFFICE_NAMES[roomId] || roomId}`;
+  return `SALA · ${(OFFICE_NAMES[roomId] || roomId).toUpperCase()}`;
 }
 
 function isMessageWithinExteriorProximity(msg) {
@@ -1775,14 +1714,14 @@ function syncChatHeaderAndPlaceholder() {
     chatChannelLabelEl.textContent = formatChatChannelLabel(activeChatRoomId, nearbyCount);
     chatChannelLabelEl.title =
       activeChatRoomId === "global"
-        ? `Chat general de proximidad (radio ${PROXIMITY_CHAT_RADIUS}m) · Auto-borrado tras ${days} días`
-        : `Chat aislado de ${OFFICE_NAMES[activeChatRoomId] || activeChatRoomId} · El chat exterior queda anulado aquí`;
+        ? `Chat de proximidad (${PROXIMITY_CHAT_RADIUS}m) · Auto-borrado ${days}d`
+        : `Chat de ${OFFICE_NAMES[activeChatRoomId] || activeChatRoomId}`;
   }
   if (chatInputEl) {
     chatInputEl.placeholder =
       activeChatRoomId === "global"
-        ? `Chat de proximidad (${PROXIMITY_CHAT_RADIUS}m · T)…`
-        : `Hablar en ${OFFICE_NAMES[activeChatRoomId] || "esta sala"} (solo dentro)…`;
+        ? `Mensaje (${PROXIMITY_CHAT_RADIUS}m)…`
+        : `Mensaje en ${OFFICE_NAMES[activeChatRoomId] || "sala"}…`;
   }
   return nearbyCount;
 }
@@ -1992,7 +1931,7 @@ function renderPlayerInteractionCard() {
     <div class="vx-player-card-actions">
       ${friendBtnHtml}
       ${dmBtnHtml}
-      ${isOffline ? "" : `<button type="button" class="vx-player-card-btn" data-pc-action="wave">Saludar 👋</button>`}
+      ${isOffline ? "" : `<button type="button" class="vx-player-card-btn" data-pc-action="wave">Saludar</button>`}
       ${joinRoomBtnHtml}
       ${kickBtnHtml}
     </div>
@@ -2289,8 +2228,7 @@ if (isOgCapture) {
       syncAvatarSwatchDot(profile.appearance);
     }
     engine?.setWalkPerspective?.("third");
-    const lockedSolarInfo = engine?.setTimePhaseOverride?.("auto");
-    if (lockedSolarInfo) syncMadridTimeBadge(lockedSolarInfo);
+    engine?.setTimePhaseOverride?.("auto");
 
     // Re-attach cloud config listeners with authenticated credentials so pre-auth rejections never leave stale defaults
     startServerConfigSync({ forceRestart: true });
@@ -2395,17 +2333,11 @@ window.addEventListener(
 
 window.addEventListener("resize", () => {
   syncWalkJoystickVisibility();
-  if (walkEscHintBtn) {
-    walkEscHintBtn.hidden = isOgCapture || currentCamMode !== "walk" || isMobileWalkViewport();
-  }
 });
 
 window.addEventListener("orientationchange", () => {
   setTimeout(() => {
     syncWalkJoystickVisibility();
-    if (walkEscHintBtn) {
-      walkEscHintBtn.hidden = isOgCapture || currentCamMode !== "walk" || isMobileWalkViewport();
-    }
   }, 80);
 });
 

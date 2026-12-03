@@ -183,99 +183,185 @@ export function estimatePreviewPlotRadius(promptText = "") {
   return 3.3;
 }
 
-const MADRID_PHASE_PRESETS = {
-  night: {
+// Continuous 24-hour Europe/Madrid solar atmosphere keyframes.
+// Every instant is computed as an exact linear combination (1 - t) * K_i + t * K_{i+1}
+// between adjacent solar states so light, sky, fog, and sun angle evolve continuously
+// from night -> pre-dawn -> dawn -> morning -> noon -> afternoon -> sunset -> dusk -> night.
+const MADRID_SOLAR_KEYFRAMES = [
+  {
+    hour: 0.0,
     key: "night",
     label: "Noche",
-    daylight: 0.2,
+    daylight: 0.18,
     sunset: 0.0,
     nightAmt: 1.0,
-    skyZenith: [10, 24, 20],
-    skyMid: [16, 46, 36],
-    skyLow: [24, 72, 56],
-    skyHorizon: [30, 90, 70],
-    bgColor: [18, 48, 38],
-    fogColor: [16, 42, 33],
-    fogDensity: 0.00102,
-    sunColor: [216, 255, 240],
-    sunIntensity: 1.72,
-    sunOffset: [64, 118, 76],
-    hemiSky: [86, 178, 144],
-    hemiGround: [34, 56, 48],
-    hemiIntensity: 1.12,
-    rimColor: [0, 229, 153],
+    skyZenith: [9, 20, 22],
+    skyMid: [15, 40, 36],
+    skyLow: [22, 64, 52],
+    skyHorizon: [28, 80, 64],
+    bgColor: [16, 42, 35],
+    fogColor: [15, 38, 31],
+    fogDensity: 0.00104,
+    sunColor: [210, 248, 238],
+    sunIntensity: 1.66,
+    sunOffset: [58, 122, 74],
+    hemiSky: [82, 168, 140],
+    hemiGround: [32, 52, 46],
+    hemiIntensity: 1.08,
+    rimColor: [0, 224, 150],
     rimIntensity: 0.78,
-    exposure: 1.18,
+    exposure: 1.16,
     bloomStrength: 0.34,
     fountainLight: 20,
   },
-  dawn: {
+  {
+    hour: 5.0,
+    key: "night",
+    label: "Madrugada",
+    daylight: 0.28,
+    sunset: 0.14,
+    nightAmt: 0.84,
+    skyZenith: [16, 30, 44],
+    skyMid: [30, 56, 72],
+    skyLow: [58, 88, 96],
+    skyHorizon: [92, 118, 122],
+    bgColor: [44, 68, 72],
+    fogColor: [42, 66, 70],
+    fogDensity: 0.00094,
+    sunColor: [224, 228, 220],
+    sunIntensity: 1.76,
+    sunOffset: [118, 34, 46],
+    hemiSky: [108, 168, 170],
+    hemiGround: [42, 58, 56],
+    hemiIntensity: 1.1,
+    rimColor: [40, 218, 164],
+    rimIntensity: 0.64,
+    exposure: 1.15,
+    bloomStrength: 0.3,
+    fountainLight: 17,
+  },
+  {
+    hour: 6.75,
     key: "dawn",
     label: "Amanecer",
-    daylight: 0.8,
+    daylight: 0.72,
     sunset: 0.88,
-    nightAmt: 0.14,
-    skyZenith: [46, 102, 126],
-    skyMid: [112, 174, 174],
-    skyLow: [244, 182, 134],
-    skyHorizon: [255, 228, 194],
-    bgColor: [198, 218, 204],
-    fogColor: [204, 222, 212],
-    fogDensity: 0.00068,
-    sunColor: [255, 218, 172],
-    sunIntensity: 2.22,
-    sunOffset: [102, 62, 48],
-    hemiSky: [194, 238, 226],
-    hemiGround: [66, 86, 78],
+    nightAmt: 0.18,
+    skyZenith: [44, 96, 124],
+    skyMid: [116, 168, 174],
+    skyLow: [244, 178, 132],
+    skyHorizon: [255, 226, 190],
+    bgColor: [194, 212, 198],
+    fogColor: [200, 216, 206],
+    fogDensity: 0.0007,
+    sunColor: [255, 212, 164],
+    sunIntensity: 2.18,
+    sunOffset: [112, 52, 48],
+    hemiSky: [192, 232, 222],
+    hemiGround: [64, 84, 76],
     hemiIntensity: 1.18,
     rimColor: [78, 232, 180],
-    rimIntensity: 0.44,
+    rimIntensity: 0.46,
     exposure: 1.16,
     bloomStrength: 0.22,
     fountainLight: 12,
   },
-  day: {
+  {
+    hour: 9.25,
+    key: "morning",
+    label: "Mañana",
+    daylight: 0.92,
+    sunset: 0.12,
+    nightAmt: 0.0,
+    skyZenith: [40, 124, 152],
+    skyMid: [114, 202, 216],
+    skyLow: [196, 238, 228],
+    skyHorizon: [242, 250, 244],
+    bgColor: [206, 236, 228],
+    fogColor: [206, 234, 226],
+    fogDensity: 0.00052,
+    sunColor: [255, 244, 226],
+    sunIntensity: 2.44,
+    sunOffset: [88, 102, 66],
+    hemiSky: [222, 248, 242],
+    hemiGround: [80, 106, 96],
+    hemiIntensity: 1.32,
+    rimColor: [132, 242, 208],
+    rimIntensity: 0.38,
+    exposure: 1.17,
+    bloomStrength: 0.16,
+    fountainLight: 9,
+  },
+  {
+    hour: 13.5,
     key: "day",
-    label: "Día",
+    label: "Mediodía",
     daylight: 1.0,
     sunset: 0.0,
     nightAmt: 0.0,
-    skyZenith: [34, 118, 146],
-    skyMid: [108, 200, 214],
-    skyLow: [192, 238, 230],
-    skyHorizon: [238, 250, 246],
-    bgColor: [208, 238, 232],
-    fogColor: [206, 236, 228],
-    fogDensity: 0.00046,
-    sunColor: [255, 251, 242],
-    sunIntensity: 2.58,
-    sunOffset: [68, 132, 72],
-    hemiSky: [228, 250, 244],
-    hemiGround: [84, 112, 100],
-    hemiIntensity: 1.38,
-    rimColor: [148, 245, 214],
-    rimIntensity: 0.36,
-    exposure: 1.18,
-    bloomStrength: 0.14,
-    fountainLight: 8,
+    skyZenith: [28, 114, 150],
+    skyMid: [100, 198, 220],
+    skyLow: [188, 238, 234],
+    skyHorizon: [238, 252, 248],
+    bgColor: [210, 240, 234],
+    fogColor: [208, 238, 232],
+    fogDensity: 0.00044,
+    sunColor: [255, 253, 246],
+    sunIntensity: 2.66,
+    sunOffset: [26, 146, 68],
+    hemiSky: [234, 252, 248],
+    hemiGround: [88, 116, 104],
+    hemiIntensity: 1.42,
+    rimColor: [154, 248, 218],
+    rimIntensity: 0.34,
+    exposure: 1.19,
+    bloomStrength: 0.13,
+    fountainLight: 7,
   },
-  sunset: {
+  {
+    hour: 16.75,
+    key: "afternoon",
+    label: "Tarde",
+    daylight: 0.88,
+    sunset: 0.32,
+    nightAmt: 0.0,
+    skyZenith: [38, 104, 140],
+    skyMid: [120, 184, 202],
+    skyLow: [216, 218, 202],
+    skyHorizon: [252, 236, 208],
+    bgColor: [198, 222, 214],
+    fogColor: [196, 218, 208],
+    fogDensity: 0.00056,
+    sunColor: [255, 234, 198],
+    sunIntensity: 2.4,
+    sunOffset: [-62, 106, 70],
+    hemiSky: [228, 236, 226],
+    hemiGround: [78, 98, 88],
+    hemiIntensity: 1.28,
+    rimColor: [112, 232, 192],
+    rimIntensity: 0.42,
+    exposure: 1.18,
+    bloomStrength: 0.18,
+    fountainLight: 10,
+  },
+  {
+    hour: 19.25,
     key: "sunset",
     label: "Atardecer",
-    daylight: 0.58,
+    daylight: 0.56,
     sunset: 1.0,
-    nightAmt: 0.28,
+    nightAmt: 0.26,
     skyZenith: [32, 44, 78],
     skyMid: [148, 66, 126],
     skyLow: [238, 124, 110],
-    skyHorizon: [255, 190, 136],
-    bgColor: [142, 92, 116],
+    skyHorizon: [255, 188, 134],
+    bgColor: [142, 92, 114],
     fogColor: [122, 82, 102],
     fogDensity: 0.0008,
-    sunColor: [255, 182, 128],
-    sunIntensity: 2.12,
-    sunOffset: [-102, 54, 56],
-    hemiSky: [228, 158, 196],
+    sunColor: [255, 178, 122],
+    sunIntensity: 2.08,
+    sunOffset: [-110, 48, 56],
+    hemiSky: [226, 156, 192],
     hemiGround: [56, 68, 64],
     hemiIntensity: 1.08,
     rimColor: [16, 185, 129],
@@ -284,7 +370,85 @@ const MADRID_PHASE_PRESETS = {
     bloomStrength: 0.26,
     fountainLight: 15,
   },
-};
+  {
+    hour: 20.75,
+    key: "dusk",
+    label: "Anochecer",
+    daylight: 0.34,
+    sunset: 0.42,
+    nightAmt: 0.68,
+    skyZenith: [18, 28, 52],
+    skyMid: [54, 48, 82],
+    skyLow: [98, 72, 92],
+    skyHorizon: [112, 94, 104],
+    bgColor: [56, 56, 68],
+    fogColor: [48, 52, 62],
+    fogDensity: 0.00094,
+    sunColor: [222, 186, 178],
+    sunIntensity: 1.82,
+    sunOffset: [-114, 28, 62],
+    hemiSky: [132, 146, 166],
+    hemiGround: [42, 56, 54],
+    hemiIntensity: 1.06,
+    rimColor: [12, 206, 146],
+    rimIntensity: 0.68,
+    exposure: 1.16,
+    bloomStrength: 0.31,
+    fountainLight: 18,
+  },
+  {
+    hour: 22.25,
+    key: "night",
+    label: "Noche",
+    daylight: 0.2,
+    sunset: 0.0,
+    nightAmt: 0.96,
+    skyZenith: [10, 22, 24],
+    skyMid: [16, 44, 38],
+    skyLow: [24, 70, 56],
+    skyHorizon: [30, 88, 68],
+    bgColor: [18, 46, 38],
+    fogColor: [16, 42, 33],
+    fogDensity: 0.00102,
+    sunColor: [214, 252, 240],
+    sunIntensity: 1.7,
+    sunOffset: [64, 118, 76],
+    hemiSky: [86, 176, 144],
+    hemiGround: [34, 54, 48],
+    hemiIntensity: 1.1,
+    rimColor: [0, 228, 152],
+    rimIntensity: 0.78,
+    exposure: 1.17,
+    bloomStrength: 0.34,
+    fountainLight: 20,
+  },
+  {
+    hour: 24.0,
+    key: "night",
+    label: "Noche",
+    daylight: 0.18,
+    sunset: 0.0,
+    nightAmt: 1.0,
+    skyZenith: [9, 20, 22],
+    skyMid: [15, 40, 36],
+    skyLow: [22, 64, 52],
+    skyHorizon: [28, 80, 64],
+    bgColor: [16, 42, 35],
+    fogColor: [15, 38, 31],
+    fogDensity: 0.00104,
+    sunColor: [210, 248, 238],
+    sunIntensity: 1.66,
+    sunOffset: [58, 122, 74],
+    hemiSky: [82, 168, 140],
+    hemiGround: [32, 52, 46],
+    hemiIntensity: 1.08,
+    rimColor: [0, 224, 150],
+    rimIntensity: 0.78,
+    exposure: 1.16,
+    bloomStrength: 0.34,
+    fountainLight: 20,
+  },
+];
 
 function lerpScalar(a, b, t) {
   return a + (b - a) * t;
@@ -298,36 +462,31 @@ function lerpRgb(a, b, t) {
   ];
 }
 
-function smooth01(x) {
-  const c = Math.max(0, Math.min(1, x));
-  return c * c * (3 - 2 * c);
-}
-
 function blendAtmospherePresets(a, b, t, meta) {
-  const s = smooth01(t);
+  const w = Math.max(0, Math.min(1, t));
   return {
     ...meta,
-    daylight: lerpScalar(a.daylight, b.daylight, s),
-    sunset: lerpScalar(a.sunset, b.sunset, s),
-    nightAmt: lerpScalar(a.nightAmt, b.nightAmt, s),
-    skyZenith: lerpRgb(a.skyZenith, b.skyZenith, s),
-    skyMid: lerpRgb(a.skyMid, b.skyMid, s),
-    skyLow: lerpRgb(a.skyLow, b.skyLow, s),
-    skyHorizon: lerpRgb(a.skyHorizon, b.skyHorizon, s),
-    bgColor: lerpRgb(a.bgColor, b.bgColor, s),
-    fogColor: lerpRgb(a.fogColor, b.fogColor, s),
-    fogDensity: lerpScalar(a.fogDensity, b.fogDensity, s),
-    sunColor: lerpRgb(a.sunColor, b.sunColor, s),
-    sunIntensity: lerpScalar(a.sunIntensity, b.sunIntensity, s),
-    sunOffset: lerpRgb(a.sunOffset, b.sunOffset, s),
-    hemiSky: lerpRgb(a.hemiSky, b.hemiSky, s),
-    hemiGround: lerpRgb(a.hemiGround, b.hemiGround, s),
-    hemiIntensity: lerpScalar(a.hemiIntensity, b.hemiIntensity, s),
-    rimColor: lerpRgb(a.rimColor, b.rimColor, s),
-    rimIntensity: lerpScalar(a.rimIntensity, b.rimIntensity, s),
-    exposure: lerpScalar(a.exposure, b.exposure, s),
-    bloomStrength: lerpScalar(a.bloomStrength, b.bloomStrength, s),
-    fountainLight: lerpScalar(a.fountainLight, b.fountainLight, s),
+    daylight: lerpScalar(a.daylight, b.daylight, w),
+    sunset: lerpScalar(a.sunset, b.sunset, w),
+    nightAmt: lerpScalar(a.nightAmt, b.nightAmt, w),
+    skyZenith: lerpRgb(a.skyZenith, b.skyZenith, w),
+    skyMid: lerpRgb(a.skyMid, b.skyMid, w),
+    skyLow: lerpRgb(a.skyLow, b.skyLow, w),
+    skyHorizon: lerpRgb(a.skyHorizon, b.skyHorizon, w),
+    bgColor: lerpRgb(a.bgColor, b.bgColor, w),
+    fogColor: lerpRgb(a.fogColor, b.fogColor, w),
+    fogDensity: lerpScalar(a.fogDensity, b.fogDensity, w),
+    sunColor: lerpRgb(a.sunColor, b.sunColor, w),
+    sunIntensity: lerpScalar(a.sunIntensity, b.sunIntensity, w),
+    sunOffset: lerpRgb(a.sunOffset, b.sunOffset, w),
+    hemiSky: lerpRgb(a.hemiSky, b.hemiSky, w),
+    hemiGround: lerpRgb(a.hemiGround, b.hemiGround, w),
+    hemiIntensity: lerpScalar(a.hemiIntensity, b.hemiIntensity, w),
+    rimColor: lerpRgb(a.rimColor, b.rimColor, w),
+    rimIntensity: lerpScalar(a.rimIntensity, b.rimIntensity, w),
+    exposure: lerpScalar(a.exposure, b.exposure, w),
+    bloomStrength: lerpScalar(a.bloomStrength, b.bloomStrength, w),
+    fountainLight: lerpScalar(a.fountainLight, b.fountainLight, w),
   };
 }
 
@@ -337,102 +496,65 @@ function getMadridClock() {
       timeZone: "Europe/Madrid",
       hour: "2-digit",
       minute: "2-digit",
+      second: "2-digit",
       hour12: false,
     }).formatToParts(new Date());
     const hh = Number(parts.find((p) => p.type === "hour")?.value ?? 12) % 24;
     const mm = Number(parts.find((p) => p.type === "minute")?.value ?? 0) % 60;
+    const ss = Number(parts.find((p) => p.type === "second")?.value ?? 0) % 60;
     return {
       hour: hh,
       minute: mm,
-      decimalHour: hh + mm / 60,
+      second: ss,
+      decimalHour: hh + mm / 60 + ss / 3600,
       timeText: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
     };
   } catch {
     const d = new Date();
     const hh = d.getHours();
     const mm = d.getMinutes();
+    const ss = d.getSeconds();
     return {
       hour: hh,
       minute: mm,
-      decimalHour: hh + mm / 60,
+      second: ss,
+      decimalHour: hh + mm / 60 + ss / 3600,
       timeText: `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`,
     };
   }
 }
 
-function computeMadridAtmosphere(overridePhase = "auto") {
+export function computeMadridAtmosphere(_overridePhase = "auto", customDecimalHour = null) {
   const clock = getMadridClock();
-  const mode =
-    overridePhase === "dawn" ||
-    overridePhase === "day" ||
-    overridePhase === "sunset" ||
-    overridePhase === "night"
-      ? overridePhase
-      : "auto";
+  const rawHour =
+    typeof customDecimalHour === "number" && Number.isFinite(customDecimalHour)
+      ? customDecimalHour
+      : clock.decimalHour;
+  const h = ((rawHour % 24) + 24) % 24;
 
-  if (mode !== "auto") {
-    const p = MADRID_PHASE_PRESETS[mode];
-    return {
-      ...p,
-      override: mode,
-      timeText: clock.timeText,
-      phaseKey: p.key,
-      phaseLabel: p.label,
-    };
+  let k0 = MADRID_SOLAR_KEYFRAMES[0];
+  let k1 = MADRID_SOLAR_KEYFRAMES[MADRID_SOLAR_KEYFRAMES.length - 1];
+  for (let i = 0; i < MADRID_SOLAR_KEYFRAMES.length - 1; i++) {
+    const a = MADRID_SOLAR_KEYFRAMES[i];
+    const b = MADRID_SOLAR_KEYFRAMES[i + 1];
+    if (h >= a.hour && h <= b.hour) {
+      k0 = a;
+      k1 = b;
+      break;
+    }
   }
 
-  const h = clock.decimalHour;
-  const P = MADRID_PHASE_PRESETS;
-  // Spanish solar schedule (Europe/Madrid):
-  // Night: 21:30–06:15 | Dawn: 06:15–09:00 | Day: 09:00–18:30 | Sunset: 18:30–21:30
-  if (h >= 6.25 && h < 7.5) {
-    return blendAtmospherePresets(P.night, P.dawn, (h - 6.25) / 1.25, {
-      override: "auto",
-      timeText: clock.timeText,
-      phaseKey: "dawn",
-      phaseLabel: "Amanecer",
-    });
-  }
-  if (h >= 7.5 && h < 9.25) {
-    return blendAtmospherePresets(P.dawn, P.day, (h - 7.5) / 1.75, {
-      override: "auto",
-      timeText: clock.timeText,
-      phaseKey: h < 8.4 ? "dawn" : "day",
-      phaseLabel: h < 8.4 ? "Amanecer" : "Día",
-    });
-  }
-  if (h >= 9.25 && h < 18.25) {
-    return {
-      ...P.day,
-      override: "auto",
-      timeText: clock.timeText,
-      phaseKey: "day",
-      phaseLabel: "Día",
-    };
-  }
-  if (h >= 18.25 && h < 19.75) {
-    return blendAtmospherePresets(P.day, P.sunset, (h - 18.25) / 1.5, {
-      override: "auto",
-      timeText: clock.timeText,
-      phaseKey: "sunset",
-      phaseLabel: "Atardecer",
-    });
-  }
-  if (h >= 19.75 && h < 21.5) {
-    return blendAtmospherePresets(P.sunset, P.night, (h - 19.75) / 1.75, {
-      override: "auto",
-      timeText: clock.timeText,
-      phaseKey: h < 20.65 ? "sunset" : "night",
-      phaseLabel: h < 20.65 ? "Atardecer" : "Noche",
-    });
-  }
-  return {
-    ...P.night,
+  const span = Math.max(1e-6, k1.hour - k0.hour);
+  const t = Math.max(0, Math.min(1, (h - k0.hour) / span));
+  const dominant = t < 0.5 ? k0 : k1;
+
+  return blendAtmospherePresets(k0, k1, t, {
     override: "auto",
+    decimalHour: h,
     timeText: clock.timeText,
-    phaseKey: "night",
-    phaseLabel: "Noche",
-  };
+    phaseKey: dominant.key,
+    phaseLabel: dominant.label,
+  });
 }
 
 function buildFirstPersonSkyDome(uTimeUniform, skyUniforms) {
