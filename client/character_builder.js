@@ -563,7 +563,7 @@ export function createCharacterBuilderController({
       btn.type = "button";
       btn.className = "cb-swatch" + (isAct ? " is-active" : "");
       if (isNone) {
-        btn.style.background = "linear-gradient(135deg, #18181c 46%, #71717a 48%, #71717a 52%, #18181c 54%)";
+        btn.style.background = "linear-gradient(135deg, #f5f5f3 46%, #71717a 48%, #71717a 52%, #f5f5f3 54%)";
         btn.setAttribute("aria-label", "Sin calzado");
         btn.title = "Sin calzado (base blanca)";
       } else {

@@ -705,10 +705,20 @@ function syncProfileButtonUI(profile) {
   if (profile && profile.photoURL && profileBtnImg) {
     profileBtnImg.src = profile.photoURL;
     profileBtnImg.hidden = false;
-    if (profileBtnIcon) profileBtnIcon.hidden = true;
+    profileBtnImg.removeAttribute("hidden");
+    if (profileBtnIcon) {
+      profileBtnIcon.setAttribute("hidden", "");
+      profileBtnIcon.style.display = "none";
+    }
   } else {
-    if (profileBtnImg) profileBtnImg.hidden = true;
-    if (profileBtnIcon) profileBtnIcon.hidden = false;
+    if (profileBtnImg) {
+      profileBtnImg.hidden = true;
+      profileBtnImg.setAttribute("hidden", "");
+    }
+    if (profileBtnIcon) {
+      profileBtnIcon.removeAttribute("hidden");
+      profileBtnIcon.style.display = "";
+    }
   }
   if (profileBtnLabel) {
     const shortName = profile?.appearance?.name || profile?.displayName || "Perfil";
