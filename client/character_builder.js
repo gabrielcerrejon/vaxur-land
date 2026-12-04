@@ -18,16 +18,14 @@ import {
   fetchMyWorkSessions,
 } from "./firebase_profile.js";
 
-const BACK_MOUNTED_GEAR = new Set(["backpack", "cape", "wings", "guitar", "jetpack"]);
+const BACK_MOUNTED_GEAR = new Set([]);
 
 const CATEGORIES = [
   { id: "profile", label: "Perfil" },
   { id: "activity", label: "Actividad" },
-  { id: "head", label: "Cabeza" },
-  { id: "hat", label: "Sombrero" },
-  { id: "face", label: "Rostro" },
-  { id: "outfit", label: "Ropa" },
+  { id: "outfit", label: "Vestimenta" },
   { id: "gear", label: "Accesorios" },
+  { id: "head", label: "Cabeza" },
 ];
 
 const DIVISION_LABELS = Object.freeze({
@@ -559,12 +557,19 @@ export function createCharacterBuilderController({
     const normCur = String(currentHex || "").toLowerCase();
     for (let i = 0; i < colors.length; i++) {
       const hex = colors[i];
+      const isNone = hex.toLowerCase() === "none";
       const isAct = hex.toLowerCase() === normCur;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cb-swatch" + (isAct ? " is-active" : "");
-      btn.style.backgroundColor = hex;
-      btn.setAttribute("aria-label", `Color ${i + 1}`);
+      if (isNone) {
+        btn.style.background = "linear-gradient(135deg, #18181c 46%, #71717a 48%, #71717a 52%, #18181c 54%)";
+        btn.setAttribute("aria-label", "Sin calzado");
+        btn.title = "Sin calzado (base blanca)";
+      } else {
+        btn.style.backgroundColor = hex;
+        btn.setAttribute("aria-label", `Color ${i + 1}`);
+      }
       btn.setAttribute("aria-pressed", isAct ? "true" : "false");
       btn.addEventListener("click", () => onSelect(hex));
       wrap.appendChild(btn);
@@ -802,6 +807,16 @@ export function createCharacterBuilderController({
     bodyEl.appendChild(listCard);
   }
 
+  function makeGroupCard(titleText) {
+    const card = document.createElement("div");
+    card.className = "cb-group-card";
+    const lbl = document.createElement("div");
+    lbl.className = "vx-prof-field-label";
+    lbl.textContent = titleText;
+    card.appendChild(lbl);
+    return card;
+  }
+
   function renderControls() {
     bodyEl.innerHTML = "";
 
@@ -815,89 +830,40 @@ export function createCharacterBuilderController({
       return;
     }
 
-    if (activeCategory === "head") {
-      const skinCard = document.createElement("div");
-      skinCard.className = "cb-group-card";
-      skinCard.appendChild(
-        createSwatchRow(AVATAR_OPTIONS.skinColors, draft.skin, (skin) =>
-          applyDraftUpdate({ skin }, "hop"),
-        ),
-      );
-      bodyEl.appendChild(skinCard);
-
-      const hairCard = document.createElement("div");
-      hairCard.className = "cb-group-card";
-      hairCard.appendChild(
-        createChipRow(AVATAR_OPTIONS.hairStyles, draft.hairStyle, (hairStyle) =>
-          applyDraftUpdate({ hairStyle }, "hop"),
-        ),
-      );
-      hairCard.appendChild(
-        createSwatchRow(
-          AVATAR_OPTIONS.hairColors,
-          draft.hairColor,
-          (hairColor) => applyDraftUpdate({ hairColor }, null),
-          { dimmed: draft.hairStyle === "none" },
-        ),
-      );
-      bodyEl.appendChild(hairCard);
-    } else if (activeCategory === "hat") {
-      const hatCard = document.createElement("div");
-      hatCard.className = "cb-group-card";
-      hatCard.appendChild(
-        createChipRow(AVATAR_OPTIONS.hatStyles, draft.hatStyle, (hatStyle) =>
-          applyDraftUpdate({ hatStyle }, "hop"),
-        ),
-      );
-      hatCard.appendChild(
-        createSwatchRow(
-          AVATAR_OPTIONS.hatColors,
-          draft.hatColor,
-          (hatColor) => applyDraftUpdate({ hatColor }, null),
-          { dimmed: draft.hatStyle === "none" || draft.hatStyle === "sprout" },
-        ),
-      );
-      bodyEl.appendChild(hatCard);
-    } else if (activeCategory === "face") {
-      const faceCard = document.createElement("div");
-      faceCard.className = "cb-group-card";
-      faceCard.appendChild(
-        createChipRow(AVATAR_OPTIONS.eyeStyles, draft.eyeStyle, (eyeStyle) =>
-          applyDraftUpdate({ eyeStyle }, "hop"),
-        ),
-      );
-      bodyEl.appendChild(faceCard);
-    } else if (activeCategory === "outfit") {
-      const topCard = document.createElement("div");
-      topCard.className = "cb-group-card";
+    if (activeCategory === "outfit") {
+      const topCard = makeGroupCard("Prenda superior y color");
       topCard.appendChild(
         createChipRow(AVATAR_OPTIONS.topStyles, draft.topStyle, (topStyle) =>
           applyDraftUpdate({ topStyle }, "hop"),
         ),
       );
       topCard.appendChild(
-        createSwatchRow(AVATAR_OPTIONS.topColors, draft.topColor, (topColor) =>
-          applyDraftUpdate({ topColor }, null),
+        createSwatchRow(
+          AVATAR_OPTIONS.topColors,
+          draft.topColor,
+          (topColor) => applyDraftUpdate({ topColor }, null),
+          { dimmed: draft.topStyle === "none" },
         ),
       );
       bodyEl.appendChild(topCard);
 
-      const bottomCard = document.createElement("div");
-      bottomCard.className = "cb-group-card";
+      const bottomCard = makeGroupCard("Prenda inferior y color");
       bottomCard.appendChild(
         createChipRow(AVATAR_OPTIONS.bottomStyles, draft.bottomStyle, (bottomStyle) =>
           applyDraftUpdate({ bottomStyle }, "hop"),
         ),
       );
       bottomCard.appendChild(
-        createSwatchRow(AVATAR_OPTIONS.bottomColors, draft.bottomColor, (bottomColor) =>
-          applyDraftUpdate({ bottomColor }, null),
+        createSwatchRow(
+          AVATAR_OPTIONS.bottomColors,
+          draft.bottomColor,
+          (bottomColor) => applyDraftUpdate({ bottomColor }, null),
+          { dimmed: draft.bottomStyle === "none" },
         ),
       );
       bodyEl.appendChild(bottomCard);
 
-      const shoeCard = document.createElement("div");
-      shoeCard.className = "cb-group-card";
+      const shoeCard = makeGroupCard("Calzado formal");
       shoeCard.appendChild(
         createSwatchRow(
           AVATAR_OPTIONS.shoeColors,
@@ -908,15 +874,10 @@ export function createCharacterBuilderController({
       );
       bodyEl.appendChild(shoeCard);
     } else if (activeCategory === "gear") {
-      const gearCard = document.createElement("div");
-      gearCard.className = "cb-group-card";
+      const gearCard = makeGroupCard("Accesorio corporativo y color");
       gearCard.appendChild(
         createChipRow(AVATAR_OPTIONS.accessories, draft.accessory, (accessory) => {
-          if (BACK_MOUNTED_GEAR.has(accessory)) {
-            goalPreviewYaw = 2.45;
-          } else {
-            goalPreviewYaw = -0.22;
-          }
+          goalPreviewYaw = accessory === "briefcase" || accessory === "tote_bag" ? 0.36 : -0.22;
           applyDraftUpdate({ accessory }, "hop");
         }),
       );
@@ -929,6 +890,57 @@ export function createCharacterBuilderController({
         ),
       );
       bodyEl.appendChild(gearCard);
+
+      const eyeCard = makeGroupCard("Gafas ejecutivas");
+      eyeCard.appendChild(
+        createChipRow(AVATAR_OPTIONS.eyeStyles, draft.eyeStyle, (eyeStyle) => {
+          goalPreviewYaw = -0.16;
+          applyDraftUpdate({ eyeStyle }, "hop");
+        }),
+      );
+      bodyEl.appendChild(eyeCard);
+    } else if (activeCategory === "head") {
+      const hairCard = makeGroupCard("Estilo de cabeza / Diadema y color");
+      hairCard.appendChild(
+        createChipRow(AVATAR_OPTIONS.hairStyles, draft.hairStyle, (hairStyle) => {
+          goalPreviewYaw = hairStyle === "sleek_bun" || hairStyle === "ponytail" ? -1.1 : -0.22;
+          applyDraftUpdate({ hairStyle }, "hop");
+        }),
+      );
+      hairCard.appendChild(
+        createSwatchRow(
+          AVATAR_OPTIONS.hairColors,
+          draft.hairColor,
+          (hairColor) => applyDraftUpdate({ hairColor }, null),
+          { dimmed: draft.hairStyle === "none" },
+        ),
+      );
+      bodyEl.appendChild(hairCard);
+
+      const hatCard = makeGroupCard("Complemento y color");
+      hatCard.appendChild(
+        createChipRow(AVATAR_OPTIONS.hatStyles, draft.hatStyle, (hatStyle) => {
+          goalPreviewYaw = hatStyle === "headset" ? 0.35 : -0.22;
+          applyDraftUpdate({ hatStyle }, "hop");
+        }),
+      );
+      hatCard.appendChild(
+        createSwatchRow(
+          AVATAR_OPTIONS.hatColors,
+          draft.hatColor,
+          (hatColor) => applyDraftUpdate({ hatColor }, null),
+          { dimmed: draft.hatStyle === "none" },
+        ),
+      );
+      bodyEl.appendChild(hatCard);
+
+      const skinCard = makeGroupCard("Acabado de figura");
+      skinCard.appendChild(
+        createSwatchRow(AVATAR_OPTIONS.skinColors, draft.skin, (skin) =>
+          applyDraftUpdate({ skin }, "hop"),
+        ),
+      );
+      bodyEl.appendChild(skinCard);
     }
   }
 

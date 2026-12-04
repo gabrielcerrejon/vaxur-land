@@ -93,19 +93,19 @@ function sanitizeStrictAppearance(raw, fallbackName = "") {
   const name = clampStr(clean.name || fallbackName, 24, "");
   return {
     name,
-    skin: clampStr(clean.skin, 16, "#f1c29b"),
-    hairStyle: clampStr(clean.hairStyle, 24, "short"),
-    hairColor: clampStr(clean.hairColor, 16, "#3a2a20"),
+    skin: clampStr(clean.skin, 16, "#f4f5f7"),
+    hairStyle: clampStr(clean.hairStyle, 24, "none"),
+    hairColor: clampStr(clean.hairColor, 16, "#181a20"),
     hatStyle: clampStr(clean.hatStyle, 24, "none"),
-    hatColor: clampStr(clean.hatColor, 16, "#10b981"),
-    eyeStyle: clampStr(clean.eyeStyle, 24, "classic"),
-    topStyle: clampStr(clean.topStyle, 24, "hoodie"),
-    topColor: clampStr(clean.topColor, 16, "#10b981"),
-    bottomStyle: clampStr(clean.bottomStyle, 24, "jeans"),
-    bottomColor: clampStr(clean.bottomColor, 16, "#1f2937"),
-    shoeColor: clampStr(clean.shoeColor, 16, "#111827"),
-    accessory: clampStr(clean.accessory, 24, "none"),
-    accessoryColor: clampStr(clean.accessoryColor, 16, "#00e599"),
+    hatColor: clampStr(clean.hatColor, 16, "#c99a3b"),
+    eyeStyle: clampStr(clean.eyeStyle, 24, "none"),
+    topStyle: clampStr(clean.topStyle, 24, "none"),
+    topColor: clampStr(clean.topColor, 16, "#1e2633"),
+    bottomStyle: clampStr(clean.bottomStyle, 24, "none"),
+    bottomColor: clampStr(clean.bottomColor, 16, "#1e2633"),
+    shoeColor: clampStr(clean.shoeColor, 16, "none"),
+    accessory: clampStr(clean.accessory, 24, "tie"),
+    accessoryColor: clampStr(clean.accessoryColor, 16, "#00a8e8"),
   };
 }
 

@@ -7,199 +7,175 @@ import { Vox, buildVoxelMesh } from "./vox.js";
 export const AVATAR_STORAGE_KEY = "geminisland_avatar_v1";
 
 export const AVATAR_OPTIONS = Object.freeze({
+  // Matte sculptural ceramic base finishes (default pure white like IMG_3475)
   skinColors: Object.freeze([
-    "#fae0cb", // porcelain peach
-    "#f4cba6", // warm fair
-    "#eab586", // golden honey
-    "#d99866", // warm tan
-    "#c27d4c", // amber bronze
-    "#9e5e36", // rich chestnut
-    "#764226", // deep espresso
-    "#522c1a", // warm cacao
-    "#c5d3de", // robot chrome
-    "#8fe0be", // voxel mint
+    "#f4f5f7", // blanco cerámica (base clásica)
+    "#efeae2", // marfil cálido
+    "#dcdfe4", // gris perla
+    "#2b2e35", // grafito mate
   ]),
+  // Sculptural formal hair / headband styles (default "none" = pure smooth white head)
   hairStyles: Object.freeze([
-    "short",
-    "spiky",
-    "parted",
-    "long",
-    "ponytail",
-    "buns",
-    "curly",
-    "mohawk",
-    "bob",
     "none",
+    "headband",
+    "sleek_bun",
+    "bob",
+    "ponytail",
+    "side_part",
   ]),
   hairColors: Object.freeze([
-    "#242024", // jet black
-    "#4a3121", // dark espresso
-    "#7a4b2a", // warm chestnut
-    "#c9823b", // ginger copper
-    "#e8c468", // golden blonde
-    "#b8432e", // auburn
-    "#d8dce3", // silver frost
-    "#4c82d4", // cobalt blue
-    "#d95ca3", // berry pink
-    "#47b0a3", // seafoam teal
+    "#181a20", // negro obsidiana
+    "#3d2b20", // castaño oscuro
+    "#6b442a", // castaño cálido
+    "#b88746", // rubio dorado
+    "#7c2d23", // cobrizo
+    "#cbd5e1", // plata
+    "#1e3a5f", // azul marino
+    "#6e2230", // burdeos
+    "#d6cfc2", // marfil
+    "#c99a3b", // dorado
   ]),
+  // Corporate head complements (earrings, executive headset, beret)
   hatStyles: Object.freeze([
     "none",
-    "cap",
-    "beanie",
-    "sunhat",
-    "wizard",
-    "crown",
-    "cowboy",
-    "headphones",
-    "hard_hat",
-    "sprout",
-    "party",
+    "earrings",
+    "headset",
     "beret",
   ]),
   hatColors: Object.freeze([
-    "#df5246",
-    "#f5b82e",
-    "#4c82d4",
-    "#47b0a3",
-    "#58ad52",
-    "#7a56b8",
-    "#2d323b",
-    "#f2eadb",
-    "#d9773b",
-    "#ec8db0",
+    "#c99a3b", // dorado
+    "#d4d4d8", // plata / perla
+    "#181a20", // negro mate
+    "#1e293b", // azul marino
+    "#6e2230", // burdeos
+    "#1e463a", // verde bosque
+    "#a87e52", // camel
+    "#f8fafc", // blanco perla
   ]),
+  // Executive eyewear (no cartoon faces — pure sculptural frames)
   eyeStyles: Object.freeze([
-    "classic",
-    "happy",
-    "wink",
+    "none",
+    "round",
+    "executive",
+    "cat_eye",
     "shades",
-    "glasses",
-    "visor",
-    "starry",
   ]),
+  // Corporate neckwear & carried executive accessories (all color-customizable)
   accessories: Object.freeze([
     "none",
-    "backpack",
-    "cape",
-    "wings",
-    "scarf",
+    "tie",
     "bowtie",
-    "guitar",
-    "jetpack",
+    "silk_scarf",
+    "pearls",
+    "lanyard",
+    "briefcase",
+    "tote_bag",
   ]),
   accessoryColors: Object.freeze([
-    "#d9773b",
-    "#df5246",
-    "#4c82d4",
-    "#f4c44e",
-    "#58ad52",
-    "#7a56b8",
-    "#2d323b",
-    "#fcfaf5",
-    "#47b0a3",
-    "#c86d49",
+    "#00a8e8", // azul corporativo (IMG_3476)
+    "#1e3a8a", // azul marino
+    "#181a20", // negro
+    "#8f1d2c", // burdeos
+    "#0f6b5e", // esmeralda oscuro
+    "#c99a3b", // dorado
+    "#e5e7eb", // perla / plata
+    "#be185d", // frambuesa elegante
+    "#5b3a8c", // ciruela
+    "#9a5b32", // cuero cognac
+    "#f8fafc", // blanco
   ]),
+  // Formal & corporate tops (IMG_3476–IMG_3479 + female executive options)
   topStyles: Object.freeze([
-    "tee",
-    "hoodie",
-    "jacket",
-    "overalls",
-    "striped",
+    "none",
     "suit",
-    "tunic",
+    "shirt",
+    "sweater",
+    "blazer_fem",
+    "turtleneck",
+    "vest",
+    "blouse",
   ]),
   topColors: Object.freeze([
-    "#4c82d4",
-    "#df5246",
-    "#58ad52",
-    "#f5b82e",
-    "#47b0a3",
-    "#7a56b8",
-    "#ec8438",
-    "#ec8db0",
-    "#2d323b",
-    "#fcfaf5",
-    "#2f5696",
-    "#be3438",
+    "#1e2633", // marino ejecutivo (IMG_3477)
+    "#181a20", // negro obsidiana
+    "#334155", // gris antracita
+    "#cfe4f7", // celeste camisa (IMG_3478)
+    "#f8fafc", // blanco puro
+    "#c83b32", // rojo minimal (IMG_3479)
+    "#2c4a70", // azul pizarra
+    "#6e2230", // burdeos
+    "#1e463a", // verde bosque
+    "#d6cfc2", // beige piedra
+    "#a87e52", // camel
+    "#d6a5b0", // rosa empolvado
   ]),
+  // Formal bottoms (trousers + female executive skirts)
   bottomStyles: Object.freeze([
-    "jeans",
-    "shorts",
-    "cuffed",
-    "skirt",
-    "cargo",
+    "none",
+    "trousers",
+    "pencil_skirt",
+    "midi_skirt",
   ]),
   bottomColors: Object.freeze([
-    "#364d73",
-    "#2b303a",
-    "#6e553e",
-    "#cbb894",
-    "#3d6b5e",
-    "#5b527a",
-    "#8a94a0",
-    "#a8443a",
+    "#1e2633", // marino ejecutivo
+    "#181a20", // negro sastre
+    "#374151", // gris antracita (IMG_3479)
+    "#525a66", // gris medio
+    "#bcae96", // beige sastre
+    "#4a372a", // marrón expreso
+    "#5c1f2b", // burdeos
+    "#2a3f38", // verde oscuro
+    "#eceae4", // marfil
   ]),
+  // Formal polished shoes ("none" = pure white ceramic feet)
   shoeColors: Object.freeze([
-    "#262930",
-    "#fcfaf5",
-    "#8f5e36",
-    "#df5246",
-    "#4c82d4",
-    "#f5b82e",
-    "#47b0a3",
-    "#65469c",
+    "none",
+    "#14161a", // negro charol (IMG_3477 / IMG_3478)
+    "#4a2c1d", // marrón cuero
+    "#5c1d28", // burdeos
+    "#1f2d42", // marino
+    "#c8baa6", // nude / beige
+    "#f4f5f7", // blanco
   ]),
 });
 
 export const AVATAR_LABELS = Object.freeze({
-  none: "None",
-  short: "Short",
-  spiky: "Spiky",
-  parted: "Parted",
-  long: "Long",
-  ponytail: "Ponytail",
-  buns: "Buns",
-  curly: "Curly",
-  mohawk: "Mohawk",
-  bob: "Bob",
-  cap: "Cap",
-  beanie: "Beanie",
-  sunhat: "Sunhat",
-  wizard: "Wizard",
-  crown: "Crown",
-  cowboy: "Cowboy",
-  headphones: "Headphones",
-  hard_hat: "Hard Hat",
-  sprout: "Sprout",
-  party: "Party",
-  beret: "Beret",
-  classic: "Classic",
-  happy: "Happy",
-  wink: "Wink",
-  shades: "Shades",
-  glasses: "Glasses",
-  visor: "Visor",
-  starry: "Starry",
-  backpack: "Backpack",
-  cape: "Cape",
-  wings: "Wings",
-  scarf: "Scarf",
-  bowtie: "Bowtie",
-  guitar: "Guitar",
-  jetpack: "Jetpack",
-  tee: "Tee",
-  hoodie: "Hoodie",
-  jacket: "Jacket",
-  overalls: "Overalls",
-  striped: "Striped",
-  suit: "Suit",
-  tunic: "Tunic",
-  jeans: "Jeans",
-  shorts: "Shorts",
-  cuffed: "Cuffed",
-  skirt: "Skirt",
-  cargo: "Cargo",
+  none: "Ninguno",
+  // Hair / Headband
+  headband: "Diadema",
+  sleek_bun: "Moño",
+  bob: "Media melena",
+  ponytail: "Coleta",
+  side_part: "Clásico",
+  // Head complements
+  earrings: "Pendientes",
+  headset: "Auricular Pro",
+  beret: "Boina",
+  // Eyewear
+  round: "Redondas",
+  executive: "Ejecutivas",
+  cat_eye: "Cat-Eye",
+  shades: "Sol minimal",
+  // Corporate accessories
+  tie: "Corbata",
+  bowtie: "Pajarita",
+  silk_scarf: "Pañuelo seda",
+  pearls: "Collar perlas",
+  lanyard: "Acreditación",
+  briefcase: "Maletín",
+  tote_bag: "Bolso tote",
+  // Tops
+  suit: "Traje",
+  shirt: "Camisa",
+  sweater: "Jersey",
+  blazer_fem: "Blazer fem.",
+  turtleneck: "Cuello alto",
+  vest: "Chaleco",
+  blouse: "Blusa",
+  // Bottoms
+  trousers: "Pantalón",
+  pencil_skirt: "Falda lápiz",
+  midi_skirt: "Falda midi",
 });
 
 function sanitizeName(val) {
@@ -207,39 +183,99 @@ function sanitizeName(val) {
   return val.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 24);
 }
 
-function sanitizeHex(val, fallbackList, fallbackIndex = 0) {
+function sanitizeHex(val, fallbackList, fallbackIndex = 0, { allowNone = false, strictList = false } = {}) {
   if (typeof val === "string") {
     const clean = val.replace(/[\u0000-\u001f\u007f]/g, "").trim().toLowerCase();
-    if (/^#[0-9a-f]{6}$/.test(clean)) return clean;
-    if (/^#[0-9a-f]{3}$/.test(clean)) {
-      return `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`;
+    if (allowNone && clean === "none") return "none";
+    let hex = null;
+    if (/^#[0-9a-f]{6}$/.test(clean)) hex = clean;
+    else if (/^#[0-9a-f]{3}$/.test(clean)) {
+      hex = `#${clean[1]}${clean[1]}${clean[2]}${clean[2]}${clean[3]}${clean[3]}`;
+    }
+    if (hex) {
+      if (!strictList || fallbackList.includes(hex)) return hex;
     }
   }
   return fallbackList[fallbackIndex % fallbackList.length];
 }
 
-function sanitizeEnum(val, allowed, fallbackIndex = 0) {
-  if (typeof val === "string" && allowed.includes(val)) return val;
+function sanitizeEnum(val, allowed, fallbackIndex = 0, legacyMap = null) {
+  if (typeof val === "string") {
+    if (allowed.includes(val)) return val;
+    if (legacyMap && legacyMap[val] && allowed.includes(legacyMap[val])) {
+      return legacyMap[val];
+    }
+  }
   return allowed[fallbackIndex % allowed.length];
 }
+
+const LEGACY_TOP_MAP = {
+  hoodie: "sweater",
+  tee: "none",
+  jacket: "suit",
+  overalls: "vest",
+  striped: "shirt",
+  tunic: "blouse",
+};
+
+const LEGACY_BOTTOM_MAP = {
+  jeans: "trousers",
+  shorts: "none",
+  cuffed: "trousers",
+  skirt: "pencil_skirt",
+  cargo: "trousers",
+};
+
+const LEGACY_EYE_MAP = {
+  classic: "none",
+  happy: "none",
+  wink: "none",
+  glasses: "executive",
+  visor: "shades",
+  starry: "none",
+};
+
+const LEGACY_ACC_MAP = {
+  scarf: "silk_scarf",
+  backpack: "briefcase",
+  cape: "none",
+  wings: "none",
+  guitar: "none",
+  jetpack: "none",
+};
+
+const LEGACY_HAT_MAP = {
+  headphones: "headset",
+};
+
+const LEGACY_HAIR_MAP = {
+  short: "none",
+  spiky: "none",
+  parted: "none",
+  long: "none",
+  curly: "none",
+  mohawk: "none",
+  buns: "sleek_bun",
+};
 
 export function sanitizeAppearance(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   return {
     name: sanitizeName(src.name),
-    skin: sanitizeHex(src.skin, AVATAR_OPTIONS.skinColors, 2),
-    hairStyle: sanitizeEnum(src.hairStyle, AVATAR_OPTIONS.hairStyles, 0),
-    hairColor: sanitizeHex(src.hairColor, AVATAR_OPTIONS.hairColors, 1),
-    hatStyle: sanitizeEnum(src.hatStyle, AVATAR_OPTIONS.hatStyles, 0),
+    // Keep figurine base in curated sculptural ceramic finishes (auto-migrates legacy voxel peach skins to pure white)
+    skin: sanitizeHex(src.skin, AVATAR_OPTIONS.skinColors, 0, { strictList: true }),
+    hairStyle: sanitizeEnum(src.hairStyle, AVATAR_OPTIONS.hairStyles, 0, LEGACY_HAIR_MAP),
+    hairColor: sanitizeHex(src.hairColor, AVATAR_OPTIONS.hairColors, 0),
+    hatStyle: sanitizeEnum(src.hatStyle, AVATAR_OPTIONS.hatStyles, 0, LEGACY_HAT_MAP),
     hatColor: sanitizeHex(src.hatColor, AVATAR_OPTIONS.hatColors, 0),
-    eyeStyle: sanitizeEnum(src.eyeStyle, AVATAR_OPTIONS.eyeStyles, 0),
-    accessory: sanitizeEnum(src.accessory, AVATAR_OPTIONS.accessories, 0),
+    eyeStyle: sanitizeEnum(src.eyeStyle, AVATAR_OPTIONS.eyeStyles, 0, LEGACY_EYE_MAP),
+    accessory: sanitizeEnum(src.accessory, AVATAR_OPTIONS.accessories, 1, LEGACY_ACC_MAP),
     accessoryColor: sanitizeHex(src.accessoryColor, AVATAR_OPTIONS.accessoryColors, 0),
-    topStyle: sanitizeEnum(src.topStyle, AVATAR_OPTIONS.topStyles, 1),
+    topStyle: sanitizeEnum(src.topStyle, AVATAR_OPTIONS.topStyles, 0, LEGACY_TOP_MAP),
     topColor: sanitizeHex(src.topColor, AVATAR_OPTIONS.topColors, 0),
-    bottomStyle: sanitizeEnum(src.bottomStyle, AVATAR_OPTIONS.bottomStyles, 0),
+    bottomStyle: sanitizeEnum(src.bottomStyle, AVATAR_OPTIONS.bottomStyles, 0, LEGACY_BOTTOM_MAP),
     bottomColor: sanitizeHex(src.bottomColor, AVATAR_OPTIONS.bottomColors, 0),
-    shoeColor: sanitizeHex(src.shoeColor, AVATAR_OPTIONS.shoeColors, 0),
+    shoeColor: sanitizeHex(src.shoeColor, AVATAR_OPTIONS.shoeColors, 0, { allowNone: true }),
   };
 }
 
@@ -247,55 +283,45 @@ function pickRandom(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+// Curated corporate presets (unisex, male & female executive) for tasteful Randomize
+const CORPORATE_PRESETS = [
+  // Pure white figurine + blue tie (IMG_3476)
+  { topStyle: "none", topColor: "#1e2633", bottomStyle: "none", bottomColor: "#1e2633", shoeColor: "none", accessory: "tie", accessoryColor: "#00a8e8", eyeStyle: "none", hairStyle: "none", hatStyle: "none" },
+  // Executive navy suit + tie + black shoes (IMG_3477)
+  { topStyle: "suit", topColor: "#1e2633", bottomStyle: "trousers", bottomColor: "#1e2633", shoeColor: "#14161a", accessory: "tie", accessoryColor: "#1e3a8a", eyeStyle: "none", hairStyle: "none", hatStyle: "none" },
+  // Light blue dress shirt + tie + dark trousers (IMG_3478)
+  { topStyle: "shirt", topColor: "#cfe4f7", bottomStyle: "trousers", bottomColor: "#1e2633", shoeColor: "#14161a", accessory: "tie", accessoryColor: "#1e3a8a", eyeStyle: "executive", hairStyle: "none", hatStyle: "none" },
+  // Minimal red sweater + charcoal trousers (IMG_3479)
+  { topStyle: "sweater", topColor: "#c83b32", bottomStyle: "trousers", bottomColor: "#374151", shoeColor: "none", accessory: "none", accessoryColor: "#181a20", eyeStyle: "none", hairStyle: "none", hatStyle: "none" },
+  // Female executive: tailored blazer + pencil skirt + pearls + sleek bun + tote
+  { topStyle: "blazer_fem", topColor: "#181a20", bottomStyle: "pencil_skirt", bottomColor: "#181a20", shoeColor: "#14161a", accessory: "pearls", accessoryColor: "#f8fafc", eyeStyle: "cat_eye", hairStyle: "sleek_bun", hairColor: "#3d2b20", hatStyle: "earrings", hatColor: "#c99a3b" },
+  // Female corporate: blouse + midi skirt + silk scarf + bob
+  { topStyle: "blouse", topColor: "#f8fafc", bottomStyle: "midi_skirt", bottomColor: "#5c1f2b", shoeColor: "#5c1d28", accessory: "silk_scarf", accessoryColor: "#8f1d2c", eyeStyle: "none", hairStyle: "bob", hairColor: "#181a20", hatStyle: "earrings", hatColor: "#d4d4d8" },
+  // Modern architect: black turtleneck + trousers + round glasses + briefcase
+  { topStyle: "turtleneck", topColor: "#181a20", bottomStyle: "trousers", bottomColor: "#374151", shoeColor: "#14161a", accessory: "briefcase", accessoryColor: "#9a5b32", eyeStyle: "round", hairStyle: "none", hatStyle: "none" },
+  // Corporate waistcoat + lanyard + headset
+  { topStyle: "vest", topColor: "#334155", bottomStyle: "trousers", bottomColor: "#181a20", shoeColor: "#4a2c1d", accessory: "lanyard", accessoryColor: "#0f6b5e", eyeStyle: "none", hairStyle: "none", hatStyle: "headset", hatColor: "#181a20" },
+  // Female minimal: white figurine + silk scarf + headband + tote
+  { topStyle: "none", topColor: "#d6cfc2", bottomStyle: "pencil_skirt", bottomColor: "#1e2633", shoeColor: "#c8baa6", accessory: "tote_bag", accessoryColor: "#9a5b32", eyeStyle: "none", hairStyle: "headband", hairColor: "#6e2230", hatStyle: "earrings", hatColor: "#c99a3b" },
+];
+
 export function randomizeAppearance(keepName = true, currentName = "") {
-  const naturalSkins = AVATAR_OPTIONS.skinColors.slice(0, 8);
-  const playfulSkins = AVATAR_OPTIONS.skinColors.slice(8);
-  const skin = Math.random() < 0.88 ? pickRandom(naturalSkins) : pickRandom(playfulSkins);
-
-  const styledHairs = AVATAR_OPTIONS.hairStyles.filter((h) => h !== "none");
-  const hairStyle = Math.random() < 0.93 ? pickRandom(styledHairs) : "none";
-  const hairColor = pickRandom(AVATAR_OPTIONS.hairColors);
-
-  const nonNoneHats = AVATAR_OPTIONS.hatStyles.filter((h) => h !== "none");
-  const hatStyle = Math.random() < 0.34 ? "none" : pickRandom(nonNoneHats);
-  const hatColor = pickRandom(AVATAR_OPTIONS.hatColors);
-
-  const eyeStyle =
-    Math.random() < 0.38
-      ? pickRandom(["classic", "happy"])
-      : pickRandom(AVATAR_OPTIONS.eyeStyles);
-
-  const nonNoneAcc = AVATAR_OPTIONS.accessories.filter((a) => a !== "none");
-  const accessory = Math.random() < 0.3 ? "none" : pickRandom(nonNoneAcc);
-  const accessoryColor = pickRandom(AVATAR_OPTIONS.accessoryColors);
-
-  const topStyle = pickRandom(AVATAR_OPTIONS.topStyles);
-  const topColor = pickRandom(AVATAR_OPTIONS.topColors);
-  const bottomStyle = pickRandom(AVATAR_OPTIONS.bottomStyles);
-
-  let bottomColor = pickRandom(AVATAR_OPTIONS.bottomColors);
-  if (bottomColor === topColor && topStyle !== "suit") {
-    bottomColor = AVATAR_OPTIONS.bottomColors[0] === topColor
-      ? AVATAR_OPTIONS.bottomColors[1]
-      : AVATAR_OPTIONS.bottomColors[0];
-  }
-  const shoeColor = pickRandom(AVATAR_OPTIONS.shoeColors);
-
+  const preset = pickRandom(CORPORATE_PRESETS);
   return sanitizeAppearance({
     name: keepName ? sanitizeName(currentName) : "",
-    skin,
-    hairStyle,
-    hairColor,
-    hatStyle,
-    hatColor,
-    eyeStyle,
-    accessory,
-    accessoryColor,
-    topStyle,
-    topColor,
-    bottomStyle,
-    bottomColor,
-    shoeColor,
+    skin: "#f4f5f7",
+    hairStyle: preset.hairStyle || "none",
+    hairColor: preset.hairColor || pickRandom(AVATAR_OPTIONS.hairColors),
+    hatStyle: preset.hatStyle || "none",
+    hatColor: preset.hatColor || pickRandom(AVATAR_OPTIONS.hatColors),
+    eyeStyle: preset.eyeStyle || "none",
+    accessory: preset.accessory || "none",
+    accessoryColor: preset.accessoryColor || pickRandom(AVATAR_OPTIONS.accessoryColors),
+    topStyle: preset.topStyle || "none",
+    topColor: preset.topColor || pickRandom(AVATAR_OPTIONS.topColors),
+    bottomStyle: preset.bottomStyle || "none",
+    bottomColor: preset.bottomColor || pickRandom(AVATAR_OPTIONS.bottomColors),
+    shoeColor: preset.shoeColor ?? "none",
   });
 }
 
@@ -938,11 +964,24 @@ const SHARED_OUTLINE_MAT = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
-const SHARED_FIGURINE_MAT = new THREE.MeshStandardMaterial({
-  color: 0xf4f5f7,
-  roughness: 0.44,
-  metalness: 0.02,
-});
+const CORP_MATERIAL_CACHE = new Map();
+
+function getCorpMat(hex, { roughness = 0.48, metalness = 0.04, transparent = false, opacity = 1, side = THREE.FrontSide } = {}) {
+  const key = `${hex}|${roughness}|${metalness}|${transparent ? 1 : 0}|${opacity}|${side}`;
+  let mat = CORP_MATERIAL_CACHE.get(key);
+  if (!mat) {
+    mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(hex),
+      roughness,
+      metalness,
+      transparent,
+      opacity,
+      side,
+    });
+    CORP_MATERIAL_CACHE.set(key, mat);
+  }
+  return mat;
+}
 
 // Exact sculptural tapered teardrop-capsule arm matching reference figurine (IMG_3475)
 function createFigurineArmGeometry(length, rTop, rBot) {
@@ -981,6 +1020,174 @@ function createFigurineArmGeometry(length, rTop, rBot) {
   geo.scale(1.0, 1.0, 0.94);
   geo.computeVertexNormals();
   return geo;
+}
+
+// Tailored sleeve following exact arm profile from shoulder down to wrist, leaving ceramic hand exposed
+function createFigurineSleeveGeometry(armLen, rTop, rBot, coverFrac = 0.74, radialPad = 0.006) {
+  const sleeveEnd = -armLen * coverFrac;
+  const yBotRef = -armLen + rBot;
+  const yTopCenter = -rTop * 0.35;
+  const pts = [];
+
+  // Slightly rolled hem/cuff lip at wrist
+  const uEnd = Math.max(0, Math.min(1, (sleeveEnd - yBotRef) / (yTopCenter - yBotRef)));
+  const smoothEnd = uEnd * uEnd * (3 - 2 * uEnd);
+  const rEnd = rBot + (rTop - rBot) * smoothEnd + radialPad;
+  pts.push(new THREE.Vector2(Math.max(0.0001, rEnd - radialPad * 0.7), sleeveEnd));
+  pts.push(new THREE.Vector2(rEnd, sleeveEnd + radialPad * 0.45));
+
+  const shaftSteps = 8;
+  for (let i = 1; i <= shaftSteps; i++) {
+    const f = i / shaftSteps;
+    const y = sleeveEnd + radialPad * 0.45 + (yTopCenter - (sleeveEnd + radialPad * 0.45)) * f;
+    const u = Math.max(0, Math.min(1, (y - yBotRef) / (yTopCenter - yBotRef)));
+    const smoothU = u * u * (3 - 2 * u);
+    const r = rBot + (rTop - rBot) * smoothU + radialPad;
+    pts.push(new THREE.Vector2(r, y));
+  }
+
+  const capSteps = 8;
+  const rCap = rTop + radialPad;
+  for (let i = 1; i <= capSteps; i++) {
+    const a = (Math.PI * 0.5 * i) / capSteps;
+    const r = Math.max(0.0001, Math.cos(a) * rCap);
+    const y = yTopCenter + Math.sin(a) * rCap;
+    pts.push(new THREE.Vector2(r, y));
+  }
+
+  const geo = new THREE.LatheGeometry(pts, 26);
+  geo.scale(1.0, 1.0, 0.94);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// Sculpted minimalist corporate tie matching IMG_3476 / IMG_3477 / IMG_3478
+function createCorporateTieGeometry(H) {
+  const shape = new THREE.Shape();
+  // Blade from knot bottom (y=0) down to pointed tip (y=-0.275*H)
+  shape.moveTo(-0.015 * H, 0);
+  shape.lineTo(0.015 * H, 0);
+  shape.lineTo(0.032 * H, -0.228 * H);
+  shape.lineTo(0, -0.278 * H);
+  shape.lineTo(-0.032 * H, -0.228 * H);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.011 * H,
+    bevelEnabled: true,
+    bevelThickness: 0.005 * H,
+    bevelSize: 0.004 * H,
+    bevelSegments: 3,
+  });
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createTieKnotGeometry(H) {
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.025 * H, 0.024 * H);
+  shape.lineTo(0.025 * H, 0.024 * H);
+  shape.lineTo(0.016 * H, -0.014 * H);
+  shape.lineTo(-0.016 * H, -0.014 * H);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.014 * H,
+    bevelEnabled: true,
+    bevelThickness: 0.0055 * H,
+    bevelSize: 0.0045 * H,
+    bevelSegments: 3,
+  });
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createLapelGeometry(H, side = 1, slim = false) {
+  const s = side;
+  const outerX = (slim ? 0.064 : 0.078) * H;
+  const shape = new THREE.Shape();
+  shape.moveTo(s * 0.012 * H, -0.155 * H);
+  shape.lineTo(s * (slim ? 0.056 : 0.068) * H, 0.015 * H);
+  shape.lineTo(s * outerX, -0.012 * H);
+  shape.lineTo(s * (slim ? 0.044 : 0.052) * H, -0.088 * H);
+  shape.lineTo(s * 0.006 * H, -0.165 * H);
+  shape.closePath();
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.008 * H,
+    bevelEnabled: true,
+    bevelThickness: 0.003 * H,
+    bevelSize: 0.0025 * H,
+    bevelSegments: 2,
+  });
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSkirtGeometry(H, { topW, botW, topD, botD, height }) {
+  // Smooth superelliptical skirt lofted vertically so pencil & midi skirts drape naturally
+  const radialSegs = 40;
+  const heightSegs = 12;
+  const geo = new THREE.CylinderGeometry(1, 1, height, radialSegs, heightSegs, false);
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    // u = 0 at top waist, 1 at bottom hem
+    const u = Math.max(0, Math.min(1, 0.5 - y / height));
+    const rx = (topW + (botW - topW) * u) * 0.5;
+    const rz = (topD + (botD - topD) * u) * 0.5;
+    const ang = Math.atan2(z, x);
+    const rOrig = Math.hypot(x, z);
+    // Superellipse exponent 2.5 matches the softly squared figurine torso cross-section
+    const c = Math.cos(ang);
+    const sn = Math.sin(ang);
+    const sx = Math.sign(c) * Math.pow(Math.abs(c), 0.82);
+    const sz = Math.sign(sn) * Math.pow(Math.abs(sn), 0.82);
+    pos.setXYZ(i, sx * rx * rOrig, y, sz * rz * rOrig);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createGlassesFrameShape(w, h, r, catEye = false) {
+  const outer = new THREE.Shape();
+  const hw = w * 0.5;
+  const hh = h * 0.5;
+  const topLift = catEye ? h * 0.22 : 0;
+  outer.moveTo(-hw + r, hh);
+  outer.lineTo(hw - r, hh + topLift);
+  outer.quadraticCurveTo(hw + (catEye ? w * 0.07 : 0), hh + topLift, hw, hh - r);
+  outer.lineTo(hw * 0.94, -hh + r);
+  outer.quadraticCurveTo(hw * 0.94, -hh, hw * 0.94 - r, -hh);
+  outer.lineTo(-hw + r, -hh);
+  outer.quadraticCurveTo(-hw, -hh, -hw, -hh + r);
+  outer.lineTo(-hw, hh - r);
+  outer.quadraticCurveTo(-hw, hh, -hw + r, hh);
+  return outer;
+}
+
+function createGlassesHollowRimShape(w, h, r, border, catEye = false) {
+  const outer = createGlassesFrameShape(w, h, r, catEye);
+  const iw = Math.max(0.002, w - border * 2);
+  const ih = Math.max(0.002, h - border * 2);
+  const ir = Math.max(0.001, r - border * 0.6);
+  const hole = new THREE.Path();
+  const hw = iw * 0.5;
+  const hh = ih * 0.5;
+  const topLift = catEye ? ih * 0.18 : 0;
+  hole.moveTo(-hw + ir, hh);
+  hole.lineTo(hw - ir, hh + topLift);
+  hole.quadraticCurveTo(hw, hh + topLift, hw, hh - ir);
+  hole.lineTo(hw * 0.94, -hh + ir);
+  hole.quadraticCurveTo(hw * 0.94, -hh, hw * 0.94 - ir, -hh);
+  hole.lineTo(-hw + ir, -hh);
+  hole.quadraticCurveTo(-hw, -hh, -hw, -hh + ir);
+  hole.lineTo(-hw, hh - ir);
+  hole.quadraticCurveTo(-hw, hh, -hw + ir, hh);
+  outer.holes.push(hole);
+  return outer;
 }
 
 export function buildCharacterAvatarRig(appearance, options = {}) {
@@ -1112,7 +1319,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     partMeshes.length = 0;
   }
 
-  function attachPartMesh(pivot, mesh, posX = 0, posY = 0, posZ = 0) {
+  function attachPartMesh(pivot, mesh, posX = 0, posY = 0, posZ = 0, withOutline = false) {
     mesh.position.set(posX, posY, posZ);
     mesh.receiveShadow = true;
     mesh.userData.baseCastShadow = Boolean(mesh.castShadow);
@@ -1124,7 +1331,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       applyMeshOfflineMaterial(mesh, true);
     }
     pivot.add(mesh);
-    if (enableOutline) {
+    if (enableOutline && withOutline) {
       const outline = new THREE.Mesh(mesh.geometry, SHARED_OUTLINE_MAT);
       outline.position.set(posX, posY, posZ);
       outline.scale.setScalar(1.06);
@@ -1133,9 +1340,17 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       pivot.add(outline);
       outlineMeshes.push(outline);
     }
+    return mesh;
   }
 
-  function rebuildParts() {
+  function addDetail(pivot, geo, mat, x = 0, y = 0, z = 0, { rx = 0, ry = 0, rz = 0, shadow = false } = {}) {
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = Boolean(castShadow && shadow);
+    m.rotation.set(rx, ry, rz);
+    return attachPartMesh(pivot, m, x, y, z, false);
+  }
+
+  function rebuildParts(cleanApp = currentAppearance) {
     outlineMeshes.length = 0;
     disposePartOfflineMaterials();
     disposeObjectGeometries(torsoPivot);
@@ -1145,55 +1360,521 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     disposeObjectGeometries(leftLeg);
     disposeObjectGeometries(rightLeg);
 
+    const app = sanitizeAppearance(cleanApp);
     const limbCast = Boolean(castShadow);
 
-    // 1. Torso: softly beveled rectangular pillow slab (W = 0.304*H, H_torso = 0.386*H, D = 0.150*H)
+    const skinMat = getCorpMat(app.skin || "#f4f5f7", { roughness: 0.44, metalness: 0.02 });
+    const whiteShirtMat = getCorpMat("#f8fafc", { roughness: 0.5, metalness: 0.02 });
+    const darkButtonMat = getCorpMat("#14161a", { roughness: 0.35, metalness: 0.12 });
+    const metalSilverMat = getCorpMat("#d8dde6", { roughness: 0.24, metalness: 0.8 });
+    const beltLeatherMat = getCorpMat("#16181d", { roughness: 0.38, metalness: 0.08 });
+
+    // =========================================================================
+    // A. BASE SCULPTURAL MINIMALIST FIGURINE (EXACT IMG_3475 PROPORTIONS)
+    // =========================================================================
     const torsoW = 0.304 * H;
     const torsoH = 0.386 * H;
     const torsoD = 0.15 * H;
     const torsoGeo = new RoundedBoxGeometry(torsoW, torsoH, torsoD, 8, 0.05 * H);
-    const torsoMesh = new THREE.Mesh(torsoGeo, SHARED_FIGURINE_MAT);
+    const torsoMesh = new THREE.Mesh(torsoGeo, skinMat);
     torsoMesh.castShadow = Boolean(castShadow);
-    attachPartMesh(torsoPivot, torsoMesh, 0, torsoH * 0.5, 0);
+    attachPartMesh(torsoPivot, torsoMesh, 0, torsoH * 0.5, 0, true);
 
-    // 2. Head: large smooth sphere resting right onto the shoulder shelf (width ~0.336*H, height ~0.328*H)
     const headGeo = new THREE.SphereGeometry(1, 36, 28);
     headGeo.scale(0.168 * H, 0.164 * H, 0.165 * H);
     headGeo.computeVertexNormals();
-    const headMesh = new THREE.Mesh(headGeo, SHARED_FIGURINE_MAT);
+    const headMesh = new THREE.Mesh(headGeo, skinMat);
     headMesh.castShadow = Boolean(castShadow);
-    attachPartMesh(headPivot, headMesh, 0, 0.164 * H, 0);
+    attachPartMesh(headPivot, headMesh, 0, 0.164 * H, 0, true);
 
-    // 3. Arms: smooth tapered teardrop capsules emerging seamlessly from upper rounded shoulders
     const armLen = 0.322 * H;
     const armRTop = 0.038 * H;
     const armRBot = 0.046 * H;
 
-    const lArmGeo = createFigurineArmGeometry(armLen, armRTop, armRBot);
-    const lArmMesh = new THREE.Mesh(lArmGeo, SHARED_FIGURINE_MAT);
+    const lArmMesh = new THREE.Mesh(createFigurineArmGeometry(armLen, armRTop, armRBot), skinMat);
     lArmMesh.castShadow = limbCast;
-    attachPartMesh(leftArm, lArmMesh, 0.012 * H, 0.004 * H, 0);
+    attachPartMesh(leftArm, lArmMesh, 0.012 * H, 0.004 * H, 0, true);
 
-    const rArmGeo = createFigurineArmGeometry(armLen, armRTop, armRBot);
-    const rArmMesh = new THREE.Mesh(rArmGeo, SHARED_FIGURINE_MAT);
+    const rArmMesh = new THREE.Mesh(createFigurineArmGeometry(armLen, armRTop, armRBot), skinMat);
     rArmMesh.castShadow = limbCast;
-    attachPartMesh(rightArm, rArmMesh, -0.012 * H, 0.004 * H, 0);
+    attachPartMesh(rightArm, rArmMesh, -0.012 * H, 0.004 * H, 0, true);
 
-    // 4. Legs: flush rounded rectangular columns flowing seamlessly from outer torso edges down to rounded flat soles
     const legW = 0.126 * H;
     const legH = 0.405 * H;
     const legD = 0.1496 * H;
     const legCenterOffsetY = legH * 0.5 - 0.33 * H;
 
-    const lLegGeo = new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H);
-    const lLegMesh = new THREE.Mesh(lLegGeo, SHARED_FIGURINE_MAT);
+    const lLegMesh = new THREE.Mesh(new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H), skinMat);
     lLegMesh.castShadow = limbCast;
-    attachPartMesh(leftLeg, lLegMesh, 0, legCenterOffsetY, 0);
+    attachPartMesh(leftLeg, lLegMesh, 0, legCenterOffsetY, 0, true);
 
-    const rLegGeo = new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H);
-    const rLegMesh = new THREE.Mesh(rLegGeo, SHARED_FIGURINE_MAT);
+    const rLegMesh = new THREE.Mesh(new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H), skinMat);
     rLegMesh.castShadow = limbCast;
-    attachPartMesh(rightLeg, rLegMesh, 0, legCenterOffsetY, 0);
+    attachPartMesh(rightLeg, rLegMesh, 0, legCenterOffsetY, 0, true);
+
+    // =========================================================================
+    // B. CORPORATE TOP GARMENTS (topStyle + topColor)
+    // =========================================================================
+    const topStyle = app.topStyle || "none";
+    const topMat = getCorpMat(app.topColor, {
+      roughness: topStyle === "sweater" || topStyle === "turtleneck" ? 0.68 : topStyle === "blouse" ? 0.42 : 0.56,
+      metalness: 0.03,
+    });
+    let chestFrontZ = torsoD * 0.5;
+
+    const addSleeves = (mat, { coverFrac = 0.74, whiteCuff = false, cuffButtons = false } = {}) => {
+      const radialPad = 0.006 * H;
+      addDetail(leftArm, createFigurineSleeveGeometry(armLen, armRTop, armRBot, coverFrac, radialPad), mat, 0.012 * H, 0.004 * H, 0, { shadow: true });
+      addDetail(rightArm, createFigurineSleeveGeometry(armLen, armRTop, armRBot, coverFrac, radialPad), mat, -0.012 * H, 0.004 * H, 0, { shadow: true });
+      const cuffY = -armLen * coverFrac + 0.004 * H;
+      if (whiteCuff) {
+        const cuffGeoL = new THREE.CylinderGeometry(0.0445 * H, 0.0455 * H, 0.024 * H, 20);
+        cuffGeoL.scale(1, 1, 0.94);
+        addDetail(leftArm, cuffGeoL, whiteShirtMat, 0.012 * H, cuffY - 0.011 * H, 0);
+        const cuffGeoR = new THREE.CylinderGeometry(0.0445 * H, 0.0455 * H, 0.024 * H, 20);
+        cuffGeoR.scale(1, 1, 0.94);
+        addDetail(rightArm, cuffGeoR, whiteShirtMat, -0.012 * H, cuffY - 0.011 * H, 0);
+      }
+      if (cuffButtons) {
+        const btnGeo = new THREE.SphereGeometry(0.006 * H, 10, 8);
+        addDetail(leftArm, btnGeo, darkButtonMat, 0.012 * H, cuffY + 0.018 * H, 0.047 * H);
+        addDetail(leftArm, btnGeo.clone(), darkButtonMat, 0.012 * H, cuffY + 0.034 * H, 0.047 * H);
+        addDetail(rightArm, btnGeo.clone(), darkButtonMat, -0.012 * H, cuffY + 0.018 * H, 0.047 * H);
+        addDetail(rightArm, btnGeo.clone(), darkButtonMat, -0.012 * H, cuffY + 0.034 * H, 0.047 * H);
+      }
+    };
+
+    const addShirtCollar = (collarMat) => {
+      // Crisp folded two-wing shirt collar hugging neckline (IMG_3477 / IMG_3478)
+      const bandGeo = new THREE.CylinderGeometry(0.072 * H, 0.08 * H, 0.03 * H, 24);
+      addDetail(torsoPivot, bandGeo, collarMat, 0, torsoH - 0.004 * H, 0);
+      const wingGeo = new RoundedBoxGeometry(0.056 * H, 0.032 * H, 0.014 * H, 3, 0.004 * H);
+      addDetail(torsoPivot, wingGeo, collarMat, 0.038 * H, torsoH - 0.014 * H, torsoD * 0.5 + 0.002 * H, { ry: 0.24, rz: -0.26 });
+      addDetail(torsoPivot, wingGeo.clone(), collarMat, -0.038 * H, torsoH - 0.014 * H, torsoD * 0.5 + 0.002 * H, { ry: -0.24, rz: 0.26 });
+    };
+
+    if (topStyle === "suit" || topStyle === "blazer_fem") {
+      const isFem = topStyle === "blazer_fem";
+      const jW = (isFem ? 0.314 : 0.318) * H;
+      const jH = (isFem ? 0.372 : 0.388) * H;
+      const jD = (isFem ? 0.162 : 0.165) * H;
+      chestFrontZ = jD * 0.5;
+      addDetail(torsoPivot, new RoundedBoxGeometry(jW, jH, jD, 6, 0.046 * H), topMat, 0, jH * 0.5 + (isFem ? 0.014 * H : 0), 0, { shadow: true });
+
+      // Crisp white shirt/blouse V-opening on upper chest
+      const vShape = new THREE.Shape();
+      const vTopW = (isFem ? 0.068 : 0.062) * H;
+      const vDepth = (isFem ? 0.195 : 0.17) * H;
+      vShape.moveTo(-vTopW, 0);
+      vShape.lineTo(vTopW, 0);
+      vShape.lineTo(0, -vDepth);
+      vShape.closePath();
+      const vGeo = new THREE.ExtrudeGeometry(vShape, { depth: 0.006 * H, bevelEnabled: false });
+      addDetail(torsoPivot, vGeo, whiteShirtMat, 0, torsoH - 0.01 * H, chestFrontZ - 0.003 * H);
+
+      // Tailored V lapels
+      const lapelMat = getCorpMat(app.topColor, { roughness: 0.44, metalness: 0.05 });
+      addDetail(torsoPivot, createLapelGeometry(H, 1, isFem), lapelMat, 0, torsoH - 0.016 * H, chestFrontZ - 0.002 * H);
+      addDetail(torsoPivot, createLapelGeometry(H, -1, isFem), lapelMat, 0, torsoH - 0.016 * H, chestFrontZ - 0.002 * H);
+
+      if (!isFem) {
+        addShirtCollar(whiteShirtMat);
+        // Executive jacket buttons + sleek side flap pockets (IMG_3477)
+        const btnGeo = new THREE.CylinderGeometry(0.009 * H, 0.009 * H, 0.006 * H, 12);
+        btnGeo.rotateX(Math.PI * 0.5);
+        addDetail(torsoPivot, btnGeo, darkButtonMat, 0, 0.175 * H, chestFrontZ + 0.002 * H);
+        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, 0.115 * H, chestFrontZ + 0.002 * H);
+        const pocketGeo = new RoundedBoxGeometry(0.068 * H, 0.018 * H, 0.008 * H, 2, 0.003 * H);
+        addDetail(torsoPivot, pocketGeo, lapelMat, 0.082 * H, 0.112 * H, chestFrontZ + 0.001 * H);
+        addDetail(torsoPivot, pocketGeo.clone(), lapelMat, -0.082 * H, 0.112 * H, chestFrontZ + 0.001 * H);
+      } else {
+        // Single sleek waist button on tailored female blazer
+        const btnGeo = new THREE.CylinderGeometry(0.0085 * H, 0.0085 * H, 0.006 * H, 12);
+        btnGeo.rotateX(Math.PI * 0.5);
+        addDetail(torsoPivot, btnGeo, darkButtonMat, 0, 0.155 * H, chestFrontZ + 0.002 * H);
+      }
+      addSleeves(topMat, { coverFrac: isFem ? 0.71 : 0.74, whiteCuff: !isFem });
+    } else if (topStyle === "shirt") {
+      const shW = 0.314 * H;
+      const shH = 0.382 * H;
+      const shD = 0.16 * H;
+      chestFrontZ = shD * 0.5;
+      addDetail(torsoPivot, new RoundedBoxGeometry(shW, shH, shD, 6, 0.046 * H), topMat, 0, shH * 0.5 + 0.003 * H, 0, { shadow: true });
+      addShirtCollar(topMat);
+      // Center button placket + crisp dark buttons (IMG_3478)
+      const btnGeo = new THREE.CylinderGeometry(0.0075 * H, 0.0075 * H, 0.006 * H, 12);
+      btnGeo.rotateX(Math.PI * 0.5);
+      for (const by of [0.295, 0.23, 0.165, 0.1]) {
+        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, by * H, chestFrontZ + 0.002 * H);
+      }
+      addSleeves(topMat, { coverFrac: 0.74, cuffButtons: true });
+    } else if (topStyle === "sweater") {
+      // Soft matte crewneck sweater matching IMG_3479
+      const swW = 0.32 * H;
+      const swH = 0.39 * H;
+      const swD = 0.166 * H;
+      chestFrontZ = swD * 0.5;
+      addDetail(torsoPivot, new RoundedBoxGeometry(swW, swH, swD, 8, 0.054 * H), topMat, 0, swH * 0.5, 0, { shadow: true });
+      // Soft crewneck collar ring
+      const neckGeo = new THREE.TorusGeometry(0.068 * H, 0.015 * H, 12, 28);
+      neckGeo.rotateX(Math.PI * 0.5);
+      addDetail(torsoPivot, neckGeo, topMat, 0, torsoH - 0.004 * H, 0);
+      addSleeves(topMat, { coverFrac: 0.74 });
+    } else if (topStyle === "turtleneck") {
+      const tnW = 0.316 * H;
+      const tnH = 0.386 * H;
+      const tnD = 0.162 * H;
+      chestFrontZ = tnD * 0.5;
+      addDetail(torsoPivot, new RoundedBoxGeometry(tnW, tnH, tnD, 8, 0.05 * H), topMat, 0, tnH * 0.5, 0, { shadow: true });
+      // Sculpted architectural turtleneck collar
+      const tnCollar = new THREE.CylinderGeometry(0.072 * H, 0.078 * H, 0.048 * H, 28);
+      addDetail(torsoPivot, tnCollar, topMat, 0, torsoH + 0.004 * H, 0);
+      addSleeves(topMat, { coverFrac: 0.75 });
+    } else if (topStyle === "vest") {
+      // Crisp white dress shirt base + tailored waistcoat overlay
+      const shW = 0.312 * H;
+      const shH = 0.382 * H;
+      const shD = 0.158 * H;
+      addDetail(torsoPivot, new RoundedBoxGeometry(shW, shH, shD, 6, 0.046 * H), whiteShirtMat, 0, shH * 0.5 + 0.003 * H, 0, { shadow: true });
+      addShirtCollar(whiteShirtMat);
+      addSleeves(whiteShirtMat, { coverFrac: 0.74, cuffButtons: true });
+
+      const vW = 0.318 * H;
+      const vH = 0.352 * H;
+      const vD = 0.166 * H;
+      chestFrontZ = vD * 0.5;
+      addDetail(torsoPivot, new RoundedBoxGeometry(vW, vH, vD, 6, 0.044 * H), topMat, 0, vH * 0.5 + 0.002 * H, 0, { shadow: true });
+      // White V-cutaway on upper chest
+      const vShape = new THREE.Shape();
+      vShape.moveTo(-0.072 * H, 0);
+      vShape.lineTo(0.072 * H, 0);
+      vShape.lineTo(0, -0.15 * H);
+      vShape.closePath();
+      const vGeo = new THREE.ExtrudeGeometry(vShape, { depth: 0.007 * H, bevelEnabled: false });
+      addDetail(torsoPivot, vGeo, whiteShirtMat, 0, 0.352 * H, chestFrontZ - 0.004 * H);
+      const btnGeo = new THREE.CylinderGeometry(0.008 * H, 0.008 * H, 0.006 * H, 12);
+      btnGeo.rotateX(Math.PI * 0.5);
+      for (const by of [0.185, 0.13, 0.075]) {
+        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, by * H, chestFrontZ + 0.002 * H);
+      }
+    } else if (topStyle === "blouse") {
+      const blW = 0.314 * H;
+      const blH = 0.382 * H;
+      const blD = 0.16 * H;
+      chestFrontZ = blD * 0.5;
+      addDetail(torsoPivot, new RoundedBoxGeometry(blW, blH, blD, 8, 0.05 * H), topMat, 0, blH * 0.5 + 0.002 * H, 0, { shadow: true });
+      // Soft executive boat-neck trim
+      const trimGeo = new THREE.TorusGeometry(0.076 * H, 0.011 * H, 10, 26);
+      trimGeo.rotateX(Math.PI * 0.5);
+      trimGeo.scale(1.15, 1, 0.85);
+      addDetail(torsoPivot, trimGeo, topMat, 0, torsoH - 0.012 * H, 0.008 * H);
+      addSleeves(topMat, { coverFrac: 0.7 });
+    }
+
+    // =========================================================================
+    // C. CORPORATE BOTTOMS (bottomStyle + bottomColor)
+    // =========================================================================
+    const bottomStyle = app.bottomStyle || "none";
+    const bottomMat = getCorpMat(app.bottomColor, { roughness: 0.58, metalness: 0.03 });
+    const hasSkirt = bottomStyle === "pencil_skirt" || bottomStyle === "midi_skirt";
+
+    if (bottomStyle === "trousers") {
+      // Lower pelvis trouser block + tailored legs
+      const hipW = 0.318 * H;
+      const hipH = 0.095 * H;
+      const hipD = 0.164 * H;
+      addDetail(torsoPivot, new RoundedBoxGeometry(hipW, hipH, hipD, 6, 0.03 * H), bottomMat, 0, hipH * 0.5 - 0.008 * H, 0, { shadow: true });
+
+      const hasShoes = Boolean(app.shoeColor && app.shoeColor !== "none");
+      const tLegW = 0.134 * H;
+      const tLegH = (hasShoes ? 0.365 : 0.402) * H;
+      const tLegD = 0.16 * H;
+      const tLegY = tLegH * 0.5 - (hasShoes ? 0.3 : 0.33) * H;
+      addDetail(leftLeg, new RoundedBoxGeometry(tLegW, tLegH, tLegD, 6, 0.044 * H), bottomMat, 0, tLegY, 0, { shadow: true });
+      addDetail(rightLeg, new RoundedBoxGeometry(tLegW, tLegH, tLegD, 6, 0.044 * H), bottomMat, 0, tLegY, 0, { shadow: true });
+
+      // Sleek black leather belt + brushed silver buckle (visible when wearing shirt/none/blouse, IMG_3478)
+      if (topStyle === "shirt" || topStyle === "none" || topStyle === "blouse" || topStyle === "turtleneck") {
+        const beltGeo = new RoundedBoxGeometry(0.324 * H, 0.03 * H, 0.17 * H, 4, 0.012 * H);
+        addDetail(torsoPivot, beltGeo, beltLeatherMat, 0, 0.072 * H, 0);
+        const buckleGeo = new RoundedBoxGeometry(0.056 * H, 0.036 * H, 0.014 * H, 3, 0.005 * H);
+        addDetail(torsoPivot, buckleGeo, metalSilverMat, 0, 0.072 * H, 0.086 * H);
+      }
+    } else if (bottomStyle === "pencil_skirt") {
+      const skH = 0.23 * H;
+      const skGeo = new RoundedBoxGeometry(0.324 * H, skH, 0.17 * H, 6, 0.046 * H);
+      addDetail(torsoPivot, skGeo, bottomMat, 0, 0.08 * H - skH * 0.5, 0, { shadow: true });
+      // Thin minimal waist trim
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.328 * H, 0.024 * H, 0.174 * H, 4, 0.01 * H), beltLeatherMat, 0, 0.074 * H, 0);
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.034 * H, 0.026 * H, 0.012 * H, 2, 0.004 * H), metalSilverMat, 0, 0.074 * H, 0.088 * H);
+    } else if (bottomStyle === "midi_skirt") {
+      const skH = 0.265 * H;
+      const skGeo = createSkirtGeometry(H, {
+        topW: 0.332 * H,
+        botW: 0.382 * H,
+        topD: 0.174 * H,
+        botD: 0.214 * H,
+        height: skH,
+      });
+      addDetail(torsoPivot, skGeo, bottomMat, 0, 0.08 * H - skH * 0.5, 0, { shadow: true });
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.334 * H, 0.024 * H, 0.176 * H, 4, 0.01 * H), beltLeatherMat, 0, 0.074 * H, 0);
+    }
+
+    // =========================================================================
+    // D. POLISHED FORMAL SHOES (shoeColor !== "none")
+    // =========================================================================
+    if (app.shoeColor && app.shoeColor !== "none") {
+      const shoeMat = getCorpMat(app.shoeColor, { roughness: 0.2, metalness: 0.1 });
+      const shoeH = hasSkirt ? 0.056 * H : 0.068 * H;
+      const shoeW = hasSkirt ? 0.128 * H : 0.136 * H;
+      const shoeD = hasSkirt ? 0.182 * H : 0.194 * H;
+      const shoeY = -0.33 * H + shoeH * 0.5;
+      const shoeZ = 0.022 * H;
+
+      addDetail(leftLeg, new RoundedBoxGeometry(shoeW, shoeH, shoeD, 6, 0.026 * H), shoeMat, 0, shoeY, shoeZ, { shadow: true });
+      addDetail(rightLeg, new RoundedBoxGeometry(shoeW, shoeH, shoeD, 6, 0.026 * H), shoeMat, 0, shoeY, shoeZ, { shadow: true });
+    }
+
+    // =========================================================================
+    // E. CORPORATE ACCESSORIES (accessory + accessoryColor)
+    // =========================================================================
+    const acc = app.accessory || "none";
+    const accMat = getCorpMat(app.accessoryColor, {
+      roughness: acc === "pearls" ? 0.18 : acc === "silk_scarf" ? 0.3 : acc === "briefcase" || acc === "tote_bag" ? 0.42 : 0.36,
+      metalness: acc === "pearls" ? 0.14 : 0.05,
+    });
+
+    if (acc === "tie") {
+      // Exact sculpted corporate tie (IMG_3476 / IMG_3477 / IMG_3478)
+      const tieZ = chestFrontZ + 0.002 * H;
+      const knotY = torsoH - 0.028 * H;
+      addDetail(torsoPivot, createTieKnotGeometry(H), accMat, 0, knotY, tieZ, { shadow: true });
+      addDetail(torsoPivot, createCorporateTieGeometry(H), accMat, 0, knotY - 0.012 * H, tieZ - 0.001 * H, { shadow: true });
+    } else if (acc === "bowtie") {
+      const bowZ = chestFrontZ + 0.008 * H;
+      const bowY = torsoH - 0.024 * H;
+      const wingShape = new THREE.Shape();
+      wingShape.moveTo(0, 0.008 * H);
+      wingShape.lineTo(0.052 * H, 0.026 * H);
+      wingShape.lineTo(0.052 * H, -0.026 * H);
+      wingShape.lineTo(0, -0.008 * H);
+      wingShape.closePath();
+      const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.012 * H, bevelEnabled: true, bevelThickness: 0.004 * H, bevelSize: 0.003 * H, bevelSegments: 2 });
+      addDetail(torsoPivot, wingGeo, accMat, 0.004 * H, bowY, bowZ, { ry: -0.14 });
+      const wingGeoL = wingGeo.clone();
+      wingGeoL.scale(-1, 1, 1);
+      addDetail(torsoPivot, wingGeoL, accMat, -0.004 * H, bowY, bowZ, { ry: 0.14 });
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.024 * H, 0.024 * H, 0.022 * H, 3, 0.006 * H), accMat, 0, bowY, bowZ + 0.004 * H);
+    } else if (acc === "silk_scarf") {
+      // Draped executive silk neck scarf with graceful asymmetric chest tail (female corporate)
+      const neckRing = new THREE.TorusGeometry(0.08 * H, 0.018 * H, 12, 28);
+      neckRing.rotateX(Math.PI * 0.5);
+      neckRing.scale(1.12, 1, 0.9);
+      addDetail(torsoPivot, neckRing, accMat, 0, torsoH - 0.01 * H, 0.004 * H, { shadow: true });
+      // Soft side knot
+      addDetail(torsoPivot, new THREE.SphereGeometry(0.024 * H, 14, 12), accMat, 0.044 * H, torsoH - 0.028 * H, chestFrontZ + 0.008 * H);
+      // Two softly beveled flowing silk tails
+      const tailShape = new THREE.Shape();
+      tailShape.moveTo(-0.018 * H, 0);
+      tailShape.lineTo(0.018 * H, 0);
+      tailShape.lineTo(0.028 * H, -0.135 * H);
+      tailShape.lineTo(-0.006 * H, -0.155 * H);
+      tailShape.lineTo(-0.024 * H, -0.125 * H);
+      tailShape.closePath();
+      const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.007 * H, bevelEnabled: true, bevelThickness: 0.003 * H, bevelSize: 0.003 * H, bevelSegments: 2 });
+      addDetail(torsoPivot, tailGeo, accMat, 0.048 * H, torsoH - 0.036 * H, chestFrontZ + 0.004 * H, { rz: -0.1 });
+      addDetail(torsoPivot, tailGeo.clone(), accMat, 0.03 * H, torsoH - 0.04 * H, chestFrontZ + 0.009 * H, { rz: 0.16 });
+    } else if (acc === "pearls") {
+      // Classic executive pearl necklace draping around collar
+      const pearlCount = 15;
+      const pearlGeo = new THREE.SphereGeometry(0.0125 * H, 12, 10);
+      for (let i = 0; i < pearlCount; i++) {
+        const theta = (i / pearlCount) * Math.PI * 2;
+        const px = Math.sin(theta) * 0.088 * H;
+        const pz = Math.cos(theta) * (chestFrontZ + 0.008 * H);
+        const frontDip = Math.max(0, Math.cos(theta));
+        const py = torsoH - 0.008 * H - frontDip * 0.042 * H;
+        addDetail(torsoPivot, i === 0 ? pearlGeo : pearlGeo.clone(), accMat, px, py, pz);
+      }
+    } else if (acc === "lanyard") {
+      // Corporate VAXUR HQ ID badge & lanyard strap
+      const strapL = new RoundedBoxGeometry(0.014 * H, 0.18 * H, 0.006 * H, 2, 0.002 * H);
+      addDetail(torsoPivot, strapL, accMat, 0.036 * H, torsoH - 0.095 * H, chestFrontZ + 0.004 * H, { rz: -0.34 });
+      addDetail(torsoPivot, strapL.clone(), accMat, -0.036 * H, torsoH - 0.095 * H, chestFrontZ + 0.004 * H, { rz: 0.34 });
+      // Metallic clip
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.016 * H, 0.018 * H, 0.01 * H, 2, 0.003 * H), metalSilverMat, 0, torsoH - 0.182 * H, chestFrontZ + 0.006 * H);
+      // Sleek white ID badge card with colored header strip
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.068 * H, 0.086 * H, 0.008 * H, 2, 0.003 * H), whiteShirtMat, 0, torsoH - 0.23 * H, chestFrontZ + 0.006 * H, { shadow: true });
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.068 * H, 0.018 * H, 0.0095 * H, 2, 0.002 * H), accMat, 0, torsoH - 0.197 * H, chestFrontZ + 0.0065 * H);
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.024 * H, 0.026 * H, 0.0095 * H, 2, 0.002 * H), darkButtonMat, -0.014 * H, torsoH - 0.232 * H, chestFrontZ + 0.0065 * H);
+    } else if (acc === "briefcase") {
+      // Executive hard-shell leather briefcase carried cleanly in right hand
+      const bx = -0.024 * H;
+      const by = -armLen - 0.062 * H;
+      addDetail(rightArm, new RoundedBoxGeometry(0.052 * H, 0.142 * H, 0.205 * H, 5, 0.012 * H), accMat, bx, by, 0, { shadow: true });
+      // Top arched handle
+      const handleGeo = new THREE.TorusGeometry(0.036 * H, 0.007 * H, 8, 16, Math.PI);
+      handleGeo.rotateY(Math.PI * 0.5);
+      addDetail(rightArm, handleGeo, accMat, bx, by + 0.068 * H, 0);
+      // Brushed silver twin clasps
+      const claspGeo = new RoundedBoxGeometry(0.056 * H, 0.018 * H, 0.016 * H, 2, 0.003 * H);
+      addDetail(rightArm, claspGeo, metalSilverMat, bx, by + 0.038 * H, 0.052 * H);
+      addDetail(rightArm, claspGeo.clone(), metalSilverMat, bx, by + 0.038 * H, -0.052 * H);
+    } else if (acc === "tote_bag") {
+      // Structured architectural female executive tote bag carried in right hand
+      const bx = -0.026 * H;
+      const by = -armLen - 0.072 * H;
+      const toteGeo = new RoundedBoxGeometry(0.068 * H, 0.165 * H, 0.185 * H, 5, 0.014 * H);
+      addDetail(rightArm, toteGeo, accMat, bx, by, 0, { shadow: true });
+      // Twin structured handles
+      const strapGeo = new THREE.TorusGeometry(0.048 * H, 0.0065 * H, 8, 18, Math.PI);
+      strapGeo.rotateY(Math.PI * 0.5);
+      addDetail(rightArm, strapGeo, accMat, bx + 0.018 * H, by + 0.076 * H, 0);
+      addDetail(rightArm, strapGeo.clone(), accMat, bx - 0.018 * H, by + 0.076 * H, 0);
+      // Minimal metallic accent bar
+      addDetail(rightArm, new RoundedBoxGeometry(0.072 * H, 0.01 * H, 0.042 * H, 2, 0.002 * H), metalSilverMat, bx, by + 0.052 * H, 0);
+    }
+
+    // =========================================================================
+    // F. EXECUTIVE EYEWEAR (eyeStyle — no cartoon faces, pure sleek frames)
+    // =========================================================================
+    const eyeStyle = app.eyeStyle || "none";
+    if (eyeStyle !== "none") {
+      const frameMat = getCorpMat("#181a20", { roughness: 0.25, metalness: 0.45 });
+      const lensMat = getCorpMat(eyeStyle === "shades" ? "#111318" : "#dce8f5", {
+        roughness: 0.08,
+        metalness: 0.12,
+        transparent: true,
+        opacity: eyeStyle === "shades" ? 0.86 : 0.22,
+      });
+      const gy = 0.172 * H;
+      const gz = 0.168 * H;
+      const sepX = 0.056 * H;
+
+      if (eyeStyle === "round") {
+        const rimGeo = new THREE.TorusGeometry(0.04 * H, 0.005 * H, 10, 28);
+        const diskGeo = new THREE.CircleGeometry(0.037 * H, 24);
+        addDetail(headPivot, rimGeo, frameMat, sepX, gy, gz, { ry: 0.18 });
+        addDetail(headPivot, rimGeo.clone(), frameMat, -sepX, gy, gz, { ry: -0.18 });
+        addDetail(headPivot, diskGeo, lensMat, sepX, gy, gz, { ry: 0.18 });
+        addDetail(headPivot, diskGeo.clone(), lensMat, -sepX, gy, gz, { ry: -0.18 });
+      } else {
+        const isCat = eyeStyle === "cat_eye";
+        const isShades = eyeStyle === "shades";
+        const fw = (isShades ? 0.092 : 0.086) * H;
+        const fh = (isShades ? 0.054 : 0.05) * H;
+        const fr = 0.012 * H;
+        const border = 0.009 * H;
+        const lensGeo = new THREE.ExtrudeGeometry(
+          createGlassesFrameShape(fw - border * 1.4, fh - border * 1.4, Math.max(0.002, fr - border * 0.4), isCat),
+          { depth: 0.003 * H, bevelEnabled: false },
+        );
+        const rimGeo = new THREE.ExtrudeGeometry(
+          createGlassesHollowRimShape(fw, fh, fr, border, isCat),
+          { depth: 0.007 * H, bevelEnabled: true, bevelThickness: 0.002 * H, bevelSize: 0.0018 * H, bevelSegments: 2 },
+        );
+        // Right & left hollow frames curving smoothly around front of sphere
+        addDetail(headPivot, rimGeo, frameMat, sepX, gy, gz - 0.005 * H, { ry: 0.18 });
+        addDetail(headPivot, lensGeo, lensMat, sepX, gy, gz - 0.003 * H, { ry: 0.18 });
+
+        const rimGeoL = rimGeo.clone();
+        rimGeoL.scale(-1, 1, 1);
+        const lensGeoL = lensGeo.clone();
+        lensGeoL.scale(-1, 1, 1);
+        addDetail(headPivot, rimGeoL, frameMat, -sepX, gy, gz - 0.005 * H, { ry: -0.18 });
+        addDetail(headPivot, lensGeoL, lensMat, -sepX, gy, gz - 0.003 * H, { ry: -0.18 });
+      }
+      // Nose bridge + slim side temples hugging the sphere
+      addDetail(headPivot, new RoundedBoxGeometry(0.032 * H, 0.007 * H, 0.007 * H, 2, 0.0025 * H), frameMat, 0, gy + 0.006 * H, gz + 0.004 * H);
+      const templeGeo = new RoundedBoxGeometry(0.006 * H, 0.007 * H, 0.155 * H, 2, 0.002 * H);
+      addDetail(headPivot, templeGeo, frameMat, 0.146 * H, gy + 0.005 * H, 0.078 * H, { ry: -0.26 });
+      addDetail(headPivot, templeGeo.clone(), frameMat, -0.146 * H, gy + 0.005 * H, 0.078 * H, { ry: 0.26 });
+    }
+
+    // =========================================================================
+    // G. SCULPTURAL HAIR & HEADBAND (hairStyle + hairColor)
+    // =========================================================================
+    const hairStyle = app.hairStyle || "none";
+    if (hairStyle !== "none") {
+      const hairMat = getCorpMat(app.hairColor, { roughness: 0.46, metalness: 0.04 });
+      const hcY = 0.164 * H;
+      if (hairStyle === "headband") {
+        // Minimalist smooth headband resting cleanly on the white sphere
+        const bandGeo = new THREE.TorusGeometry(0.171 * H, 0.014 * H, 12, 36, Math.PI * 1.12);
+        addDetail(headPivot, bandGeo, hairMat, 0, hcY + 0.004 * H, -0.008 * H, { rx: -0.18, rz: -0.06 * Math.PI });
+      } else if (hairStyle === "sleek_bun") {
+        // Smooth sculptural cap + polished chignon bun at back
+        const capGeo = new THREE.SphereGeometry(1, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
+        capGeo.scale(0.176 * H, 0.172 * H, 0.174 * H);
+        addDetail(headPivot, capGeo, hairMat, 0, hcY + 0.004 * H, -0.006 * H, { rx: -0.22, shadow: true });
+        const bunGeo = new THREE.SphereGeometry(0.068 * H, 22, 18);
+        addDetail(headPivot, bunGeo, hairMat, 0, hcY + 0.025 * H, -0.188 * H, { shadow: true });
+        const tieRing = new THREE.TorusGeometry(0.046 * H, 0.008 * H, 8, 20);
+        addDetail(headPivot, tieRing, getCorpMat(app.hatColor || "#c99a3b", { roughness: 0.28, metalness: 0.55 }), 0, hcY + 0.02 * H, -0.155 * H);
+      } else if (hairStyle === "bob") {
+        // Sleek sculpted architectural bob framing sides & back of white head
+        const bobGeo = new THREE.SphereGeometry(1, 32, 24, -Math.PI * 0.14, Math.PI * 1.28, 0, Math.PI * 0.78);
+        bobGeo.scale(0.184 * H, 0.178 * H, 0.182 * H);
+        addDetail(headPivot, bobGeo, hairMat, 0, hcY + 0.002 * H, -0.008 * H, { ry: Math.PI, shadow: true });
+        // Subtle swept crown bangs
+        const sweepGeo = new THREE.SphereGeometry(1, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.42);
+        sweepGeo.scale(0.177 * H, 0.173 * H, 0.175 * H);
+        addDetail(headPivot, sweepGeo, hairMat, 0, hcY + 0.005 * H, 0, { rx: -0.18 });
+      } else if (hairStyle === "ponytail") {
+        const capGeo = new THREE.SphereGeometry(1, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.56);
+        capGeo.scale(0.176 * H, 0.172 * H, 0.174 * H);
+        addDetail(headPivot, capGeo, hairMat, 0, hcY + 0.004 * H, -0.006 * H, { rx: -0.22, shadow: true });
+        // Smooth tapered ponytail flowing cleanly behind head
+        const tailGeo = createFigurineArmGeometry(0.21 * H, 0.04 * H, 0.022 * H);
+        addDetail(headPivot, tailGeo, hairMat, 0, hcY + 0.03 * H, -0.168 * H, { rx: 0.42, shadow: true });
+      } else if (hairStyle === "side_part") {
+        // Crisp smooth executive side-part crown
+        const capGeo = new THREE.SphereGeometry(1, 32, 22, 0, Math.PI * 2, 0, Math.PI * 0.46);
+        capGeo.scale(0.176 * H, 0.172 * H, 0.174 * H);
+        addDetail(headPivot, capGeo, hairMat, 0, hcY + 0.008 * H, -0.005 * H, { rx: -0.16, shadow: true });
+        const waveGeo = new RoundedBoxGeometry(0.145 * H, 0.042 * H, 0.092 * H, 5, 0.018 * H);
+        addDetail(headPivot, waveGeo, hairMat, 0.024 * H, hcY + 0.145 * H, 0.046 * H, { rx: 0.14, rz: -0.14 });
+      }
+    }
+
+    // =========================================================================
+    // H. CORPORATE HEAD COMPLEMENTS (hatStyle + hatColor)
+    // =========================================================================
+    const hatStyle = app.hatStyle || "none";
+    if (hatStyle !== "none") {
+      const isMetallic = hatStyle === "earrings";
+      const hatMat = getCorpMat(app.hatColor, {
+        roughness: isMetallic ? 0.2 : hatStyle === "headset" ? 0.34 : 0.62,
+        metalness: isMetallic ? 0.72 : hatStyle === "headset" ? 0.2 : 0.04,
+      });
+      const hcY = 0.164 * H;
+
+      if (hatStyle === "earrings") {
+        // Minimalist executive drop hoops / pearl studs on both sides of head
+        const hoopGeo = new THREE.TorusGeometry(0.018 * H, 0.0055 * H, 10, 20);
+        hoopGeo.rotateY(Math.PI * 0.5);
+        addDetail(headPivot, hoopGeo, hatMat, 0.172 * H, hcY - 0.024 * H, 0);
+        addDetail(headPivot, hoopGeo.clone(), hatMat, -0.172 * H, hcY - 0.024 * H, 0);
+      } else if (hatStyle === "headset") {
+        // Pro executive conference headset (thin band + ear cup + boom mic)
+        const bandGeo = new THREE.TorusGeometry(0.176 * H, 0.008 * H, 10, 32, Math.PI);
+        addDetail(headPivot, bandGeo, hatMat, 0, hcY + 0.008 * H, 0);
+        const cupGeo = new THREE.CylinderGeometry(0.036 * H, 0.036 * H, 0.022 * H, 20);
+        cupGeo.rotateZ(Math.PI * 0.5);
+        addDetail(headPivot, cupGeo, hatMat, -0.172 * H, hcY - 0.004 * H, 0, { shadow: true });
+        addDetail(headPivot, new THREE.CylinderGeometry(0.02 * H, 0.02 * H, 0.014 * H, 16), hatMat, 0.172 * H, hcY - 0.004 * H, 0, { rz: Math.PI * 0.5 });
+        // Slim boom mic curving toward mouth level
+        const micBoom = new RoundedBoxGeometry(0.007 * H, 0.007 * H, 0.145 * H, 2, 0.002 * H);
+        addDetail(headPivot, micBoom, hatMat, -0.145 * H, hcY - 0.046 * H, 0.072 * H, { rx: 0.2, ry: 0.42 });
+        addDetail(headPivot, new THREE.SphereGeometry(0.011 * H, 10, 8), darkButtonMat, -0.108 * H, hcY - 0.06 * H, 0.142 * H);
+      } else if (hatStyle === "beret") {
+        // Sculpted softly tilted executive beret sitting snugly atop the crown
+        const beretGeo = new THREE.SphereGeometry(0.168 * H, 28, 18);
+        beretGeo.scale(1.06, 0.3, 1.04);
+        addDetail(headPivot, beretGeo, hatMat, -0.014 * H, hcY + 0.142 * H, -0.008 * H, { rx: -0.1, rz: 0.16, shadow: true });
+        addDetail(headPivot, new THREE.CylinderGeometry(0.005 * H, 0.007 * H, 0.018 * H, 10), hatMat, -0.024 * H, hcY + 0.19 * H, -0.012 * H, { rz: 0.16 });
+      }
+    }
   }
 
   function setOffline(isOff) {

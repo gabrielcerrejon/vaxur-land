@@ -563,10 +563,10 @@ export function createOnboardingAndTourController({
         sel =
           draftAppearance.accessory === "none" &&
           draftAppearance.hatStyle === "none" &&
-          draftAppearance.eyeStyle === "classic";
-      } else if (val === "headphones" || val === "cap") {
+          draftAppearance.eyeStyle === "none";
+      } else if (val === "headset" || val === "earrings" || val === "beret") {
         sel = draftAppearance.hatStyle === val;
-      } else if (val === "glasses" || val === "shades") {
+      } else if (val === "round" || val === "executive" || val === "cat_eye" || val === "shades") {
         sel = draftAppearance.eyeStyle === val;
       } else {
         sel = draftAppearance.accessory === val;
@@ -687,30 +687,38 @@ export function createOnboardingAndTourController({
         )
         .join("");
 
-      const hairChips = ["short", "parted", "long", "ponytail", "curly", "spiky", "bob", "none"]
-        .map(
-          (val) =>
-            `<button type="button" class="vx-ob-chip ${draftAppearance.hairStyle === val ? "is-selected" : ""}" data-ob-app-key="hairStyle" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
-        )
-        .join("");
-
-      const topChips = ["hoodie", "tee", "jacket", "suit", "striped", "tunic"]
+      const topChips = AVATAR_OPTIONS.topStyles
         .map(
           (val) =>
             `<button type="button" class="vx-ob-chip ${draftAppearance.topStyle === val ? "is-selected" : ""}" data-ob-app-key="topStyle" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
         )
         .join("");
 
-      const gearChips = ["none", "backpack", "headphones", "cap", "glasses", "shades", "wings", "jetpack"]
+      const bottomChips = AVATAR_OPTIONS.bottomStyles
+        .map(
+          (val) =>
+            `<button type="button" class="vx-ob-chip ${draftAppearance.bottomStyle === val ? "is-selected" : ""}" data-ob-app-key="bottomStyle" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
+        )
+        .join("");
+
+      const accColorSwatches = AVATAR_OPTIONS.accessoryColors
+        .slice(0, 8)
+        .map(
+          (hex) =>
+            `<button type="button" class="vx-ob-swatch ${draftAppearance.accessoryColor.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" data-ob-app-key="accessoryColor" data-ob-app-val="${hex}" style="background:${hex}" aria-label="Color accesorio ${hex}"></button>`,
+        )
+        .join("");
+
+      const gearChips = ["none", "tie", "silk_scarf", "pearls", "lanyard", "briefcase", "tote_bag", "round", "cat_eye", "headset"]
         .map((val) => {
-          const isHat = val === "headphones" || val === "cap";
-          const isEye = val === "glasses" || val === "shades";
+          const isHat = val === "headset" || val === "earrings" || val === "beret";
+          const isEye = val === "round" || val === "executive" || val === "cat_eye" || val === "shades";
           const key = isHat ? "hatStyle" : isEye ? "eyeStyle" : "accessory";
           const isSel =
             val === "none"
               ? draftAppearance.accessory === "none" &&
                 draftAppearance.hatStyle === "none" &&
-                draftAppearance.eyeStyle === "classic"
+                draftAppearance.eyeStyle === "none"
               : draftAppearance[key] === val;
           return `<button type="button" class="vx-ob-chip ${isSel ? "is-selected" : ""}" data-ob-gear="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`;
         })
@@ -729,22 +737,18 @@ export function createOnboardingAndTourController({
           </div>
           <div class="vx-ob-app-controls">
             <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Tono de piel</span>
-              <div class="vx-ob-swatches">${skinSwatches}</div>
-            </div>
-            <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Peinado y color</span>
-              <div class="vx-ob-chips">${hairChips}</div>
-              <div class="vx-ob-swatches">${hairColorSwatches}</div>
-            </div>
-            <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Prenda y color</span>
+              <span class="vx-ob-label">Prenda superior y color</span>
               <div class="vx-ob-chips">${topChips}</div>
               <div class="vx-ob-swatches">${topColorSwatches}</div>
             </div>
             <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Estilo rápido</span>
+              <span class="vx-ob-label">Prenda inferior</span>
+              <div class="vx-ob-chips">${bottomChips}</div>
+            </div>
+            <div class="vx-ob-app-group">
+              <span class="vx-ob-label">Accesorios corporativos y color</span>
               <div class="vx-ob-chips">${gearChips}</div>
+              <div class="vx-ob-swatches">${accColorSwatches}</div>
             </div>
           </div>
         </div>
@@ -862,22 +866,22 @@ export function createOnboardingAndTourController({
           draftAppearance = sanitizeAppearance({
             ...draftAppearance,
             hatStyle: "none",
-            eyeStyle: "classic",
+            eyeStyle: "none",
             accessory: "none",
           });
           miniGoalYaw = -0.22;
-        } else if (val === "headphones" || val === "cap") {
+        } else if (val === "headset" || val === "earrings" || val === "beret") {
           const nextHat = draftAppearance.hatStyle === val ? "none" : val;
           draftAppearance = sanitizeAppearance({ ...draftAppearance, hatStyle: nextHat });
           miniGoalYaw = -0.22;
-        } else if (val === "glasses" || val === "shades") {
-          const nextEye = draftAppearance.eyeStyle === val ? "classic" : val;
+        } else if (val === "round" || val === "executive" || val === "cat_eye" || val === "shades") {
+          const nextEye = draftAppearance.eyeStyle === val ? "none" : val;
           draftAppearance = sanitizeAppearance({ ...draftAppearance, eyeStyle: nextEye });
           miniGoalYaw = -0.14;
         } else {
           const nextAcc = draftAppearance.accessory === val ? "none" : val;
           draftAppearance = sanitizeAppearance({ ...draftAppearance, accessory: nextAcc });
-          miniGoalYaw = BACK_GEAR_SET.has(nextAcc) ? 2.45 : -0.22;
+          miniGoalYaw = nextAcc === "briefcase" || nextAcc === "tote_bag" ? 0.36 : -0.22;
         }
         miniRig?.setAppearance?.(draftAppearance);
         triggerMiniCheer("hop");
