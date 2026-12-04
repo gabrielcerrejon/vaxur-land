@@ -1,6 +1,7 @@
 // Articulated Voxel Player Avatar Rig, Appearance Schema/Storage, and Multiplayer Remote Avatar Manager.
 
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { Vox, buildVoxelMesh } from "./vox.js";
 
 export const AVATAR_STORAGE_KEY = "geminisland_avatar_v1";
@@ -937,6 +938,51 @@ const SHARED_OUTLINE_MAT = new THREE.MeshBasicMaterial({
   depthWrite: false,
 });
 
+const SHARED_FIGURINE_MAT = new THREE.MeshStandardMaterial({
+  color: 0xf4f5f7,
+  roughness: 0.44,
+  metalness: 0.02,
+});
+
+// Exact sculptural tapered teardrop-capsule arm matching reference figurine (IMG_3475)
+function createFigurineArmGeometry(length, rTop, rBot) {
+  const pts = [];
+  const capSteps = 10;
+  const shaftSteps = 8;
+
+  // Bottom hemispherical mitten cap (tip at y = -length)
+  const yBotCenter = -length + rBot;
+  for (let i = 0; i <= capSteps; i++) {
+    const a = -Math.PI * 0.5 + (Math.PI * 0.5 * i) / capSteps;
+    const r = Math.max(0.0001, Math.cos(a) * rBot);
+    const y = yBotCenter + Math.sin(a) * rBot;
+    pts.push(new THREE.Vector2(r, y));
+  }
+
+  // Smooth gently tapered forearm -> shoulder shaft
+  const yTopCenter = -rTop * 0.35;
+  for (let i = 1; i < shaftSteps; i++) {
+    const u = i / shaftSteps;
+    const smoothU = u * u * (3 - 2 * u);
+    const y = yBotCenter + (yTopCenter - yBotCenter) * u;
+    const r = rBot + (rTop - rBot) * smoothU;
+    pts.push(new THREE.Vector2(r, y));
+  }
+
+  // Top hemispherical shoulder cap
+  for (let i = 0; i <= capSteps; i++) {
+    const a = (Math.PI * 0.5 * i) / capSteps;
+    const r = Math.max(0.0001, Math.cos(a) * rTop);
+    const y = yTopCenter + Math.sin(a) * rTop;
+    pts.push(new THREE.Vector2(r, y));
+  }
+
+  const geo = new THREE.LatheGeometry(pts, 28);
+  geo.scale(1.0, 1.0, 0.94);
+  geo.computeVertexNormals();
+  return geo;
+}
+
 export function buildCharacterAvatarRig(appearance, options = {}) {
   const {
     isLocalPlayer = false,
@@ -946,7 +992,8 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   } = options;
 
   const s = scale;
-  const vs = s * 0.5; // Fine half-voxel resolution while matching exact world proportions
+  // Total sculptural figurine height H = 15.0 * s (matches world doorways, chairs, cameras & nameplates)
+  const H = 15.0 * s;
 
   const root = new THREE.Group();
   root.name = isLocalPlayer ? "local-avatar-rig" : "remote-avatar-rig";
@@ -955,34 +1002,38 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   bodyPivot.name = "bodyPivot";
   root.add(bodyPivot);
 
+  // Torso spans y = 0.290*H (crotch) to y = 0.676*H (shoulder shelf)
   const torsoPivot = new THREE.Group();
   torsoPivot.name = "torsoPivot";
-  torsoPivot.position.set(0, 4.0 * s, 0);
+  torsoPivot.position.set(0, 0.29 * H, 0);
   bodyPivot.add(torsoPivot);
 
+  // Head sits directly on shoulder plateau (y = 0.672*H to 1.000*H)
   const headPivot = new THREE.Group();
   headPivot.name = "headPivot";
-  headPivot.position.set(0, 9.2 * s, 0);
+  headPivot.position.set(0, 0.672 * H, 0);
   bodyPivot.add(headPivot);
 
+  // Arms emerge smoothly tucked into upper rounded shoulders (x = ±0.132*H, y = 0.630*H)
   const leftArm = new THREE.Group();
   leftArm.name = "leftArm";
-  leftArm.position.set(2.35 * s, 8.7 * s, 0);
+  leftArm.position.set(0.132 * H, 0.63 * H, 0);
   bodyPivot.add(leftArm);
 
   const rightArm = new THREE.Group();
   rightArm.name = "rightArm";
-  rightArm.position.set(-2.35 * s, 8.7 * s, 0);
+  rightArm.position.set(-0.132 * H, 0.63 * H, 0);
   bodyPivot.add(rightArm);
 
+  // Legs flow straight down from outer torso edges (outer x = ±0.152*H, center gap = 0.052*H)
   const leftLeg = new THREE.Group();
   leftLeg.name = "leftLeg";
-  leftLeg.position.set(1.12 * s, 4.1 * s, 0);
+  leftLeg.position.set(0.089 * H, 0.33 * H, 0);
   bodyPivot.add(leftLeg);
 
   const rightLeg = new THREE.Group();
   rightLeg.name = "rightLeg";
-  rightLeg.position.set(-1.12 * s, 4.1 * s, 0);
+  rightLeg.position.set(-0.089 * H, 0.33 * H, 0);
   bodyPivot.add(rightLeg);
 
   let highlightRing = null;
@@ -1018,10 +1069,10 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let smoothLeftLegRx = 0;
   let smoothRightLegRx = 0;
   let smoothLeftArmRx = 0;
-  let smoothLeftArmRz = 0;
+  let smoothLeftArmRz = 0.17;
   let smoothRightArmRx = 0;
   let smoothRightArmRy = 0;
-  let smoothRightArmRz = 0;
+  let smoothRightArmRz = -0.17;
   let smoothVisualYaw = null;
 
   const partMeshes = [];
@@ -1063,6 +1114,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
 
   function attachPartMesh(pivot, mesh, posX = 0, posY = 0, posZ = 0) {
     mesh.position.set(posX, posY, posZ);
+    mesh.receiveShadow = true;
     mesh.userData.baseCastShadow = Boolean(mesh.castShadow);
     if (remotePeerIdTag) {
       mesh.userData.remotePeerId = remotePeerIdTag;
@@ -1075,7 +1127,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     if (enableOutline) {
       const outline = new THREE.Mesh(mesh.geometry, SHARED_OUTLINE_MAT);
       outline.position.set(posX, posY, posZ);
-      outline.scale.setScalar(1.09);
+      outline.scale.setScalar(1.06);
       outline.visible = highlighted;
       outline.raycast = () => {};
       pivot.add(outline);
@@ -1083,7 +1135,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     }
   }
 
-  function rebuildParts(cleanApp) {
+  function rebuildParts() {
     outlineMeshes.length = 0;
     disposePartOfflineMaterials();
     disposeObjectGeometries(torsoPivot);
@@ -1093,49 +1145,55 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     disposeObjectGeometries(leftLeg);
     disposeObjectGeometries(rightLeg);
 
-    const limbCast = Boolean(castShadow && isLocalPlayer);
+    const limbCast = Boolean(castShadow);
 
-    const torsoMesh = buildVoxelMesh(sculptTorsoVox(cleanApp), {
-      scale: vs,
-      depthLayer: 0,
-      castShadow: Boolean(castShadow),
-    });
-    attachPartMesh(torsoPivot, torsoMesh, 0, 0, -0.25 * s);
+    // 1. Torso: softly beveled rectangular pillow slab (W = 0.304*H, H_torso = 0.386*H, D = 0.150*H)
+    const torsoW = 0.304 * H;
+    const torsoH = 0.386 * H;
+    const torsoD = 0.15 * H;
+    const torsoGeo = new RoundedBoxGeometry(torsoW, torsoH, torsoD, 8, 0.05 * H);
+    const torsoMesh = new THREE.Mesh(torsoGeo, SHARED_FIGURINE_MAT);
+    torsoMesh.castShadow = Boolean(castShadow);
+    attachPartMesh(torsoPivot, torsoMesh, 0, torsoH * 0.5, 0);
 
-    const headMesh = buildVoxelMesh(sculptHeadVox(cleanApp), {
-      scale: vs,
-      depthLayer: 1,
-      castShadow: Boolean(castShadow),
-    });
-    attachPartMesh(headPivot, headMesh, 0, 0, 0);
+    // 2. Head: large smooth sphere resting right onto the shoulder shelf (width ~0.336*H, height ~0.328*H)
+    const headGeo = new THREE.SphereGeometry(1, 36, 28);
+    headGeo.scale(0.168 * H, 0.164 * H, 0.165 * H);
+    headGeo.computeVertexNormals();
+    const headMesh = new THREE.Mesh(headGeo, SHARED_FIGURINE_MAT);
+    headMesh.castShadow = Boolean(castShadow);
+    attachPartMesh(headPivot, headMesh, 0, 0.164 * H, 0);
 
-    const lArmMesh = buildVoxelMesh(sculptArmVox(cleanApp, true), {
-      scale: vs,
-      depthLayer: 3,
-      castShadow: limbCast,
-    });
-    attachPartMesh(leftArm, lArmMesh, 0.18 * s, 0, -0.25 * s);
+    // 3. Arms: smooth tapered teardrop capsules emerging seamlessly from upper rounded shoulders
+    const armLen = 0.322 * H;
+    const armRTop = 0.038 * H;
+    const armRBot = 0.046 * H;
 
-    const rArmMesh = buildVoxelMesh(sculptArmVox(cleanApp, false), {
-      scale: vs,
-      depthLayer: 3,
-      castShadow: limbCast,
-    });
-    attachPartMesh(rightArm, rArmMesh, -0.18 * s, 0, -0.25 * s);
+    const lArmGeo = createFigurineArmGeometry(armLen, armRTop, armRBot);
+    const lArmMesh = new THREE.Mesh(lArmGeo, SHARED_FIGURINE_MAT);
+    lArmMesh.castShadow = limbCast;
+    attachPartMesh(leftArm, lArmMesh, 0.012 * H, 0.004 * H, 0);
 
-    const lLegMesh = buildVoxelMesh(sculptLegVox(cleanApp, true), {
-      scale: vs,
-      depthLayer: 2,
-      castShadow: limbCast,
-    });
-    attachPartMesh(leftLeg, lLegMesh, -0.25 * s, -0.1 * s, 0);
+    const rArmGeo = createFigurineArmGeometry(armLen, armRTop, armRBot);
+    const rArmMesh = new THREE.Mesh(rArmGeo, SHARED_FIGURINE_MAT);
+    rArmMesh.castShadow = limbCast;
+    attachPartMesh(rightArm, rArmMesh, -0.012 * H, 0.004 * H, 0);
 
-    const rLegMesh = buildVoxelMesh(sculptLegVox(cleanApp, false), {
-      scale: vs,
-      depthLayer: 2,
-      castShadow: limbCast,
-    });
-    attachPartMesh(rightLeg, rLegMesh, -0.25 * s, -0.1 * s, 0);
+    // 4. Legs: flush rounded rectangular columns flowing seamlessly from outer torso edges down to rounded flat soles
+    const legW = 0.126 * H;
+    const legH = 0.405 * H;
+    const legD = 0.1496 * H;
+    const legCenterOffsetY = legH * 0.5 - 0.33 * H;
+
+    const lLegGeo = new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H);
+    const lLegMesh = new THREE.Mesh(lLegGeo, SHARED_FIGURINE_MAT);
+    lLegMesh.castShadow = limbCast;
+    attachPartMesh(leftLeg, lLegMesh, 0, legCenterOffsetY, 0);
+
+    const rLegGeo = new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H);
+    const rLegMesh = new THREE.Mesh(rLegGeo, SHARED_FIGURINE_MAT);
+    rLegMesh.castShadow = limbCast;
+    attachPartMesh(rightLeg, rLegMesh, 0, legCenterOffsetY, 0);
   }
 
   function setOffline(isOff) {
@@ -1263,10 +1321,10 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     let goalLLegRx = 0;
     let goalRLegRx = 0;
     let goalLArmRx = 0;
-    let goalLArmRz = 0.04;
+    let goalLArmRz = 0.17;
     let goalRArmRx = 0;
     let goalRArmRy = 0;
-    let goalRArmRz = -0.04;
+    let goalRArmRz = -0.17;
 
     if (isSeated) {
       // Legs bent forward (-1.35 rad swings -Y limb toward +Z), hips lowered neatly onto seat
@@ -1275,8 +1333,8 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalRLegRx = -1.35;
       goalLArmRx = -0.42;
       goalRArmRx = -0.42;
-      goalLArmRz = 0.06;
-      goalRArmRz = -0.06;
+      goalLArmRz = 0.14;
+      goalRArmRz = -0.14;
     } else if (isGrabbed) {
       // Dangling/shaking physics driven by drag velocity & spring sway (local + remote sync)
       const numVx = Number(vx) || 0;
@@ -1327,13 +1385,13 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       if (fpMode) {
         goalLArmRx = -1.08;
         goalRArmRx = -1.08;
-        goalLArmRz = 0.14;
-        goalRArmRz = -0.14;
+        goalLArmRz = 0.18;
+        goalRArmRz = -0.18;
       } else {
         goalLArmRx = -0.95;
         goalRArmRx = -0.95;
-        goalLArmRz = 0.22;
-        goalRArmRz = -0.22;
+        goalLArmRz = 0.26;
+        goalRArmRz = -0.26;
       }
     } else if (isCrouching) {
       // Compact stealth crouch pose (lowered body, leaned torso, bent knees/stride)
@@ -1344,8 +1402,8 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalRLegRx = -0.52 - sWave;
       goalLArmRx = -0.24 - sWave * 0.65;
       goalRArmRx = -0.24 + sWave * 0.65;
-      goalLArmRz = 0.1;
-      goalRArmRz = -0.1;
+      goalLArmRz = 0.16;
+      goalRArmRz = -0.16;
     } else if (moveFactor > 0.04) {
       const strideAmp = (isSprinting ? 0.86 : 0.64) * Math.min(1.15, moveFactor);
       const sWave = Math.sin(gaitPhase);
@@ -1356,15 +1414,15 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       const fpForwardBias = fpMode && isSprinting ? -0.44 : fpMode ? -0.14 : 0;
       goalLArmRx = armSwing + fpForwardBias;
       goalRArmRx = -armSwing + fpForwardBias;
-      goalLArmRz = 0.06;
-      goalRArmRz = -0.06;
+      goalLArmRz = 0.15;
+      goalRArmRz = -0.15;
       goalTorsoRx = isSprinting ? 0.09 : 0.03 * moveFactor;
       goalBodyLift = fpMode ? 0 : Math.abs(Math.cos(gaitPhase)) * 0.055 * Math.min(1, moveFactor);
     } else {
       const breathe = Math.sin(t * 2.1);
       goalBodyLift = fpMode ? 0 : breathe * 0.008;
-      goalLArmRz = 0.05 + breathe * 0.02;
-      goalRArmRz = -0.05 - breathe * 0.02;
+      goalLArmRz = 0.17 + breathe * 0.015;
+      goalRArmRz = -0.17 - breathe * 0.015;
       goalLArmRx = Math.sin(t * 1.4) * 0.025;
       goalRArmRx = -Math.sin(t * 1.4) * 0.025;
     }

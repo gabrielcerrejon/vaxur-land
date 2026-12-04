@@ -3865,50 +3865,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       varying vec2 vUv;
 
       void main() {
-        // Calibrated physical-texel radius: clean 1px comic pen when zoomed out, crisp semi-thick ink close up
-        float stepPx = mix(1.02, 1.38, uZoomDetail);
-        vec2 texel = stepPx / max(uResolution, vec2(1.0));
-
-        vec3 cTL = texture2D(tDiffuse, vUv + vec2(-texel.x,  texel.y)).rgb;
-        vec3 cT  = texture2D(tDiffuse, vUv + vec2( 0.0,      texel.y)).rgb;
-        vec3 cTR = texture2D(tDiffuse, vUv + vec2( texel.x,  texel.y)).rgb;
-        vec3 cL  = texture2D(tDiffuse, vUv + vec2(-texel.x,  0.0    )).rgb;
         vec4 src = texture2D(tDiffuse, vUv);
-        vec3 cC  = src.rgb;
-        vec3 cR  = texture2D(tDiffuse, vUv + vec2( texel.x,  0.0    )).rgb;
-        vec3 cBL = texture2D(tDiffuse, vUv + vec2(-texel.x, -texel.y)).rgb;
-        vec3 cB  = texture2D(tDiffuse, vUv + vec2( 0.0,     -texel.y)).rgb;
-        vec3 cBR = texture2D(tDiffuse, vUv + vec2( texel.x, -texel.y)).rgb;
-
-        // Isotropic 3x3 Scharr gradient (3, 10, 3) keeps diagonals smooth with MSAA and zero extra GPU passes
-        vec3 gx = (3.0 * (cTR - cTL + cBR - cBL) + 10.0 * (cR - cL)) * 0.0625;
-        vec3 gy = (3.0 * (cBL - cTL + cBR - cTR) + 10.0 * (cB - cT)) * 0.0625;
-
-        vec3 lumaW = vec3(0.299, 0.587, 0.114);
-        float lumaC = dot(cC, lumaW);
-        float rgbMag = sqrt(dot(gx, gx) + dot(gy, gy));
-        float lumaGx = dot(gx, lumaW);
-        float lumaGy = dot(gy, lumaW);
-        float lumaMag = sqrt(lumaGx * lumaGx + lumaGy * lumaGy);
-
-        // Adaptive contrast brings back crisp cartoon outlines on characters, buildings, and color seams
-        float contrastScale = 1.0 / (0.62 + lumaC * 0.50);
-        float edge = max(rgbMag * 0.96, lumaMag * 1.24) * contrastScale;
-
-        float thLow = mix(0.14, 0.11, uZoomDetail);
-        float thHigh = mix(0.30, 0.24, uZoomDetail);
-        float ink = smoothstep(thLow, thHigh, edge);
-
-        // Gentle edge-only softening using already-sampled neighbors so outlines look drawn, not jagged
-        vec3 cRing = 0.15 * (cT + cB + cL + cR) + 0.10 * (cTL + cTR + cBL + cBR);
-        vec3 baseCol = mix(cC, mix(cC, cRing, 0.18), smoothstep(thLow * 0.85, thHigh, edge));
-
-        // Unmistakable cartoon dark-ink contour preserving the rest of the original palette
-        float inkOpacity = mix(0.80, 0.92, uZoomDetail);
-        vec3 inkCol = baseCol * 0.10 + vec3(0.012, 0.015, 0.022);
-        vec3 col = mix(baseCol, inkCol, ink * inkOpacity);
+        vec3 col = src.rgb;
 
         // Tactile 24fps 35mm cinematic film grain strictly on the 3D game canvas
+        vec3 lumaW = vec3(0.299, 0.587, 0.114);
         float frameSeed = floor(uTime * 24.0);
         vec2 grainCoord = floor(gl_FragCoord.xy / max(1.0, uDpr * 0.75));
         float n1 = fract(sin(dot(grainCoord + vec2(frameSeed * 17.31, frameSeed * 9.17), vec2(12.9898, 78.233))) * 43758.5453);
