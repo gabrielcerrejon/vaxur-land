@@ -72,6 +72,9 @@ const DEFAULT_MP_APPEARANCE: Readonly<MultiplayerAppearance> = {
   bottomStyle: "jeans",
   bottomColor: "#1e3a5f",
   shoeColor: "#e5e7eb",
+  bodyGender: "neutral",
+  bodyHeight: 1.0,
+  bodyBuild: 1.0,
 };
 
 const DEFAULT_MP_POSE: Readonly<MultiplayerPose> = {
@@ -135,6 +138,13 @@ function sanitizeMpAppearance(
   fallback: Readonly<MultiplayerAppearance> = DEFAULT_MP_APPEARANCE,
 ): MultiplayerAppearance {
   const obj = isPlainRecord(raw) ? raw : {};
+  const rawGender = typeof obj.bodyGender === "string" ? obj.bodyGender.trim() : "";
+  const bodyGender: "neutral" | "male" | "female" =
+    rawGender === "male" || rawGender === "female" || rawGender === "neutral"
+      ? rawGender
+      : fallback.bodyGender || "neutral";
+  const bodyHeight = clampMpRound(obj.bodyHeight, 0.84, 1.16, 100, fallback.bodyHeight ?? 1.0);
+  const bodyBuild = clampMpRound(obj.bodyBuild, 0.82, 1.28, 100, fallback.bodyBuild ?? 1.0);
   return {
     skin: sanitizeMpToken(obj.skin, MP_COLOR_TOKEN_RE, fallback.skin),
     hairStyle: sanitizeMpToken(obj.hairStyle, MP_STYLE_TOKEN_RE, fallback.hairStyle),
@@ -149,6 +159,9 @@ function sanitizeMpAppearance(
     bottomStyle: sanitizeMpToken(obj.bottomStyle, MP_STYLE_TOKEN_RE, fallback.bottomStyle),
     bottomColor: sanitizeMpToken(obj.bottomColor, MP_COLOR_TOKEN_RE, fallback.bottomColor),
     shoeColor: sanitizeMpToken(obj.shoeColor, MP_COLOR_TOKEN_RE, fallback.shoeColor),
+    bodyGender,
+    bodyHeight,
+    bodyBuild,
   };
 }
 

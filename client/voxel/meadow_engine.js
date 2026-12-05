@@ -1201,53 +1201,6 @@ function createFloatingSkyBanner() {
     });
   });
 
-  // Row 2: Spaced emerald-silver "L   A   N   D" beneath the official VAXUR logo
-  const subWord = ["L", "A", "N", "D"];
-  const subSpacing = 5.4;
-  subWord.forEach((ch, idx) => {
-    const rows = SKY_BANNER_GLYPHS[ch];
-    const mesh = buildThinGlyphMesh(rows, 1810 + idx * 29, "#10b981", "#064e3b", 0.85, 0.27);
-    const holder = new THREE.Group();
-    holder.add(mesh);
-    const bx = (idx - 1.5) * subSpacing;
-    const by = -4.2;
-    holder.position.set(bx, by, 0);
-    group.add(holder);
-    letters.push({
-      holder,
-      baseX: bx,
-      baseY: by,
-      baseZ: 0,
-      baseRoll: 0,
-      baseYaw: 0,
-      phase: 2.2 + idx * 0.55,
-      amp: 0.14,
-    });
-  });
-
-  // Subtle floating emerald & magenta aurora crystal motes accompanying the VAXUR sky monument
-  const moteSeeds = [
-    { x: -24.5, y: 2.2, z: -1.4, scale: 0.36, col: "#00e599", phase: 0.4 },
-    { x: -12.8, y: -5.4, z: 1.5, scale: 0.3, col: "#10b981", phase: 1.9 },
-    { x: 0.0, y: 7.4, z: -1.2, scale: 0.34, col: "#6ee7b7", phase: 3.2 },
-    { x: 13.5, y: -5.2, z: -1.5, scale: 0.3, col: "#ec4899", phase: 4.5 },
-    { x: 24.8, y: 2.4, z: 1.2, scale: 0.36, col: "#00e599", phase: 1.1 },
-  ];
-  const motes = [];
-  moteSeeds.forEach((ms, idx) => {
-    const mv = new Vox(1940 + idx * 23);
-    mv.box(-1, -1, -1, 1, 1, 1, ms.col, 1.25);
-    const mMesh = buildVoxelMesh(mv, {
-      scale: ms.scale,
-      castShadow: false,
-      receiveShadow: false,
-    });
-    mMesh.raycast = () => {};
-    mMesh.position.set(ms.x, ms.y, ms.z);
-    group.add(mMesh);
-    motes.push({ mesh: mMesh, ...ms });
-  });
-
   const anchorX = -46;
   const anchorY = 30.5;
   const anchorZ = -92;
@@ -1267,16 +1220,6 @@ function createFloatingSkyBanner() {
       const dy = Math.sin(t * 0.55 + ph) * L.amp;
       L.holder.position.set(L.baseX, L.baseY + dy, L.baseZ);
       L.holder.rotation.set(0, L.baseYaw + Math.sin(t * 0.28 + ph) * 0.015, 0);
-    }
-
-    for (let i = 0; i < motes.length; i++) {
-      const M = motes[i];
-      M.mesh.position.set(
-        M.x + Math.sin(t * 0.32 + M.phase) * 0.8,
-        M.y + Math.cos(t * 0.48 + M.phase) * 0.42,
-        M.z + Math.sin(t * 0.26 + M.phase * 1.3) * 0.35,
-      );
-      M.mesh.rotation.y = t * 0.75 + M.phase;
     }
   }
 
@@ -3846,7 +3789,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       uDpr: { value: renderer.getPixelRatio() },
       uTime: { value: 0 },
       uZoomDetail: { value: 0.5 },
-      uGrainAmount: { value: 0.044 },
+      uGrainAmount: { value: 0.01 },
     },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
@@ -4196,6 +4139,625 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   localAvatarRig.root.visible = !ogMode;
   scene.add(localAvatarRig.root);
   let waveTimer = 0;
+  let uiUsingPhone = false;
+
+  // ── Living Exterior Campus NPCs + Architectural Plaza Benches ───────────
+  const campusGuideNpcsGroup = new THREE.Group();
+  campusGuideNpcsGroup.name = "vaxur-campus-guide-npcs";
+  scene.add(campusGuideNpcsGroup);
+  const campusGuideNpcs = [];
+
+  function createCampusNpcNameplate(name, { seated = false } = {}) {
+    const cleanName = String(name || "Guía").trim();
+    const c = document.createElement("canvas");
+    const ctx = c.getContext("2d");
+    const font = "500 42px 'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.font = font;
+    const tw = Math.ceil(ctx.measureText(cleanName).width);
+    c.width = Math.max(160, tw + 64);
+    c.height = 96;
+
+    ctx.clearRect(0, 0, c.width, c.height);
+    ctx.font = font;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.lineJoin = "round";
+    // Refined soft dark drop-shadow (zero thick cartoonish outline)
+    ctx.shadowColor = "rgba(8, 12, 20, 0.78)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 2;
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(8, 12, 20, 0.56)";
+    ctx.strokeText(cleanName, c.width * 0.5, c.height * 0.52);
+    ctx.shadowBlur = 4;
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(cleanName, c.width * 0.5, c.height * 0.52);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.generateMipmaps = false;
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      toneMapped: false,
+      depthTest: true,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    const aspect = c.width / c.height;
+    const baseH = 0.25;
+    sprite.center.set(0.5, 0);
+    sprite.scale.set(baseH * aspect, baseH, 1);
+    // Bottom-anchored well above head top (~2.19m standing) so text never intersects NPC heads
+    sprite.position.set(0, seated ? 2.18 : 2.52, 0);
+    sprite.renderOrder = 22;
+    sprite.userData.isFloatingNameLabel = true;
+    sprite.userData.labelAspect = aspect;
+    return sprite;
+  }
+
+  function addCampusParkBench(x, z, yaw) {
+    const gy = getIslandGroundHeight(x, z);
+    const g = new THREE.Group();
+    g.position.set(x, gy, z);
+    g.rotation.y = yaw;
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xb99468, roughness: 0.68, metalness: 0.04 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0x1f252e, roughness: 0.36, metalness: 0.55 });
+
+    // Seat slats (3 planks)
+    for (let i = -1; i <= 1; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.06, 0.16), woodMat);
+      slat.position.set(0, 0.46, i * 0.185);
+      slat.castShadow = true;
+      slat.receiveShadow = true;
+      g.add(slat);
+    }
+    // Backrest slats (2 planks angled cleanly)
+    for (let i = 0; i < 2; i++) {
+      const back = new THREE.Mesh(new THREE.BoxGeometry(2.1, 0.14, 0.055), woodMat);
+      back.position.set(0, 0.72 + i * 0.19, -0.31 - i * 0.035);
+      back.rotation.x = -0.16;
+      back.castShadow = true;
+      g.add(back);
+    }
+    // Steel side leg frames + armrests
+    for (const sx of [-0.88, 0.88]) {
+      const legFront = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.46, 0.08), steelMat);
+      legFront.position.set(sx, 0.23, 0.22);
+      legFront.castShadow = true;
+      const legBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.96, 0.08), steelMat);
+      legBack.position.set(sx, 0.48, -0.28);
+      legBack.castShadow = true;
+      const cross = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.07, 0.58), steelMat);
+      cross.position.set(sx, 0.43, -0.02);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.05, 0.46), steelMat);
+      arm.position.set(sx, 0.68, -0.02);
+      g.add(legFront, legBack, cross, arm);
+    }
+    campusGuideNpcsGroup.add(g);
+  }
+
+  function spawnCampusGuideNpc(spec) {
+    const rig = buildCharacterAvatarRig(spec.outfit, { castShadow: true });
+    const gy = getIslandGroundHeight(spec.x, spec.z) + (spec.seated ? 0.25 : 0);
+    rig.root.position.set(spec.x, gy, spec.z);
+    rig.root.rotation.y = spec.yaw;
+    const nameSprite = createCampusNpcNameplate(spec.name, { seated: Boolean(spec.seated) });
+    if (typeof rig.getHeadTopY === "function") {
+      const topY = rig.getHeadTopY();
+      nameSprite.position.y = spec.seated ? Math.max(2.05, topY - 0.08) : Math.max(2.44, topY + 0.28);
+    }
+    rig.root.add(nameSprite);
+    campusGuideNpcsGroup.add(rig.root);
+
+    const npcData = {
+      id: spec.id,
+      name: spec.name,
+      role: spec.role,
+      location: "exterior",
+      activity: spec.activityLabel || "recorriendo el campus VAXUR HQ",
+      introBubbles: spec.introBubbles || [spec.greeting || "¡Hola!"],
+      greeting: spec.greeting,
+    };
+
+    rig.root.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.userData.npcData = npcData;
+      }
+    });
+
+    const waypoints = Array.isArray(spec.waypoints) && spec.waypoints.length >= 2 ? spec.waypoints : null;
+    const activities = Array.isArray(spec.activities) && spec.activities.length ? spec.activities : ["idle"];
+
+    const entry = {
+      id: spec.id,
+      rig,
+      nameSprite,
+      x: spec.x,
+      z: spec.z,
+      baseYaw: spec.yaw,
+      currentYaw: spec.yaw,
+      seated: Boolean(spec.seated),
+      walkSpeed: Number(spec.walkSpeed) || 1.65,
+      waypoints,
+      wpIndex: 0,
+      pauseTimer: waypoints ? 2.0 + Math.random() * 4.5 : 0,
+      currentLookAt: null,
+      currentStopAct: null,
+      activities,
+      actIndex: 0,
+      actTimer: 7 + Math.random() * 7,
+      waveTimer: 0,
+      talkLockTimer: 0,
+      peerChatTimer: 0,
+      peerChatCooldown: 8 + Math.random() * 14,
+      peerChatPartner: null,
+      peerReplyDelay: 0,
+      peerReplyText: "",
+      npcData,
+      triggerWave() {
+        this.waveTimer = 1.65;
+        this.talkLockTimer = 8.0;
+        this.peerChatTimer = 0;
+        this.peerChatPartner = null;
+      },
+    };
+    campusGuideNpcs.push(entry);
+  }
+
+  const CAMPUS_NPC_BANTER = [
+    ["¿Qué tal va el sprint en tu división?", "Genial, hoy avanzamos muchísimo."],
+    ["¿Has visto la luz sobre VAXUR Studio hoy?", "Sí, el campus luce increíble."],
+    ["¿Tomamos luego un café en el lounge?", "¡Hecho! Avísame en 15 minutos."],
+    ["Qué amplitud tienen las oficinas nuevas.", "Totalmente, da gusto trabajar ahí."],
+    ["¿Cómo van los agentes de VAXUR AI?", "Fino fino, respondiendo al instante."],
+    ["¿Pasaste por la zona de VAXUR Meet?", "Sí, acabo de volver de dar una vuelta."],
+    ["Me encanta leer un rato por estos jardines.", "Es el mejor sitio del campus para pensar."],
+    ["¿Todo listo para las métricas de Numbers?", "Sí, los modelos ya están actualizados."],
+  ];
+  let campusBanterIdx = 0;
+
+  if (!ogMode) {
+    // 6 sculpted park benches distributed around the wider campus (clear of central plaza benches!)
+    addCampusParkBench(-16.8, -36.0, Math.PI * 0.44); // North · VAXUR Studio West Garden
+    addCampusParkBench(36.0, 17.2, -Math.PI * 0.8);   // East · VAXUR AI South Promenade
+    addCampusParkBench(-16.8, 36.0, Math.PI * 0.56);  // South · VAXUR Innova West Courtyard
+    addCampusParkBench(-36.0, -17.2, Math.PI * 0.2);  // West · VAXUR Numbers North Garden
+    addCampusParkBench(25.5, -48.5, Math.PI * 0.28);  // NE · VAXUR Meet Scenic Park
+    addCampusParkBench(48.5, 44.5, -Math.PI * 0.76);  // SE · Outer Campus Promenade
+
+    // 1 Fixed Welcome Guide at the South Plaza Entrance (keeps central plaza open & uncluttered!)
+    spawnCampusGuideNpc({
+      id: "npc-campus-alejandro",
+      name: "Alejandro",
+      role: "Guía de VAXUR HQ",
+      x: 5.8,
+      z: 14.2,
+      yaw: -0.32,
+      activities: ["idle", "phone", "admire"],
+      activityLabel: "recibiendo visitantes en la entrada sur de la plaza",
+      outfit: {
+        topStyle: "suit",
+        topColor: "#18181b",
+        bottomStyle: "trousers",
+        bottomColor: "#18181b",
+        accessory: "lanyard",
+        accessoryColor: "#059669",
+        bodyGender: "male",
+        bodyHeight: 1.03,
+      },
+      introBubbles: [
+        "¡Bienvenido a VAXUR HQ! Soy Alejandro, guía oficial de la plaza central.",
+        "Alrededor de la fuente se reparten las cuatro sedes —Studio, AI, Innova y Numbers— junto a VAXUR Meet y las parcelas exteriores.",
+        "Conozco bien cómo moverte por el campus y a quién acudir en cada división. ¿Tienes alguna duda o prefieres seguir explorando?",
+      ],
+    });
+
+    // 4 Bench-Seated NPCs spread across the 4 cardinal division gardens (reading, phone, sky, coffee)
+    spawnCampusGuideNpc({
+      id: "npc-bench-lucia",
+      name: "Lucía",
+      role: "Diseñadora UX · VAXUR Studio",
+      x: -16.8,
+      z: -36.0,
+      yaw: Math.PI * 0.44,
+      seated: true,
+      activities: ["sit_read", "sit_admire", "sit_phone"],
+      activityLabel: "leyendo un libro de diseño junto a VAXUR Studio",
+      outfit: {
+        topStyle: "sweater",
+        topColor: "#0f766e",
+        bottomStyle: "trousers",
+        bottomColor: "#27272a",
+        accessory: "glasses_round",
+        bodyGender: "female",
+        bodyHeight: 0.96,
+      },
+      introBubbles: [
+        "¡Hola! Estaba aprovechando este banco junto a Studio para leer un rato entre proyectos.",
+        "Trabajo en VAXUR Studio diseñando interfaces, arquitectura web y experiencias digitales con NFC.",
+        "Si tienes dudas sobre diseño, producto o Studio puedo ayudarte; para temas de IA o datos te diré con quién hablar.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-bench-mateo",
+      name: "Mateo",
+      role: "Ingeniero IA · VAXUR AI",
+      x: 36.0,
+      z: 17.2,
+      yaw: -Math.PI * 0.8,
+      seated: true,
+      activities: ["sit_phone", "sit_sky", "sit_read"],
+      activityLabel: "revisando agentes desde el móvil junto a VAXUR AI",
+      outfit: {
+        topStyle: "turtleneck",
+        topColor: "#1e293b",
+        bottomStyle: "trousers",
+        bottomColor: "#18181b",
+        accessory: "lanyard",
+        accessoryColor: "#0ea5e9",
+        bodyGender: "male",
+        bodyHeight: 1.04,
+      },
+      introBubbles: [
+        "¡Buenas! Perdona, estaba revisando unas métricas de agentes desde el móvil frente a VAXUR AI.",
+        "Soy Mateo, ingeniero en VAXUR AI. Desarrollamos sistemas autónomos y razonamiento distribuido.",
+        "Si quieres saber sobre inteligencia artificial en VAXUR pregúntame, y si buscas otra área te indico a quién preguntar.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-bench-sofia",
+      name: "Sofía",
+      role: "Investigadora · VAXUR Innova",
+      x: -16.8,
+      z: 36.0,
+      yaw: Math.PI * 0.56,
+      seated: true,
+      activities: ["sit_sky", "sit_read", "sit_admire"],
+      activityLabel: "mirando el cielo y tomando ideas junto a VAXUR Innova",
+      outfit: {
+        topStyle: "shirt",
+        topColor: "#dbeafe",
+        bottomStyle: "midi_skirt",
+        bottomColor: "#334155",
+        bodyGender: "female",
+        bodyHeight: 0.97,
+      },
+      introBubbles: [
+        "¡Hola! Me encanta sentarme aquí junto a Innova a mirar el cielo cuando le doy vueltas a un modelo matemático.",
+        "Formo parte de VAXUR Innova, donde investigamos física teórica y aceleración tecnológica.",
+        "Pregúntame sobre I+D o el laboratorio de Innova si te apetece charlar.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-bench-carlos",
+      name: "Carlos",
+      role: "Analista · VAXUR Numbers",
+      x: -36.0,
+      z: -17.2,
+      yaw: Math.PI * 0.2,
+      seated: true,
+      activities: ["sit_coffee", "sit_read", "sit_phone"],
+      activityLabel: "tomando un café tranquilo junto a VAXUR Numbers",
+      outfit: {
+        topStyle: "vest",
+        topColor: "#334155",
+        bottomStyle: "trousers",
+        bottomColor: "#18181b",
+        accessory: "tie",
+        accessoryColor: "#059669",
+        bodyGender: "male",
+        bodyHeight: 1.01,
+        bodyBuild: 1.07,
+      },
+      introBubbles: [
+        "¡Qué tal! Pausa obligatoria de café en los jardines de Numbers antes de volver a los cuadros de datos.",
+        "Soy Carlos, de VAXUR Numbers. Trabajamos con probabilidades, analítica cuantitativa y big data predictivo.",
+        "Si te interesa cómo medimos y predecimos métricas en Numbers, dispara tu pregunta.",
+      ],
+    });
+
+    // 7 Long-Route Roaming Campus NPCs touring all avenues, buildings, Meet hall & outer project plots!
+    spawnCampusGuideNpc({
+      id: "npc-campus-valeria",
+      name: "Valeria",
+      role: "Recepción del Campus",
+      x: -14.0,
+      z: 17.5,
+      yaw: 0.4,
+      walkSpeed: 1.6,
+      waypoints: [
+        { x: -14.0, z: 17.5, lookAt: { x: 0, z: 36 }, act: "admire" },
+        { x: 16.5, z: 17.5, lookAt: { x: 36, z: 0 }, act: "phone" },
+        { x: 18.5, z: -17.5, lookAt: { x: 0, z: -36 }, act: "admire" },
+        { x: -18.5, z: -17.5, lookAt: { x: -36, z: 0 }, act: "read" },
+        { x: -6.5, z: 14.5, lookAt: { x: 5.8, z: 14.2 }, act: "coffee" },
+      ],
+      activities: ["phone", "admire", "read", "coffee"],
+      activityLabel: "recorriendo el anillo central y saludando visitantes",
+      outfit: {
+        topStyle: "blazer_fem",
+        topColor: "#1e293b",
+        bottomStyle: "pencil_skirt",
+        bottomColor: "#18181b",
+        accessory: "silk_scarf",
+        accessoryColor: "#059669",
+        bodyGender: "female",
+        bodyHeight: 0.98,
+      },
+      introBubbles: [
+        "¡Hola! Soy Valeria, recorro las avenidas de VAXUR HQ ayudando a quienes exploran el campus.",
+        "Puedes entrar en cualquier edificio para usar sus salas de trabajo, reuniones y canales privados de chat y voz.",
+        "Si necesitas orientación sobre nuestras divisiones o el portal vaxur.es, pregúntame lo que quieras.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-roam-diego",
+      name: "Diego",
+      role: "Product Lead · Studio",
+      x: 15.5,
+      z: -33.0,
+      yaw: 0.4,
+      walkSpeed: 1.72,
+      waypoints: [
+        { x: 15.5, z: -33.0, lookAt: { x: 0, z: -36 }, act: "admire" },
+        { x: 26.5, z: -42.0, lookAt: { x: 42, z: -42 }, act: "admire" },
+        { x: 24.0, z: -57.5, lookAt: { x: 28.3, z: -68.4 }, act: "phone" },
+        { x: -20.0, z: -57.5, lookAt: { x: -28.3, z: -68.4 }, act: "read" },
+        { x: -16.0, z: -39.5, lookAt: { x: -16.8, z: -36.0 }, act: "coffee" },
+        { x: -1.5, z: -22.5, lookAt: { x: 0, z: -36 }, act: "admire" },
+      ],
+      activities: ["admire", "phone", "read", "coffee"],
+      activityLabel: "recorriendo la zona norte entre VAXUR Studio y VAXUR Meet",
+      outfit: {
+        topStyle: "shirt",
+        topColor: "#f8fafc",
+        bottomStyle: "trousers",
+        bottomColor: "#334155",
+        bodyGender: "male",
+        bodyHeight: 1.05,
+      },
+      introBubbles: [
+        "¡Hola! Estoy haciendo una ruta larga entre VAXUR Studio, VAXUR Meet y las parcelas del norte.",
+        "Coordino lanzamientos de producto digital y arquitectura web en VAXUR Studio.",
+        "¿Quieres preguntarme algo sobre Studio o prefieres seguir viendo el campus?",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-roam-paula",
+      name: "Paula",
+      role: "Arquitecta IA · VAXUR AI",
+      x: 23.0,
+      z: -14.0,
+      yaw: -0.6,
+      walkSpeed: 1.68,
+      waypoints: [
+        { x: 23.0, z: -14.0, lookAt: { x: 36, z: 0 }, act: "admire" },
+        { x: 35.0, z: -23.5, lookAt: { x: 42, z: -42 }, act: "admire" },
+        { x: 56.5, z: -20.5, lookAt: { x: 68.4, z: -28.3 }, act: "phone" },
+        { x: 56.5, z: 21.5, lookAt: { x: 68.4, z: 28.3 }, act: "read" },
+        { x: 35.5, z: 21.0, lookAt: { x: 36.0, z: 17.2 }, act: "sky" },
+        { x: 22.5, z: 13.5, lookAt: { x: 36, z: 0 }, act: "phone" },
+      ],
+      activities: ["phone", "admire", "read", "sky"],
+      activityLabel: "paseando por el sector este frente a VAXUR AI y las parcelas",
+      outfit: {
+        topStyle: "blazer_fem",
+        topColor: "#0f172a",
+        bottomStyle: "trousers",
+        bottomColor: "#1e293b",
+        bodyGender: "female",
+        bodyHeight: 1.01,
+      },
+      introBubbles: [
+        "¡Buenas! Doy una vuelta larga por todo el sector este revisando despliegues de agentes.",
+        "Soy Paula, arquitecta en VAXUR AI, centrada en flujos inteligentes y automatización.",
+        "Si tienes cualquier duda sobre VAXUR AI, dímelo y lo comentamos.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-roam-hugo",
+      name: "Hugo",
+      role: "Físico Teórico · Innova",
+      x: 16.5,
+      z: 35.0,
+      yaw: 0.6,
+      walkSpeed: 1.58,
+      waypoints: [
+        { x: 16.5, z: 35.0, lookAt: { x: 0, z: 36 }, act: "admire" },
+        { x: 23.5, z: 56.5, lookAt: { x: 28.3, z: 68.4 }, act: "sky" },
+        { x: -22.5, z: 56.5, lookAt: { x: -28.3, z: 68.4 }, act: "read" },
+        { x: -16.5, z: 39.5, lookAt: { x: -16.8, z: 36.0 }, act: "admire" },
+        { x: -1.5, z: 22.5, lookAt: { x: 0, z: 36 }, act: "sky" },
+      ],
+      activities: ["sky", "read", "admire", "phone"],
+      activityLabel: "caminando por el sur entre Innova y los jardines exteriores",
+      outfit: {
+        topStyle: "sweater",
+        topColor: "#475569",
+        bottomStyle: "trousers",
+        bottomColor: "#18181b",
+        accessory: "glasses_round",
+        bodyGender: "male",
+        bodyHeight: 1.06,
+      },
+      introBubbles: [
+        "¡Hola! Caminar por toda la avenida sur mirando los edificios y el cielo me ayuda a desbloquear ecuaciones.",
+        "Trabajo en simulaciones y modelos matemáticos dentro de VAXUR Innova.",
+        "Si te pica la curiosidad por Innova puedo contarte, aunque de otras áreas sé poquito.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-roam-carmen",
+      name: "Carmen",
+      role: "Cuantitativa · Numbers",
+      x: -23.0,
+      z: 14.5,
+      yaw: -0.4,
+      walkSpeed: 1.66,
+      waypoints: [
+        { x: -23.0, z: 14.5, lookAt: { x: -36, z: 0 }, act: "admire" },
+        { x: -36.5, z: 22.5, lookAt: { x: -36, z: 0 }, act: "coffee" },
+        { x: -56.5, z: 21.0, lookAt: { x: -68.4, z: 28.3 }, act: "phone" },
+        { x: -56.5, z: -21.0, lookAt: { x: -68.4, z: -28.3 }, act: "read" },
+        { x: -35.5, z: -20.5, lookAt: { x: -36.0, z: -17.2 }, act: "coffee" },
+        { x: -22.5, z: -13.5, lookAt: { x: -36, z: 0 }, act: "admire" },
+      ],
+      activities: ["coffee", "admire", "phone", "read"],
+      activityLabel: "recorriendo el sector oeste alrededor de VAXUR Numbers",
+      outfit: {
+        topStyle: "turtleneck",
+        topColor: "#7c2d12",
+        bottomStyle: "trousers",
+        bottomColor: "#18181b",
+        bodyGender: "female",
+        bodyHeight: 0.95,
+      },
+      introBubbles: [
+        "¡Hola! Doy un paseo largo con mi café por todo el oeste, desde Numbers hasta las parcelas exteriores.",
+        "Soy Carmen y trabajo en modelos probabilísticos y datos en tiempo real en VAXUR Numbers.",
+        "¿Quieres hacerme alguna consulta sobre datos o te dejo explorar a tu ritmo?",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-roam-ivan",
+      name: "Iván",
+      role: "Arquitecto de Campus",
+      x: 47.0,
+      z: -3.0,
+      yaw: 0.2,
+      walkSpeed: 1.82,
+      waypoints: [
+        { x: 47.0, z: -3.0, lookAt: { x: 36, z: 0 }, act: "admire" },
+        { x: 44.5, z: 42.5, lookAt: { x: 28.3, z: 68.4 }, act: "sky" },
+        { x: 0.0, z: 53.5, lookAt: { x: 0, z: 36 }, act: "admire" },
+        { x: -45.0, z: 42.5, lookAt: { x: -68.4, z: 28.3 }, act: "read" },
+        { x: -52.5, z: 0.0, lookAt: { x: -36, z: 0 }, act: "admire" },
+        { x: -43.5, z: -43.5, lookAt: { x: -28.3, z: -68.4 }, act: "phone" },
+        { x: 0.0, z: -54.0, lookAt: { x: 0, z: -36 }, act: "admire" },
+        { x: 27.5, z: -46.5, lookAt: { x: 42, z: -42 }, act: "admire" },
+      ],
+      activities: ["admire", "read", "sky", "phone"],
+      activityLabel: "inspeccionando la arquitectura por el anillo exterior del campus",
+      outfit: {
+        topStyle: "suit",
+        topColor: "#334155",
+        bottomStyle: "trousers",
+        bottomColor: "#1e293b",
+        accessory: "briefcase",
+        accessoryColor: "#9a5b32",
+        bodyGender: "male",
+        bodyHeight: 1.07,
+      },
+      introBubbles: [
+        "¡Qué tal! Soy Iván y recorro el gran anillo exterior del campus revisando los edificios y parcelas.",
+        "Desde aquí se aprecia todo el conjunto de VAXUR HQ: las cuatro sedes, VAXUR Meet y las zonas de expansión.",
+        "Si tienes curiosidad por la arquitectura o el mapa del campus pregúntame lo que quieras.",
+      ],
+    });
+
+    spawnCampusGuideNpc({
+      id: "npc-roam-elena",
+      name: "Elena",
+      role: "Operaciones · VAXUR HQ",
+      x: -28.5,
+      z: -28.5,
+      yaw: 0.8,
+      walkSpeed: 1.74,
+      waypoints: [
+        { x: -28.5, z: -28.5, lookAt: { x: 0, z: -36 }, act: "phone" },
+        { x: 24.5, z: -28.5, lookAt: { x: 42, z: -42 }, act: "admire" },
+        { x: 28.5, z: 28.5, lookAt: { x: 36, z: 0 }, act: "read" },
+        { x: -28.5, z: 28.5, lookAt: { x: 0, z: 36 }, act: "coffee" },
+      ],
+      activities: ["phone", "read", "admire", "coffee"],
+      activityLabel: "conectando con los equipos entre los cuatro edificios",
+      outfit: {
+        topStyle: "blouse",
+        topColor: "#f8fafc",
+        bottomStyle: "trousers",
+        bottomColor: "#1e2633",
+        accessory: "tote_bag",
+        accessoryColor: "#9a5b32",
+        bodyGender: "female",
+        bodyHeight: 0.99,
+      },
+      introBubbles: [
+        "¡Hola! Soy Elena, de Operaciones en VAXUR HQ. Me paso el día caminando entre edificios hablando con los equipos.",
+        "Me aseguro de que las salas, reuniones en VAXUR Meet y coordinación entre divisiones vayan como la seda.",
+        "¿Buscas a alguien en concreto o quieres saber cómo organizamos el campus?",
+      ],
+    });
+  }
+
+  const npcLabelWorldPos = new THREE.Vector3();
+  function updateFloatingNameSpriteScale(sprite, activeCam) {
+    if (!sprite || !sprite.userData?.isFloatingNameLabel) return;
+    const aspect = sprite.userData.labelAspect || 2.2;
+    const viewPxH = Math.max(360, canvas.clientHeight || window.innerHeight || 720);
+    let worldH = 0.24;
+    if (activeCam.isOrthographicCamera) {
+      const viewWorldH = (2 * BASE_FRUSTUM) / Math.max(0.25, activeCam.zoom);
+      worldH = Math.max(0.2, Math.min(0.86, (16.5 / viewPxH) * viewWorldH));
+      sprite.material.opacity = 1;
+      sprite.visible = true;
+    } else {
+      sprite.getWorldPosition(npcLabelWorldPos);
+      const dist = Math.max(0.8, activeCam.position.distanceTo(npcLabelWorldPos));
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad((activeCam.fov || 62) * 0.5));
+      const viewWorldH = 2 * dist * tanHalf;
+      worldH = Math.max(0.11, Math.min(0.34, (16 / viewPxH) * viewWorldH));
+      const maxFadeDist = interiorSystem?.isInside?.() ? 22 : 52;
+      const fade = Math.max(0, Math.min(1, 1 - (dist - maxFadeDist * 0.65) / (maxFadeDist * 0.35)));
+      sprite.material.opacity = fade;
+      sprite.visible = fade > 0.03;
+    }
+    sprite.scale.set(worldH * aspect, worldH, 1);
+  }
+
+  const npcRaycaster = new THREE.Raycaster();
+  const npcRayNdc = new THREE.Vector2();
+
+  function pickStaticNpcAt(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    npcRayNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    npcRaycaster.setFromCamera(npcRayNdc, fp.active ? fpCamera : camera);
+
+    const inside = Boolean(interiorSystem?.isInside?.());
+    const roots = inside
+      ? (interiorSystem.getActiveRoomNpcs?.() || []).map((n) => n.rig.root)
+      : campusGuideNpcs.map((n) => n.rig.root);
+    if (!roots.length) return null;
+
+    const hits = npcRaycaster.intersectObjects(roots, true);
+    for (const h of hits) {
+      const data = h.object?.userData?.npcData;
+      if (data) {
+        const list = interiorSystem.isInside()
+          ? interiorSystem.getActiveRoomNpcs?.() || []
+          : campusGuideNpcs;
+        const match = list.find((n) => n.id === data.id);
+        match?.triggerWave?.();
+        return data;
+      }
+    }
+    return null;
+  }
 
   const remotePlayers = new RemotePlayerManager();
   remotePlayers.group.visible = !ogMode;
@@ -4334,8 +4896,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       exitFirstPerson(true);
     }
     if (prefersReducedMotion) {
-      setDragMode("walk");
-      callbacks.onDragModeChange?.("walk");
+      setDragMode("pan");
+      callbacks.onDragModeChange?.("pan");
       return;
     }
     introSweep.elapsed = 0;
@@ -6053,6 +6615,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getCreationEntities: () => creationEntities,
     getWorld: () => currentWorld,
     resolveExteriorWalkPosition: resolveWalkPosition,
+    canAccessRestrictedCampus: () =>
+      typeof callbacks.canAccessRestrictedCampus === "function"
+        ? Boolean(callbacks.canAccessRestrictedCampus())
+        : true,
+    canSitAtSeat: (seatTarget) =>
+      typeof callbacks.canSitAtSeat === "function"
+        ? callbacks.canSitAtSeat(seatTarget)
+        : { allowed: true },
   });
 
   function setLocalAppearance(nextAppearance) {
@@ -6324,7 +6894,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       const ly = (seatPose ? seatPose.y : fp.localY) + (seatPose ? 0 : avatarDrag.liftY);
       const lz = seatPose ? seatPose.z : fp.localZ;
       const anim = seatPose
-        ? "sit"
+        ? (uiUsingPhone ? "sit_phone" : "sit")
         : avatarDrag.active
           ? "grabbed"
           : avatarDrag.liftY > 0.06 || fp.jumpY > 0.03
@@ -6337,7 +6907,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
                   ? "walk"
                   : waveTimer > 0
                     ? "wave"
-                    : "idle";
+                    : uiUsingPhone
+                      ? "phone"
+                      : "idle";
       return {
         mode: "walk",
         x: lx,
@@ -6382,7 +6954,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         pitch: fp.pitch,
         vx: 0,
         vz: 0,
-        anim: "sit",
+        anim: uiUsingPhone ? "sit_phone" : "sit",
         ride: null,
         seat: 0,
         room: null,
@@ -6401,7 +6973,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
                 ? "walk"
                 : waveTimer > 0
                   ? "wave"
-                  : "idle";
+                  : uiUsingPhone
+                    ? "phone"
+                    : "idle";
       return {
         mode: "walk",
         x: fp.x,
@@ -6427,7 +7001,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           ? "walk"
           : waveTimer > 0
             ? "wave"
-            : "idle";
+            : uiUsingPhone
+              ? "phone"
+              : "idle";
     return {
       mode,
       x: fp.x,
@@ -6484,6 +7060,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function findExteriorFallbackVaxurTarget() {
     if (fp.active || interiorSystem.isInside()) return null;
+    const canEnterRestricted =
+      typeof callbacks.canAccessRestrictedCampus === "function"
+        ? Boolean(callbacks.canAccessRestrictedCampus())
+        : true;
     if (lastHoveredCreationId === "c-vaxur-central-fountain") {
       return {
         kind: "vaxur_fountain",
@@ -6493,13 +7073,26 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         execute: () => ({ ok: true, kind: "vaxur_fountain" }),
       };
     }
+    if (lastHoveredCreationId === "c-mvsrthgc-5fc49b") {
+      return {
+        kind: "linear_station",
+        id: "c-mvsrthgc-5fc49b",
+        label: canEnterRestricted
+          ? "Abrir Estación GitHub"
+          : "Estación GitHub (Solo Workers)",
+        keyHint: "E",
+        execute: () => ({ ok: true, kind: "linear_station" }),
+      };
+    }
     if (lastHoveredCreationId && VAXUR_PILLAR_IDS.has(lastHoveredCreationId)) {
       const ent = creationEntities.get(lastHoveredCreationId);
       if (ent?.data) {
         return {
           kind: "enter_building",
           id: ent.id,
-          label: `Entrar a ${ent.data.name}`,
+          label: canEnterRestricted
+            ? `Entrar a ${ent.data.name}`
+            : `${ent.data.name} (Solo Workers)`,
           keyHint: "E",
           execute: () => enterBuildingById(ent.id),
         };
@@ -6521,7 +7114,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       return {
         kind: "enter_building",
         id: bestEnt.id,
-        label: `Entrar a ${bestEnt.data.name}`,
+        label: canEnterRestricted
+          ? `Entrar a ${bestEnt.data.name}`
+          : `${bestEnt.data.name} (Solo Workers)`,
         keyHint: "E",
         execute: () => enterBuildingById(bestEnt.id),
       };
@@ -6588,6 +7183,30 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     if (fp.active && document.pointerLockElement === canvas) {
       remotePlayers.setHoveredPeer(targetedPeerId);
     }
+    if (!target && !inside && campusGuideNpcs.length) {
+      let bestNpc = null;
+      let bestNpcD = 4.4;
+      for (const n of campusGuideNpcs) {
+        const d = Math.hypot(n.x - fp.x, n.z - fp.z);
+        if (d < bestNpcD) {
+          bestNpcD = d;
+          bestNpc = n;
+        }
+      }
+      if (bestNpc) {
+        target = {
+          kind: "talk_npc",
+          id: bestNpc.id,
+          label: `Hablar con ${bestNpc.npcData.name} (${bestNpc.npcData.role})`,
+          keyHint: "E",
+          npc: bestNpc.npcData,
+          execute: () => {
+            bestNpc.triggerWave();
+            return { ok: true, kind: "talk_npc", npc: bestNpc.npcData };
+          },
+        };
+      }
+    }
     if (!target && !fp.active && !inside) {
       target = findExteriorFallbackVaxurTarget();
     }
@@ -6623,12 +7242,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function frameInteriorPanCamera(instant = false) {
     const startAz = 0.56;
-    const startEl = 0.78;
+    const startEl = 0.72;
     const aspect = (canvas.clientWidth || window.innerWidth) / Math.max(1, canvas.clientHeight || window.innerHeight);
-    const startZoom = aspect < 0.75 ? 1.85 : aspect < 1.15 ? 2.35 : 2.75;
-    cam.goalTx = INTERIOR_ORIGIN.x + fp.localX * 0.45;
+    const startZoom = aspect < 0.75 ? 0.88 : aspect < 1.15 ? 1.08 : 1.24;
+    cam.goalTx = INTERIOR_ORIGIN.x + fp.localX * 0.25;
     cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
-    cam.goalTz = INTERIOR_ORIGIN.z + fp.localZ * 0.45;
+    cam.goalTz = INTERIOR_ORIGIN.z + Math.max(-4, Math.min(4, fp.localZ * 0.25));
     cam.goalAz = startAz;
     cam.goalEl = startEl;
     cam.goalZoom = startZoom;
@@ -6643,8 +7262,53 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     interiorSystem.setActiveRoomCutaway?.(true, cam.az);
   }
 
+  function moveInsideRoomTo(localX, localZ, yaw = 0) {
+    if (!interiorSystem.isInside()) return false;
+    if (interiorSystem.isSitting()) {
+      interiorSystem.standUp();
+      callbacks.onSeatChange?.(null);
+    }
+    const [rx, rz] = interiorSystem.resolveInteriorWalkPosition(localX, localZ);
+    fp.localX = rx;
+    fp.localY = 0;
+    fp.localZ = rz;
+    fp.y = INTERIOR_ORIGIN.y + FP_EYE_HEIGHT;
+    fp.yaw = Number(yaw) || 0;
+    fp.goalYaw = fp.yaw;
+    fp.horizSpeed = 0;
+    if (!fp.active) {
+      cam.goalTx = INTERIOR_ORIGIN.x + rx * 0.72;
+      cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
+      cam.goalTz = INTERIOR_ORIGIN.z + rz * 0.72;
+      cam.goalZoom = Math.max(1.55, Math.min(2.35, cam.goalZoom));
+      clampTarget();
+    }
+    refreshInteractionTarget();
+    return true;
+  }
+
   function enterBuildingById(id) {
     if (!id) return false;
+    const isRestrictedTarget =
+      id === "c-vaxur-meeting-hall" ||
+      id === "c-mvsrthgc-5fc49b" ||
+      VAXUR_PILLAR_IDS.has(id);
+    if (
+      isRestrictedTarget &&
+      typeof callbacks.canAccessRestrictedCampus === "function" &&
+      !callbacks.canAccessRestrictedCampus()
+    ) {
+      autoEnterCooldownUntil = performance.now() + 2800;
+      callbacks.onRestrictedAccessDenied?.(id);
+      return false;
+    }
+    if (id === "c-mvsrthgc-5fc49b") {
+      autoEnterCooldownUntil = performance.now() + 2800;
+      clearInteractiveHover();
+      callbacks.onHoverCreation?.(null, 0, 0, null);
+      callbacks.onOpenLinearStation?.();
+      return true;
+    }
     if (id === "c-vaxur-meeting-hall") {
       autoEnterCooldownUntil = performance.now() + 2800;
       clearInteractiveHover();
@@ -6725,8 +7389,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     fp.active = true;
     dragMode = "walk";
     interiorSystem.setActiveRoomCutaway?.(false, 0);
-    skyDome.visible = true;
-    skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
+    skyDome.visible = false;
     positionWalkCamera(
       INTERIOR_ORIGIN.x + fp.localX,
       fp.y,
@@ -6892,6 +7555,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
     if (target.kind === "sit") {
       const res = target.execute?.();
+      if (res?.blocked) {
+        callbacks.onSeatBlocked?.(res.reason || "No tienes permiso para sentarte en este puesto.");
+        refreshInteractionTarget();
+        return false;
+      }
       if (res?.ok && res.pose) {
         if (res.pose.isInterior) {
           fp.localX = res.pose.x;
@@ -6962,11 +7630,32 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       return Boolean(res?.ok);
     }
 
+    if (target.kind === "talk_npc") {
+      const res = target.execute?.();
+      const npc = res?.npc || target.npc || null;
+      if (npc) {
+        releaseWalkPointerLock();
+        callbacks.onTalkToNpc?.(npc);
+      }
+      refreshInteractionTarget();
+      return Boolean(npc);
+    }
+
     if (target.kind === "station_panel") {
       const res = target.execute?.();
       if (res?.ok) {
         releaseWalkPointerLock();
         callbacks.onOpenStationPanel?.(res);
+      }
+      refreshInteractionTarget();
+      return Boolean(res?.ok);
+    }
+
+    if (target.kind === "linear_station") {
+      const res = target.execute?.();
+      if (res?.ok) {
+        releaseWalkPointerLock();
+        callbacks.onOpenLinearStation?.();
       }
       refreshInteractionTarget();
       return Boolean(res?.ok);
@@ -7100,8 +7789,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       fp.y = INTERIOR_ORIGIN.y + floorY + FP_EYE_HEIGHT;
       localAvatarRig.setFirstPersonMode(false);
       syncActiveLighting();
-      skyDome.visible = true;
-      skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
+      skyDome.visible = false;
       positionWalkCamera(
         INTERIOR_ORIGIN.x + fp.localX,
         fp.y,
@@ -7255,43 +7943,17 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   function zoomAt(factor, clientX, clientY) {
     const inside = Boolean(interiorSystem?.isInside?.());
-    const minZ = inside ? 1.35 : MIN_ORTHO_ZOOM;
-    const maxZ = inside ? 6.4 : 5.4;
+    const minZ = inside ? 0.65 : MIN_ORTHO_ZOOM;
+    const maxZ = inside ? 5.6 : 5.4;
     const next = Math.min(maxZ, Math.max(minZ, cam.goalZoom * factor));
     const p = screenToGround(clientX, clientY);
-    if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < (inside ? 22 : 135)) {
+    if (p && Math.hypot(p[0] - cam.goalTx, p[1] - cam.goalTz) < (inside ? 38 : 135)) {
       const k = 1 - cam.goalZoom / next;
       cam.goalTx += (p[0] - cam.goalTx) * k;
       cam.goalTz += (p[1] - cam.goalTz) * k;
     }
     cam.goalZoom = next;
     clampTarget();
-
-    // Only drop into 3rd-person Walk after deliberately zooming deeply inward
-    const blocked =
-      ogMode ||
-      fp.active ||
-      introSweep.active ||
-      spotState.mode === "picking" ||
-      spotState.mode === "staked" ||
-      document.body?.dataset?.loginGate === "1" ||
-      document.body?.dataset?.serverGate === "1" ||
-      document.body?.dataset?.meetOpen === "1" ||
-      document.body?.dataset?.tourActive === "1" ||
-      document.body?.dataset?.stationOpen === "1";
-    const walkThreshold = inside ? 5.75 : 4.65;
-    if (!blocked && factor > 1.002 && next >= walkThreshold) {
-      fp.thirdPerson = true;
-      if (!inside) {
-        const targetX = p && Math.hypot(p[0], p[1]) < 145 ? p[0] : cam.goalTx;
-        const targetZ = p && Math.hypot(p[0], p[1]) < 145 ? p[1] : cam.goalTz;
-        lastExitCamTarget = null;
-        cam.tx = cam.goalTx = targetX;
-        cam.tz = cam.goalTz = targetZ;
-      }
-      setDragMode("walk");
-      callbacks.onDragModeChange?.("walk");
-    }
   }
 
   function applyOrbitDelta(dxPx, dyPx) {
@@ -7825,7 +8487,17 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       clearInteractiveHover();
       lastHoveredCreationId = null;
       callbacks.onHoverCreation?.(null, x, y, null);
-      canvas.style.cursor = idleCursor();
+      const hoveredNpc = pickStaticNpcAt(x, y);
+      canvas.style.cursor = hoveredNpc ? "pointer" : idleCursor();
+      return;
+    }
+
+    const hoveredExteriorNpc = spotState.mode === "hidden" ? pickStaticNpcAt(x, y) : null;
+    if (hoveredExteriorNpc) {
+      clearInteractiveHover();
+      lastHoveredCreationId = null;
+      callbacks.onHoverCreation?.(null, x, y, null);
+      canvas.style.cursor = "pointer";
       return;
     }
 
@@ -7854,6 +8526,12 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   const handleFirstPersonTap = (clientX, clientY) => {
+    const pickedNpc = pickStaticNpcAt(clientX, clientY);
+    if (pickedNpc) {
+      releaseWalkPointerLock();
+      callbacks.onTalkToNpc?.(pickedNpc);
+      return;
+    }
     const pickedPeer = pickRemotePlayerAt(clientX, clientY);
     if (pickedPeer) {
       remotePlayers.setHoveredPeer(pickedPeer.id);
@@ -7952,12 +8630,25 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
     if (wasClick) {
       if (interiorSystem.isInside()) {
+        const pickedNpc = pickStaticNpcAt(e.clientX, e.clientY);
+        if (pickedNpc) {
+          callbacks.onTalkToNpc?.(pickedNpc);
+          return;
+        }
         const pickedPeer = pickRemotePlayerAt(e.clientX, e.clientY);
         if (pickedPeer) {
           remotePlayers.setHoveredPeer(pickedPeer.id);
           callbacks.onSelectRemotePlayer?.(pickedPeer);
         }
         return;
+      }
+
+      if (spotState.mode === "hidden") {
+        const pickedNpc = pickStaticNpcAt(e.clientX, e.clientY);
+        if (pickedNpc) {
+          callbacks.onTalkToNpc?.(pickedNpc);
+          return;
+        }
       }
 
       if (spotState.mode === "picking" || spotState.mode === "staked") {
@@ -8028,12 +8719,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
   window.addEventListener("blur", () => {
     pressedKeys.clear();
+    fp.crouching = false;
     releaseAvatarDrag();
   });
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") {
       pressedKeys.clear();
+      fp.crouching = false;
       releaseAvatarDrag();
     }
   });
@@ -8041,6 +8734,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   window.addEventListener("keyup", (e) => {
     if (e.code) pressedKeys.delete(e.code);
     if (e.key) pressedKeys.delete(String(e.key).toLowerCase());
+    if (!e.shiftKey) {
+      pressedKeys.delete("ShiftLeft");
+      pressedKeys.delete("ShiftRight");
+      pressedKeys.delete("shift");
+    }
   });
 
   function isEditableOrDialogElement(el) {
@@ -8250,20 +8948,32 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function syncActiveLighting() {
-    if (interiorSystem.isInside()) {
-      sun.intensity = 0.42;
-      hemi.intensity = 0.92;
-      rim.intensity = 0.28;
-      renderer.toneMappingExposure = 1.16;
+    const inside = Boolean(interiorSystem?.isInside?.());
+    oceanMesh.visible = !inside;
+    groundMesh.visible = !inside;
+    campusGuideNpcsGroup.visible = !inside && !ogMode;
+    perimeterTreesGroup.visible = !inside;
+    floatingSkyBanner.group.visible = !inside;
+    citySignboard.group.visible = !inside;
+    if (inside) {
+      skyDome.visible = false;
+      sun.intensity = 0.56;
+      hemi.intensity = 0.68;
+      rim.intensity = 0.16;
+      renderer.toneMappingExposure = 0.94;
+      scene.background.setHex(0xdce2ea);
       if (scene.fog) scene.fog.density = 0;
-      if (bloomPass) bloomPass.strength = 0.22;
+      if (bloomPass) bloomPass.strength = 0.0;
+      if (cartoonFilmPass) cartoonFilmPass.uniforms.uGrainAmount.value = 0.0;
     } else {
       sun.intensity = currentAtmo.sunIntensity;
       hemi.intensity = currentAtmo.hemiIntensity;
       rim.intensity = currentAtmo.rimIntensity;
       renderer.toneMappingExposure = currentAtmo.exposure;
+      rgbToThreeColor(scene.background, currentAtmo.bgColor);
       if (scene.fog) scene.fog.density = currentAtmo.fogDensity;
       if (bloomPass) bloomPass.strength = currentAtmo.bloomStrength;
+      if (cartoonFilmPass) cartoonFilmPass.uniforms.uGrainAmount.value = 0.01;
     }
   }
 
@@ -8502,11 +9212,148 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
 
     if (!ogMode) {
-      interiorSystem.step(
-        dt,
-        t,
-        fp.active ? { inFwd, inRight, jumping: fp.jumpY > 0.02 } : null,
-      );
+      interiorSystem.step(dt, t, {
+        inFwd: fp.active ? inFwd : 0,
+        inRight: fp.active ? inRight : 0,
+        jumping: fp.active ? fp.jumpY > 0.02 : false,
+        playerLocal: { x: fp.localX, z: fp.localZ },
+      });
+      const activeLabelCam = fp.active ? fpCamera : camera;
+      if (interiorSystem.isInside()) {
+        const roomNpcs = interiorSystem.getActiveRoomNpcs?.() || [];
+        for (let i = 0; i < roomNpcs.length; i++) {
+          updateFloatingNameSpriteScale(roomNpcs[i].nameSprite, activeLabelCam);
+        }
+      } else if (campusGuideNpcs.length) {
+        for (let i = 0; i < campusGuideNpcs.length; i++) {
+          const n = campusGuideNpcs[i];
+          if (n.waveTimer > 0) n.waveTimer = Math.max(0, n.waveTimer - dt);
+          if (n.talkLockTimer > 0) n.talkLockTimer = Math.max(0, n.talkLockTimer - dt);
+          if (n.peerChatCooldown > 0) n.peerChatCooldown = Math.max(0, n.peerChatCooldown - dt);
+          if (n.peerChatTimer > 0) {
+            n.peerChatTimer = Math.max(0, n.peerChatTimer - dt);
+            if (n.peerReplyDelay > 0) {
+              n.peerReplyDelay -= dt;
+              if (n.peerReplyDelay <= 0 && n.peerReplyText) {
+                n.rig.showSpeechBubble?.(n.peerReplyText, 3.6);
+                n.peerReplyText = "";
+              }
+            }
+            if (n.peerChatTimer <= 0) {
+              n.peerChatPartner = null;
+            }
+          }
+
+          const dxP = fp.x - n.x;
+          const dzP = fp.z - n.z;
+          const distP = Math.hypot(dxP, dzP);
+          const playerNear = distP < 4.5 && distP > 0.25;
+
+          // Organic NPC-to-NPC chats whenever two campus NPCs cross paths!
+          if (
+            n.waypoints &&
+            !playerNear &&
+            n.talkLockTimer <= 0 &&
+            n.peerChatTimer <= 0 &&
+            n.peerChatCooldown <= 0
+          ) {
+            for (let j = 0; j < campusGuideNpcs.length; j++) {
+              if (j === i) continue;
+              const other = campusGuideNpcs[j];
+              if (other.peerChatTimer > 0 || other.talkLockTimer > 0 || other.peerChatCooldown > 0) continue;
+              const dPair = Math.hypot(other.x - n.x, other.z - n.z);
+              if (dPair < 5.2 && dPair > 0.8) {
+                const pair = CAMPUS_NPC_BANTER[campusBanterIdx % CAMPUS_NPC_BANTER.length];
+                campusBanterIdx += 1;
+                n.peerChatTimer = 6.2;
+                n.peerChatCooldown = 28;
+                n.peerChatPartner = other;
+                other.peerChatTimer = 6.2;
+                other.peerChatCooldown = 28;
+                other.peerChatPartner = n;
+                n.rig.showSpeechBubble?.(pair[0], 3.3);
+                other.peerReplyDelay = 2.3;
+                other.peerReplyText = pair[1];
+                break;
+              }
+            }
+          }
+
+          let isMoving = false;
+          let desiredYaw = n.baseYaw;
+
+          if (n.peerChatTimer > 0 && n.peerChatPartner) {
+            if (!n.seated) {
+              desiredYaw = Math.atan2(n.peerChatPartner.x - n.x, n.peerChatPartner.z - n.z);
+            }
+          } else if (n.waypoints && !playerNear && n.talkLockTimer <= 0) {
+            if (n.pauseTimer > 0) {
+              n.pauseTimer -= dt;
+              if (n.currentLookAt) {
+                desiredYaw = Math.atan2(n.currentLookAt.x - n.x, n.currentLookAt.z - n.z);
+              }
+            } else {
+              const targetWp = n.waypoints[n.wpIndex];
+              const dx = targetWp.x - n.x;
+              const dz = targetWp.z - n.z;
+              const dist = Math.hypot(dx, dz);
+              if (dist < 0.3) {
+                n.currentLookAt = targetWp.lookAt || null;
+                n.currentStopAct = targetWp.act || null;
+                n.wpIndex = (n.wpIndex + 1) % n.waypoints.length;
+                n.pauseTimer = 5.5 + (n.wpIndex % 3) * 2.8;
+                n.actIndex = (n.actIndex + 1) % n.activities.length;
+              } else {
+                const stepDist = Math.min(dist, dt * (n.walkSpeed || 1.65));
+                n.x += (dx / dist) * stepDist;
+                n.z += (dz / dist) * stepDist;
+                const gy = getIslandGroundHeight(n.x, n.z);
+                n.rig.root.position.set(n.x, gy, n.z);
+                desiredYaw = Math.atan2(dx, dz);
+                isMoving = true;
+              }
+            }
+          } else {
+            n.actTimer -= dt;
+            if (n.actTimer <= 0) {
+              n.actTimer = 8.5 + Math.abs(Math.sin(t + n.x)) * 6.5;
+              n.actIndex = (n.actIndex + 1) % n.activities.length;
+            }
+          }
+
+          if (playerNear && !n.seated) {
+            desiredYaw = Math.atan2(dxP, dzP);
+          }
+
+          let diff = desiredYaw - n.currentYaw;
+          while (diff > Math.PI) diff -= Math.PI * 2;
+          while (diff < -Math.PI) diff += Math.PI * 2;
+          n.currentYaw += diff * Math.min(1, dt * 4.8);
+
+          let activeAnim = n.currentStopAct || n.activities[n.actIndex] || "idle";
+          if (isMoving) {
+            activeAnim = "walk";
+          } else if (n.waveTimer > 0) {
+            activeAnim = n.seated ? "sit" : "wave";
+          } else if (n.peerChatTimer > 0) {
+            activeAnim = n.seated ? "sit_talk" : "talk";
+          } else if (playerNear && !n.seated) {
+            activeAnim = "idle";
+          }
+
+          n.rig.applyPose({
+            dt,
+            t,
+            yaw: n.currentYaw - Math.PI,
+            speed: isMoving ? 2.6 : 0,
+            anim: activeAnim,
+            waveTimer: n.waveTimer,
+            snapYaw: true,
+          });
+          n.rig.stepSpeechBubble?.(dt);
+          updateFloatingNameSpriteScale(n.nameSprite, activeLabelCam);
+        }
+      }
     }
 
     const reportFpCameraChange = (txVal, tzVal) => {
@@ -8613,8 +9460,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         fp.pitch += (fp.goalPitch - fp.pitch) * lookDamp;
 
         syncActiveLighting();
-        skyDome.visible = true;
-        skyDome.position.set(INTERIOR_ORIGIN.x, INTERIOR_ORIGIN.y - 12, INTERIOR_ORIGIN.z);
+        skyDome.visible = false;
 
         const sPose = interiorSystem.isSitting() ? interiorSystem.getSeatPose() : null;
         if (sPose) {
@@ -8643,7 +9489,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             yaw: fp.yaw,
             pitch: fp.pitch,
             speed: 0,
-            anim: "sit",
+            anim: uiUsingPhone ? "sit_phone" : "sit",
             jumpY: 0,
             waveTimer,
             isFirstPerson: false,
@@ -8720,7 +9566,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
                     ? "walk"
                     : waveTimer > 0
                       ? "wave"
-                      : "idle";
+                      : uiUsingPhone
+                        ? "phone"
+                        : "idle";
 
           localAvatarRig.root.visible = !ogMode;
           localAvatarRig.root.position.set(worldX, worldFeetY, worldZ);
@@ -8784,7 +9632,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           yaw: sPose.yaw,
           pitch: fp.pitch,
           speed: 0,
-          anim: "sit",
+          anim: uiUsingPhone ? "sit_phone" : "sit",
           jumpY: 0,
           waveTimer,
           isFirstPerson: false,
@@ -8881,7 +9729,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
                   ? "walk"
                   : waveTimer > 0
                     ? "wave"
-                    : "idle";
+                    : uiUsingPhone
+                      ? "phone"
+                      : "idle";
 
         localAvatarRig.root.visible = !ogMode;
         localAvatarRig.root.position.set(fp.x, groundY + settleLift + fp.jumpY, fp.z);
@@ -8952,170 +9802,19 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
           cam.az = HOME_AZ + Math.PI * 2 * e;
           cam.el = HOME_EL - Math.sin(e * Math.PI) * 0.08;
         } else {
-          // Stage 3: Click "Walk" button & swoop seamlessly into 1st-person street mode
-          if (!introSweep.firedWalk) {
-            introSweep.firedWalk = true;
-            const [wx, wz] = resolveWalkPosition(introSweep.walkX, introSweep.walkZ);
-            introSweep.walkX = wx;
-            introSweep.walkZ = wz;
-            fp.x = wx;
-            fp.z = wz;
-            introSweep.walkYaw = Math.atan2(-(2.4 - wx), -(-18.5 - wz));
-            fp.yaw = fp.goalYaw = introSweep.walkYaw;
-            introSweep.walkPitch = 0.045;
-            introSweep.usingFpCam = true;
-            dragMode = "walk";
-            callbacks.onIntroDemoStep?.("walk");
-          }
-
-          const rawW = (introSweep.elapsed - walkStart) / introSweep.walkDurSec;
-          if (rawW < 1) {
-            handledByFpSwoop = true;
-            swoopHideHead = false;
-            const e = smootherstep01(rawW);
-            const fov1 = getBaseFpFov();
-            const lookDist1 = 14.0;
-            const h0 = BASE_FRUSTUM / overviewZoom;
-            const tanHalf1 = Math.tan(THREE.MathUtils.degToRad(fov1 * 0.5));
-            const h1 = lookDist1 * tanHalf1;
-            // Start at 5600m quasi-orthographic distance (<1% foreshortening across the island)
-            // so switching from OrthographicCamera (end of Orbit) to PerspectiveCamera (start of Walk) has zero jump!
-            const tanHalf0 = h0 / 5600;
-            const curH = h0 * Math.pow(h1 / h0, e);
-            const curTanHalf = tanHalf0 + (tanHalf1 - tanHalf0) * Math.pow(e, 1.35);
-            const curFov = THREE.MathUtils.radToDeg(Math.atan(curTanHalf) * 2);
-            const curDist = curH / curTanHalf;
-
-            const wYaw = introSweep.walkYaw;
-            const wPitch = introSweep.walkPitch;
-            const fwd1X = -Math.sin(wYaw) * Math.cos(wPitch);
-            const fwd1Y = Math.sin(wPitch);
-            const fwd1Z = -Math.cos(wYaw) * Math.cos(wPitch);
-            const walkGroundY = getIslandGroundHeight(introSweep.walkX, introSweep.walkZ);
-            const t1X = introSweep.walkX + fwd1X * lookDist1;
-            const t1Y = walkGroundY + FP_EYE_HEIGHT + fwd1Y * lookDist1;
-            const t1Z = introSweep.walkZ + fwd1Z * lookDist1;
-
-            const orbitEndAz = HOME_AZ + Math.PI * 2;
-            const curTx = HOME_TX + (t1X - HOME_TX) * e;
-            const curTy = t1Y * e;
-            const curTz = HOME_TZ + (t1Z - HOME_TZ) * e;
-            const curAz = orbitEndAz + wrapPi(wYaw - orbitEndAz) * e;
-            const curEl = HOME_EL + (-wPitch - HOME_EL) * e;
-
-            const px = curTx + Math.sin(curAz) * Math.cos(curEl) * curDist;
-            const py = curTy + Math.sin(curEl) * curDist;
-            const pz = curTz + Math.cos(curAz) * Math.cos(curEl) * curDist;
-
-            skyDome.visible = true;
-            skyDome.position.set(px, py, pz);
-            fpCamera.fov = curFov;
-            fpCamera.near = Math.max(0.14, Math.min(120, curDist * 0.25));
-            fpCamera.far = Math.max(820, curDist + 950);
-            fpCamera.position.set(px, py, pz);
-            fpCamera.rotation.set(-curEl, curAz, 0);
-            fpCamera.updateProjectionMatrix();
-            fpCamera.updateMatrixWorld();
-            syncComposerCamera(fpCamera);
-
-            const groundFocusX = HOME_TX + (introSweep.walkX - HOME_TX) * e;
-            const groundFocusZ = HOME_TZ + (introSweep.walkZ - HOME_TZ) * e;
-
-            const azDeltaFromHome = wrapPi(curAz - HOME_AZ);
-            if (
-              callbacks.onCameraChange &&
-              (Number.isNaN(lastReportedAz) || Math.abs(curAz - lastReportedAz) > 0.004)
-            ) {
-              lastReportedAz = curAz;
-              lastReportedHome = false;
-              callbacks.onCameraChange({
-                az: curAz,
-                el: -curEl,
-                zoom: 1,
-                tx: groundFocusX,
-                tz: groundFocusZ,
-                azDeltaFromHome,
-                isHome: false,
-                fpActive: false,
-              });
-            }
-
-            oceanMesh.position.set(groundFocusX, -0.56, groundFocusZ);
-            grassUniforms.uFocusXZ.value.set(groundFocusX, groundFocusZ);
-            grassUniforms.uHorizonRange.value.set(
-              145 + (96 - 145) * e,
-              295 + (238 - 295) * e,
-            );
-            const sunGoalX = introSweep.walkX - Math.sin(wYaw) * 18;
-            const sunGoalZ = introSweep.walkZ - Math.cos(wYaw) * 18;
-            updateTexelSnappedSun(
-              HOME_TX + (sunGoalX - HOME_TX) * e,
-              HOME_TZ + (sunGoalZ - HOME_TZ) * e,
-            );
-          } else {
-            handledByFpSwoop = true;
-            introSweep.active = false;
-            introSweep.usingFpCam = false;
-            const [rx, rz] = resolveWalkPosition(introSweep.walkX, introSweep.walkZ);
-            fp.x = rx;
-            fp.z = rz;
-            const gY = getIslandGroundHeight(rx, rz);
-            fp.feetY = gY;
-            fp.y = gY + FP_EYE_HEIGHT;
-            fp.yaw = fp.goalYaw = introSweep.walkYaw;
-            fp.pitch = fp.goalPitch = introSweep.walkPitch;
-            fp.vx = 0;
-            fp.vz = 0;
-            fp.jumpY = 0;
-            fp.jumpVy = 0;
-            fp.horizSpeed = 0;
-            fp.sprinting = false;
-            fp.settleT = 1;
-            fp.active = true;
-            hasWalkedOnce = true;
-            dragMode = "walk";
-
-            cam.tx = cam.goalTx = HOME_TX;
-            cam.ty = cam.goalTy = 0;
-            cam.tz = cam.goalTz = HOME_TZ;
-            cam.zoom = cam.goalZoom = homeZ;
-            cam.az = cam.goalAz = HOME_AZ;
-            cam.el = cam.goalEl = HOME_EL;
-
-            skyDome.visible = true;
-            skyDome.position.set(fp.x, 0, fp.z);
-            fp.thirdPerson = true;
-            fpCamera.fov = getBaseFpFov();
-            fpCamera.near = 0.14;
-            fpCamera.far = 820;
-            fpCamera.updateProjectionMatrix();
-            positionWalkCamera(fp.x, fp.y, fp.z);
-            syncComposerCamera(fpCamera);
-            canvas.style.cursor = idleCursor();
-            callbacks.onDragModeChange?.("walk");
-
-            oceanMesh.position.set(fp.x, -0.56, fp.z);
-            grassUniforms.uFocusXZ.value.set(fp.x, fp.z);
-            grassUniforms.uHorizonRange.value.set(96, 238);
-            updateTexelSnappedSun(
-              fp.x - Math.sin(fp.yaw) * 18,
-              fp.z - Math.cos(fp.yaw) * 18,
-            );
-
-            localAvatarRig.root.visible = !ogMode;
-            localAvatarRig.root.position.set(fp.x, gY, fp.z);
-            localAvatarRig.applyPose({
-              dt,
-              t,
-              yaw: fp.yaw,
-              pitch: fp.pitch,
-              speed: 0,
-              anim: waveTimer > 0 ? "wave" : "idle",
-              jumpY: 0,
-              waveTimer,
-              isFirstPerson: false,
-            });
-          }
+          // Finish intro cleanly in aerial Pan overview mode (never auto-enter Walk/first-person)
+          introSweep.active = false;
+          introSweep.usingFpCam = false;
+          dragMode = "pan";
+          fp.active = false;
+          fp.crouching = false;
+          cam.tx = cam.goalTx = HOME_TX;
+          cam.ty = cam.goalTy = 0;
+          cam.tz = cam.goalTz = HOME_TZ;
+          cam.zoom = cam.goalZoom = homeZ;
+          cam.az = cam.goalAz = HOME_AZ;
+          cam.el = cam.goalEl = HOME_EL;
+          callbacks.onDragModeChange?.("pan");
         }
       } else {
         clampTarget();
@@ -9244,7 +9943,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             yaw: seatPosePan.yaw,
             pitch: 0,
             speed: 0,
-            anim: "sit",
+            anim: uiUsingPhone ? "sit_phone" : "sit",
             jumpY: 0,
             waveTimer,
             isFirstPerson: false,
@@ -9405,7 +10104,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
                     ? "walk"
                     : waveTimer > 0
                       ? "wave"
-                      : "idle";
+                      : uiUsingPhone
+                        ? "phone"
+                        : "idle";
           localAvatarRig.applyPose({
             dt,
             t,
@@ -9581,6 +10282,21 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     getActiveInteractionPrompt,
     enterBuildingById,
     exitCurrentBuilding,
+    moveInsideRoomTo,
+    setUiBusyPhone: (busy) => {
+      uiUsingPhone = Boolean(busy);
+    },
+    showNpcSpeechBubble: (npcId, text) => {
+      const list = interiorSystem?.isInside?.()
+        ? interiorSystem.getActiveRoomNpcs?.() || []
+        : campusGuideNpcs;
+      const found = list.find((n) => n.id === npcId);
+      if (found) {
+        found.triggerWave?.();
+        found.rig?.showSpeechBubble?.(text);
+      }
+    },
+    getActiveRoomDestinations: () => interiorSystem.getActiveRoomDestinations?.() || [],
     invalidateInteriorRoom: (officeId) => interiorSystem.invalidateRoom?.(officeId),
     standUpCurrentSeat: () => {
       if (!interiorSystem.isSitting()) return false;

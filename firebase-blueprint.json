@@ -411,6 +411,29 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "UserRole": {
+      "title": "UserRole",
+      "description": "Admin-managed platform role controlling access to buildings, VAXUR Meet, Estación Linear, and PC workstations.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "worker", "user"],
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "role", "updatedAt"]
     }
   },
   "firestore": {
@@ -432,11 +455,15 @@
     },
     "/workTasks/{taskId}": {
       "schema": { "$ref": "#/entities/WorkTask" },
-      "description": "GitHub & Linear coordinated tasks assigned to office desks."
+      "description": "GitHub & Linear coordinated tasks assigned to office desks (worker/admin only)."
     },
     "/workSessions/{sessionId}": {
       "schema": { "$ref": "#/entities/WorkSession" },
-      "description": "Tracked time sessions logged while seated at a VAXUR office desk."
+      "description": "Tracked time sessions logged while seated at a VAXUR office desk (worker/admin only)."
+    },
+    "/userRoles/{userId}": {
+      "schema": { "$ref": "#/entities/UserRole" },
+      "description": "Admin-managed RBAC role assignments (admin, worker, user)."
     }
   }
 }

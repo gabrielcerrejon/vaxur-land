@@ -224,29 +224,37 @@ function getCorporateMaterials() {
       opacity: 0.82,
     }),
     wood: new THREE.MeshStandardMaterial({
-      color: 0x6b513e,
-      roughness: 0.82,
-      metalness: 0.04,
+      color: 0x8f6f52,
+      emissive: 0x22160c,
+      emissiveIntensity: 0.16,
+      roughness: 0.78,
+      metalness: 0.03,
     }),
     foliageA: new THREE.MeshStandardMaterial({
-      color: 0x2f6e49,
-      roughness: 0.78,
-      metalness: 0.04,
+      color: 0x4fb36e,
+      emissive: 0x164225,
+      emissiveIntensity: 0.3,
+      roughness: 0.68,
+      metalness: 0.02,
     }),
     foliageB: new THREE.MeshStandardMaterial({
-      color: 0x3b8157,
-      roughness: 0.74,
-      metalness: 0.04,
+      color: 0x67cc82,
+      emissive: 0x1d4f2d,
+      emissiveIntensity: 0.32,
+      roughness: 0.64,
+      metalness: 0.02,
     }),
     foliageC: new THREE.MeshStandardMaterial({
-      color: 0x24583b,
-      roughness: 0.8,
-      metalness: 0.04,
+      color: 0x3b9659,
+      emissive: 0x12381f,
+      emissiveIntensity: 0.26,
+      roughness: 0.72,
+      metalness: 0.02,
     }),
     rock: new THREE.MeshStandardMaterial({
-      color: 0x7b848a,
-      roughness: 0.86,
-      metalness: 0.06,
+      color: 0x879096,
+      roughness: 0.84,
+      metalness: 0.05,
     }),
   };
   return sharedMats;
@@ -505,165 +513,368 @@ function addElevatedBuildingBanner(
 
 // ── 1. Central Sunlit 3-Tier Architectural Water Fountain ("VAXUR // HQ") ────
 
+function createFlowingLiquidTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0, "rgba(186, 255, 240, 0.92)");
+  grad.addColorStop(0.35, "rgba(52, 224, 194, 0.82)");
+  grad.addColorStop(0.7, "rgba(16, 185, 165, 0.88)");
+  grad.addColorStop(1, "rgba(186, 255, 240, 0.92)");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  // Flowing vertical liquid streaks & aerated foam trails (seamless vertically)
+  for (let i = 0; i < 42; i++) {
+    const x = ((i * 37) % 256);
+    const y = ((i * 73) % 256);
+    const h = 38 + (i % 5) * 18;
+    const w = 2.5 + (i % 3) * 1.8;
+    ctx.fillStyle = i % 3 === 0 ? "rgba(255,255,255,0.68)" : "rgba(167,243,208,0.48)";
+    ctx.fillRect(x, y, w, h);
+    if (y + h > 256) {
+      ctx.fillRect(x, y - 256, w, h);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(6, 1.4);
+  return tex;
+}
+
+function createPoolSurfaceTexture() {
+  const c = document.createElement("canvas");
+  c.width = 256;
+  c.height = 256;
+  const ctx = c.getContext("2d");
+
+  const rg = ctx.createRadialGradient(128, 128, 12, 128, 128, 126);
+  rg.addColorStop(0, "#7bf5dc");
+  rg.addColorStop(0.45, "#1ad1ae");
+  rg.addColorStop(0.82, "#0d9488");
+  rg.addColorStop(1, "#0f766e");
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, 256, 256);
+
+  ctx.strokeStyle = "rgba(230, 255, 250, 0.34)";
+  ctx.lineWidth = 2.5;
+  for (let r = 24; r <= 114; r += 22) {
+    ctx.beginPath();
+    ctx.arc(128, 128, r, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function buildCorporateCentralFountain() {
   const M = getCorporateMaterials();
   const group = new THREE.Group();
   group.name = "corp-vaxur-fountain";
 
-  const waterBrightMat = new THREE.MeshPhysicalMaterial({
-    color: 0x38bdf8,
-    emissive: 0x065f46,
-    emissiveIntensity: 0.28,
-    roughness: 0.08,
-    metalness: 0.06,
-    transmission: 0.35,
-    transparent: true,
-    opacity: 0.86,
+  const flowTexLow = createFlowingLiquidTexture();
+  flowTexLow.repeat.set(7, 1.8);
+
+  const flowTexMid = flowTexLow.clone();
+  flowTexMid.needsUpdate = true;
+  flowTexMid.repeat.set(5, 1.5);
+
+  const flowTexTop = flowTexLow.clone();
+  flowTexTop.needsUpdate = true;
+  flowTexTop.repeat.set(3.5, 1.3);
+
+  const flowTexPlume = flowTexLow.clone();
+  flowTexPlume.needsUpdate = true;
+  flowTexPlume.repeat.set(2, 2.2);
+
+  const poolTex = createPoolSurfaceTexture();
+
+  // Opaque glossy teal-emerald pools eliminate transparent draw-order flickering completely
+  const waterPoolMat = new THREE.MeshStandardMaterial({
+    color: 0x38e2c4,
+    map: poolTex,
+    emissive: 0x0a6e5a,
+    emissiveIntensity: 0.36,
+    roughness: 0.14,
+    metalness: 0.14,
   });
 
-  const waterSprayMat = new THREE.MeshBasicMaterial({
-    color: 0xdffcf7,
+  // Single-sided FrontSide flowing waterfall sheets with clean depthWrite: false & fixed renderOrder
+  const cascadeLowMat = new THREE.MeshStandardMaterial({
+    color: 0xa2fcef,
+    map: flowTexLow,
+    emissive: 0x10b981,
+    emissiveIntensity: 0.42,
+    roughness: 0.14,
+    metalness: 0.06,
     transparent: true,
     opacity: 0.72,
-    side: THREE.DoubleSide,
+    side: THREE.FrontSide,
+    depthWrite: false,
   });
 
-  // Broad stepped sunlit travertine & white marble circular plaza apron
-  addCyl(group, 8.2, 8.6, 0.24, 44, 0, 0.12, 0, M.travertine, false, true);
-  addCyl(group, 6.7, 7.0, 0.64, 44, 0, 0.52, 0, M.whiteConcrete, true, true);
-  // Outer carved basin rim torus
-  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(6.48, 0.34, 14, 48), M.whiteConcrete);
+  const cascadeMidMat = new THREE.MeshStandardMaterial({
+    color: 0xbafff3,
+    map: flowTexMid,
+    emissive: 0x14b8a6,
+    emissiveIntensity: 0.46,
+    roughness: 0.12,
+    metalness: 0.06,
+    transparent: true,
+    opacity: 0.76,
+    side: THREE.FrontSide,
+    depthWrite: false,
+  });
+
+  const cascadeTopMat = new THREE.MeshStandardMaterial({
+    color: 0xd2fff7,
+    map: flowTexTop,
+    emissive: 0x2dd4bf,
+    emissiveIntensity: 0.5,
+    roughness: 0.1,
+    metalness: 0.06,
+    transparent: true,
+    opacity: 0.78,
+    side: THREE.FrontSide,
+    depthWrite: false,
+  });
+
+  const plumeMat = new THREE.MeshStandardMaterial({
+    color: 0xe2fff9,
+    map: flowTexPlume,
+    emissive: 0x34d399,
+    emissiveIntensity: 0.62,
+    roughness: 0.1,
+    metalness: 0.05,
+    transparent: true,
+    opacity: 0.84,
+    side: THREE.FrontSide,
+    depthWrite: false,
+  });
+
+  // Opaque luminous liquid arcs & droplets — zero depth-sorting flicker!
+  const jetStreamMat = new THREE.MeshStandardMaterial({
+    color: 0x8efae4,
+    map: flowTexPlume,
+    emissive: 0x10b981,
+    emissiveIntensity: 0.48,
+    roughness: 0.12,
+    metalness: 0.08,
+  });
+
+  const dropletMat = new THREE.MeshStandardMaterial({
+    color: 0xeafffa,
+    emissive: 0x5eead4,
+    emissiveIntensity: 0.75,
+    roughness: 0.08,
+    metalness: 0.06,
+  });
+
+  const foamMat = new THREE.MeshStandardMaterial({
+    color: 0xe6fffa,
+    emissive: 0x5eead4,
+    emissiveIntensity: 0.42,
+    roughness: 0.25,
+    metalness: 0.02,
+  });
+
+  // ── Main Stepped Circular Basin (y = 0 .. 1.15) ──────────────────────────
+  addCyl(group, 8.3, 8.75, 0.26, 48, 0, 0.13, 0, M.travertine, false, true);
+  addCyl(group, 6.8, 7.12, 0.76, 48, 0, 0.64, 0, M.slatePlinth, true, true);
+  const outerRim = new THREE.Mesh(new THREE.TorusGeometry(6.55, 0.34, 16, 56), M.whiteConcrete);
   outerRim.rotation.x = Math.PI * 0.5;
-  outerRim.position.y = 0.88;
+  outerRim.position.y = 1.04;
   outerRim.castShadow = true;
   outerRim.receiveShadow = true;
   group.add(outerRim);
 
-  // Dark mineral basin floor + luminous turquoise-emerald main pool
-  addCyl(group, 6.18, 6.18, 0.22, 44, 0, 0.58, 0, M.slatePlinth, false, true);
-  const waterDisc = addCyl(group, 6.15, 6.15, 0.12, 44, 0, 0.76, 0, waterBrightMat, false, true);
+  // Subtle emerald architectural light band on outer plinth
+  const accentRing = new THREE.Mesh(new THREE.TorusGeometry(6.98, 0.06, 10, 56), M.emerald);
+  accentRing.rotation.x = Math.PI * 0.5;
+  accentRing.position.y = 0.62;
+  group.add(accentRing);
 
-  // Expanding concentric water ripples
-  const rippleA = new THREE.Mesh(
-    new THREE.RingGeometry(1.9, 2.08, 40),
-    new THREE.MeshBasicMaterial({ color: 0xe0f7fa, transparent: true, opacity: 0.62, side: THREE.DoubleSide }),
+  // Main opaque luminous water pool cleanly separated below rim top (y = 0.92)
+  const waterDisc = addCyl(group, 6.24, 6.24, 0.18, 48, 0, 0.85, 0, waterPoolMat, false, true);
+
+  // ── Tier 1 Sculpted Column & Wide Bowl (y = 3.85) ────────────────────────
+  addCyl(group, 1.55, 2.25, 2.65, 36, 0, 2.22, 0, M.slatePlinth, true, true);
+  addCyl(group, 1.72, 1.72, 0.1, 36, 0, 1.85, 0, M.emerald, false, false);
+  addCyl(group, 4.15, 2.35, 0.68, 44, 0, 3.68, 0, M.whiteConcrete, true, true);
+  const tier1Rim = new THREE.Mesh(new THREE.TorusGeometry(4.12, 0.2, 14, 48), M.whiteConcrete);
+  tier1Rim.rotation.x = Math.PI * 0.5;
+  tier1Rim.position.y = 4.02;
+  group.add(tier1Rim);
+  const tier1Water = addCyl(group, 3.92, 3.92, 0.12, 44, 0, 3.98, 0, waterPoolMat, false, true);
+
+  // Waterfall curtain Tier 1 -> Main Pool (strictly clear of stone rims)
+  const cascadeLow = new THREE.Mesh(
+    new THREE.CylinderGeometry(4.24, 4.56, 3.04, 44, 1, true),
+    cascadeLowMat,
   );
-  rippleA.rotation.x = -Math.PI * 0.5;
-  rippleA.position.y = 0.84;
-  group.add(rippleA);
+  cascadeLow.position.y = 2.48;
+  cascadeLow.renderOrder = 2;
+  group.add(cascadeLow);
 
-  const rippleB = new THREE.Mesh(
-    new THREE.RingGeometry(3.5, 3.68, 44),
-    new THREE.MeshBasicMaterial({ color: 0xa7f3d0, transparent: true, opacity: 0.5, side: THREE.DoubleSide }),
-  );
-  rippleB.rotation.x = -Math.PI * 0.5;
-  rippleB.position.y = 0.84;
-  group.add(rippleB);
+  const foamLow = new THREE.Mesh(new THREE.TorusGeometry(4.56, 0.13, 10, 48), foamMat);
+  foamLow.rotation.x = Math.PI * 0.5;
+  foamLow.position.y = 0.98;
+  group.add(foamLow);
 
-  // Tier 1 pedestal column -> Mid-tier wide sculpted bowl (y = 2.6)
-  addCyl(group, 1.35, 1.95, 1.85, 28, 0, 1.65, 0, M.whiteConcrete, true, true);
-  addCyl(group, 1.5, 1.5, 0.08, 28, 0, 1.25, 0, M.emerald, false, false);
-  addCyl(group, 3.65, 2.25, 0.55, 36, 0, 2.75, 0, M.whiteConcrete, true, true);
-  const midRim = new THREE.Mesh(new THREE.TorusGeometry(3.62, 0.16, 12, 40), M.travertine);
-  midRim.rotation.x = Math.PI * 0.5;
-  midRim.position.y = 3.02;
-  group.add(midRim);
-  addCyl(group, 3.45, 3.45, 0.08, 36, 0, 3.0, 0, waterBrightMat, false, true);
+  // ── Tier 2 Sculpted Column & Mid Bowl (y = 6.7) ──────────────────────────
+  addCyl(group, 1.08, 1.48, 2.35, 32, 0, 5.18, 0, M.slatePlinth, true, true);
+  addCyl(group, 1.24, 1.24, 0.08, 32, 0, 4.95, 0, M.emerald, false, false);
+  addCyl(group, 2.85, 1.52, 0.56, 40, 0, 6.46, 0, M.whiteConcrete, true, true);
+  const tier2Rim = new THREE.Mesh(new THREE.TorusGeometry(2.82, 0.16, 14, 44), M.whiteConcrete);
+  tier2Rim.rotation.x = Math.PI * 0.5;
+  tier2Rim.position.y = 6.74;
+  group.add(tier2Rim);
+  const tier2Water = addCyl(group, 2.66, 2.66, 0.1, 40, 0, 6.72, 0, waterPoolMat, false, true);
 
-  // Translucent cascading waterfall curtain pouring from mid-tier bowl into main pool
+  // Waterfall curtain Tier 2 -> Tier 1 Bowl
   const cascadeMid = new THREE.Mesh(
-    new THREE.CylinderGeometry(3.52, 3.88, 2.15, 36, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xbef5ee,
-      transparent: true,
-      opacity: 0.34,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
+    new THREE.CylinderGeometry(2.92, 3.16, 2.68, 40, 1, true),
+    cascadeMidMat,
   );
-  cascadeMid.position.y = 1.92;
+  cascadeMid.position.y = 5.38;
+  cascadeMid.renderOrder = 3;
   group.add(cascadeMid);
 
-  // Tier 2 pedestal column -> Upper sculpted bowl (y = 4.55)
-  addCyl(group, 0.85, 1.15, 1.45, 24, 0, 3.72, 0, M.whiteConcrete, true, true);
-  addCyl(group, 2.15, 1.25, 0.42, 32, 0, 4.58, 0, M.whiteConcrete, true, true);
-  const topRim = new THREE.Mesh(new THREE.TorusGeometry(2.12, 0.12, 12, 36), M.travertine);
-  topRim.rotation.x = Math.PI * 0.5;
-  topRim.position.y = 4.78;
-  group.add(topRim);
-  addCyl(group, 1.98, 1.98, 0.08, 32, 0, 4.78, 0, waterBrightMat, false, true);
+  const foamMid = new THREE.Mesh(new THREE.TorusGeometry(3.16, 0.1, 10, 40), foamMat);
+  foamMid.rotation.x = Math.PI * 0.5;
+  foamMid.position.y = 4.07;
+  group.add(foamMid);
 
-  // Upper waterfall sheet pouring from upper bowl to mid bowl
+  // ── Tier 3 Sculpted Column & Upper Crown Bowl (y = 9.05) ─────────────────
+  addCyl(group, 0.68, 0.96, 1.95, 28, 0, 7.72, 0, M.slatePlinth, true, true);
+  addCyl(group, 1.68, 0.92, 0.44, 34, 0, 8.82, 0, M.whiteConcrete, true, true);
+  const tier3Rim = new THREE.Mesh(new THREE.TorusGeometry(1.66, 0.12, 12, 36), M.whiteConcrete);
+  tier3Rim.rotation.x = Math.PI * 0.5;
+  tier3Rim.position.y = 9.04;
+  group.add(tier3Rim);
+  const tier3Water = addCyl(group, 1.54, 1.54, 0.08, 34, 0, 9.02, 0, waterPoolMat, false, true);
+
+  // Waterfall curtain Tier 3 -> Tier 2 Bowl
   const cascadeTop = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.04, 2.28, 1.72, 32, 1, true),
-    new THREE.MeshBasicMaterial({
-      color: 0xd9f9f4,
-      transparent: true,
-      opacity: 0.38,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-    }),
+    new THREE.CylinderGeometry(1.74, 1.94, 2.24, 34, 1, true),
+    cascadeTopMat,
   );
-  cascadeTop.position.y = 3.92;
+  cascadeTop.position.y = 7.9;
+  cascadeTop.renderOrder = 4;
   group.add(cascadeTop);
 
-  // Central sculpted nozzle & sparkling vertical water plume + crown droplets
-  addCyl(group, 0.36, 0.54, 0.72, 20, 0, 5.14, 0, M.titanium, true, true);
+  const foamTop = new THREE.Mesh(new THREE.TorusGeometry(1.94, 0.08, 10, 34), foamMat);
+  foamTop.rotation.x = Math.PI * 0.5;
+  foamTop.position.y = 6.8;
+  group.add(foamTop);
+
+  // ── Tall Sparkling Central Spire Nozzle & Vertical Liquid Plume (y -> 12.6m) ──
+  addCyl(group, 0.28, 0.5, 0.95, 24, 0, 9.52, 0, M.titanium, true, true);
   const centralPlume = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.42, 0.14, 2.1, 18, 1, true),
-    waterSprayMat,
+    new THREE.CylinderGeometry(0.42, 0.15, 2.75, 24, 1, true),
+    plumeMat,
   );
-  centralPlume.position.y = 6.45;
+  centralPlume.position.y = 11.25;
+  centralPlume.renderOrder = 5;
   group.add(centralPlume);
 
-  const plumeCrown = new THREE.Mesh(
-    new THREE.SphereGeometry(0.68, 18, 14),
-    new THREE.MeshBasicMaterial({ color: 0xe6fffa, transparent: true, opacity: 0.65 }),
-  );
-  plumeCrown.scale.set(1.25, 0.55, 1.25);
-  plumeCrown.position.y = 7.45;
+  const plumeCrown = new THREE.Mesh(new THREE.SphereGeometry(0.68, 20, 16), foamMat);
+  plumeCrown.scale.set(1.22, 0.56, 1.22);
+  plumeCrown.position.y = 12.62;
   group.add(plumeCrown);
 
-  // 12 graceful arched outer water jets curving from basin perimeter toward the center
-  const jetArcs = [];
+  // ── 12 Tall Graceful Arched Outer Liquid Jets + Flowing Droplets ─────────
+  const dropletGeo = new THREE.SphereGeometry(0.115, 10, 8);
+  const arcDroplets = [];
   for (let i = 0; i < 12; i++) {
     const ang = (i / 12) * Math.PI * 2;
-    const jx = Math.cos(ang) * 5.25;
-    const jz = Math.sin(ang) * 5.25;
-    addCyl(group, 0.12, 0.16, 0.24, 10, jx, 0.86, jz, M.darkSteel, false, false);
+    const jx = Math.cos(ang) * 5.65;
+    const jz = Math.sin(ang) * 5.65;
+    addCyl(group, 0.13, 0.18, 0.28, 12, jx, 1.0, jz, M.darkSteel, false, false);
 
     const curve = new THREE.QuadraticBezierCurve3(
-      new THREE.Vector3(jx, 0.94, jz),
-      new THREE.Vector3(Math.cos(ang) * 4.1, 2.75, Math.sin(ang) * 4.1),
-      new THREE.Vector3(Math.cos(ang) * 2.55, 0.85, Math.sin(ang) * 2.55),
+      new THREE.Vector3(jx, 1.12, jz),
+      new THREE.Vector3(Math.cos(ang) * 4.55, 4.45, Math.sin(ang) * 4.55),
+      new THREE.Vector3(Math.cos(ang) * 3.15, 3.96, Math.sin(ang) * 3.15),
     );
-    const arcGeo = new THREE.TubeGeometry(curve, 14, 0.065, 6, false);
-    const arcMesh = new THREE.Mesh(arcGeo, waterSprayMat);
+    const arcGeo = new THREE.TubeGeometry(curve, 20, 0.072, 8, false);
+    const arcMesh = new THREE.Mesh(arcGeo, jetStreamMat);
     group.add(arcMesh);
-    jetArcs.push(arcMesh);
+
+    for (let d = 0; d < 2; d++) {
+      const drop = new THREE.Mesh(dropletGeo, dropletMat);
+      group.add(drop);
+      arcDroplets.push({ mesh: drop, curve, offset: (i * 0.13 + d * 0.5) % 1 });
+    }
   }
 
-  // Crisp corporate "VAXUR // HQ" plaque mounted neatly on South & North basin pedestals
-  addBox(group, 4.2, 0.86, 0.24, 0, 1.05, 6.72, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR // HQ", "FUENTE CENTRAL", 4.04, 0.76, 0, 1.05, 6.86, 0);
-  addBox(group, 4.2, 0.86, 0.24, 0, 1.05, -6.72, M.darkSteel, true, true);
-  addSignPlaque(group, "VAXUR // HQ", "FUENTE CENTRAL", 4.04, 0.76, 0, 1.05, -6.86, Math.PI);
+  // Sparkling crown droplets arcing from top plume (y = 12.5 -> y = 9.05)
+  const crownDrops = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = (i / 10) * Math.PI * 2;
+    const drop = new THREE.Mesh(dropletGeo, dropletMat);
+    group.add(drop);
+    crownDrops.push({ mesh: drop, ang, phase: i * 0.1 });
+  }
 
+  const tmpPt = new THREE.Vector3();
   group.userData.animate = (t) => {
     const time = Number(t) || 0;
-    const sA = 1 + ((time * 0.48) % 1) * 1.42;
-    rippleA.scale.setScalar(sA);
-    rippleA.material.opacity = Math.max(0, 0.62 * (1 - ((time * 0.48) % 1)));
-    const sB = 1 + (((time * 0.48 + 0.5) % 1) * 1.12);
-    rippleB.scale.setScalar(sB);
-    rippleB.material.opacity = Math.max(0, 0.48 * (1 - ((time * 0.48 + 0.5) % 1)));
-    waterDisc.position.y = 0.76 + Math.sin(time * 2.4) * 0.018;
-    const plumePulse = 1 + Math.sin(time * 5.2) * 0.08;
+    // Continuous flowing liquid UV scroll (downward waterfalls, upward central plume)
+    flowTexLow.offset.y = (time * 1.15) % 1;
+    flowTexMid.offset.y = (time * 1.28) % 1;
+    flowTexTop.offset.y = (time * 1.42) % 1;
+    flowTexPlume.offset.y = -(time * 1.95) % 1;
+
+    // Gentle pool rotation (no vertical jitter -> zero z-fighting!)
+    waterDisc.rotation.y = time * 0.14;
+    tier1Water.rotation.y = -time * 0.2;
+    tier2Water.rotation.y = time * 0.26;
+    tier3Water.rotation.y = -time * 0.34;
+
+    // Plume & foam pulse
+    const plumePulse = 1 + Math.sin(time * 5.2) * 0.06;
     centralPlume.scale.set(1, plumePulse, 1);
-    plumeCrown.position.y = 7.42 + Math.sin(time * 5.2) * 0.14;
-    plumeCrown.scale.set(1.25 + Math.sin(time * 4.1) * 0.08, 0.55, 1.25 + Math.cos(time * 4.1) * 0.08);
-    cascadeMid.material.opacity = 0.3 + Math.sin(time * 6.0) * 0.05;
-    cascadeTop.material.opacity = 0.34 + Math.cos(time * 6.5) * 0.05;
+    plumeCrown.position.y = 12.6 + Math.sin(time * 5.2) * 0.14;
+    plumeCrown.scale.set(
+      1.22 + Math.sin(time * 4.1) * 0.08,
+      0.56 + Math.cos(time * 4.5) * 0.04,
+      1.22 + Math.cos(time * 4.1) * 0.08,
+    );
+    foamLow.scale.setScalar(1 + Math.sin(time * 4.6) * 0.015);
+    foamMid.scale.setScalar(1 + Math.cos(time * 5.1) * 0.018);
+    foamTop.scale.setScalar(1 + Math.sin(time * 5.6) * 0.02);
+
+    // Animated droplets flying along all 12 arched liquid streams
+    for (let i = 0; i < arcDroplets.length; i++) {
+      const ad = arcDroplets[i];
+      const u = (time * 0.78 + ad.offset) % 1;
+      ad.curve.getPoint(u, tmpPt);
+      ad.mesh.position.copy(tmpPt);
+      ad.mesh.scale.setScalar(0.75 + Math.sin(u * Math.PI) * 0.5);
+    }
+
+    // Sparkling droplets arching from top plume down into the crown bowl
+    for (let i = 0; i < crownDrops.length; i++) {
+      const cd = crownDrops[i];
+      const u = (time * 0.92 + cd.phase) % 1;
+      const r = 0.22 + u * 1.18;
+      const y = 12.55 + Math.sin(u * Math.PI) * 0.95 - u * u * 3.45;
+      cd.mesh.position.set(
+        Math.cos(cd.ang + time * 0.3) * r,
+        Math.max(9.08, y),
+        Math.sin(cd.ang + time * 0.3) * r,
+      );
+      cd.mesh.scale.setScalar(0.65 + Math.sin(u * Math.PI) * 0.5);
+    }
   };
 
   return group;
@@ -1236,8 +1447,7 @@ export function buildCorporateArchitectureGroup(creation) {
   if (!creation || !creation.id) return null;
   const id = String(creation.id);
 
-  // Keep the original pixelated neon-emerald glowing voxel fountain blueprint
-  if (id === "c-vaxur-central-fountain") return null;
+  if (id === "c-vaxur-central-fountain") return buildCorporateCentralFountain();
   if (id === "c-vaxur-studio") return buildCorporateStudioHQ();
   if (id === "c-vaxur-ai") return buildCorporateAiHub();
   if (id === "c-vaxur-innova") return buildCorporateInnovaHQ();
@@ -1258,39 +1468,56 @@ export function buildSmoothCorporateTreeGroup(variant = 0) {
   const M = getCorporateMaterials();
   const g = new THREE.Group();
 
-  // Smooth tapered timber trunk
-  const trunkH = 2.0 + (variant % 3) * 0.35;
-  addCyl(g, 0.16, 0.26, trunkH, 10, 0, trunkH * 0.5, 0, M.wood, true, true);
+  // Smooth tapered warm timber trunk with subtle grounded root flare
+  const trunkH = 2.15 + (variant % 3) * 0.35;
+  addCyl(g, 0.18, 0.32, trunkH, 12, 0, trunkH * 0.5, 0, M.wood, true, true);
+  addCyl(g, 0.28, 0.44, 0.36, 12, 0, 0.18, 0, M.wood, false, true);
 
   if (variant % 3 === 1) {
-    // Sleek sculpted architectural cypress
-    const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.15, 3.8, 12), M.foliageC);
-    c1.position.y = trunkH + 1.5;
+    // Layered sunlit architectural cypress (3 bright distinct cones)
+    const c1 = new THREE.Mesh(new THREE.ConeGeometry(1.32, 3.2, 14), M.foliageC);
+    c1.position.y = trunkH + 1.15;
     c1.castShadow = true;
     c1.receiveShadow = true;
     g.add(c1);
-    const c2 = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.8, 12), M.foliageA);
-    c2.position.y = trunkH + 2.6;
+
+    const c2 = new THREE.Mesh(new THREE.ConeGeometry(1.04, 2.75, 14), M.foliageA);
+    c2.position.y = trunkH + 2.35;
     c2.castShadow = true;
+    c2.receiveShadow = true;
     g.add(c2);
+
+    const c3 = new THREE.Mesh(new THREE.ConeGeometry(0.68, 2.0, 14), M.foliageB);
+    c3.position.y = trunkH + 3.45;
+    c3.castShadow = true;
+    g.add(c3);
   } else {
-    // Sculpted rounded modern architectural canopy tree
-    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(1.42, 2), variant === 0 ? M.foliageA : M.foliageB);
-    main.scale.set(1.06, 0.88, 1.06);
-    main.position.y = trunkH + 1.05;
-    main.castShadow = true;
-    main.receiveShadow = true;
-    g.add(main);
+    // Rich multi-cloud sunlit modern campus tree canopy (bright & readable)
+    const base = new THREE.Mesh(new THREE.IcosahedronGeometry(1.48, 2), M.foliageA);
+    base.scale.set(1.12, 0.84, 1.12);
+    base.position.y = trunkH + 0.95;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    g.add(base);
 
-    const side = new THREE.Mesh(new THREE.IcosahedronGeometry(0.92, 2), M.foliageB);
-    side.position.set(0.68, trunkH + 0.65, 0.32);
-    side.castShadow = true;
-    g.add(side);
+    const sideA = new THREE.Mesh(new THREE.IcosahedronGeometry(1.06, 2), M.foliageB);
+    sideA.scale.set(1.08, 0.88, 1.04);
+    sideA.position.set(0.84, trunkH + 0.72, 0.42);
+    sideA.castShadow = true;
+    sideA.receiveShadow = true;
+    g.add(sideA);
 
-    const top = new THREE.Mesh(new THREE.IcosahedronGeometry(0.84, 2), M.foliageC);
-    top.position.set(-0.48, trunkH + 1.45, -0.28);
-    top.castShadow = true;
-    g.add(top);
+    const sideB = new THREE.Mesh(new THREE.IcosahedronGeometry(0.98, 2), M.foliageC);
+    sideB.scale.set(1.05, 0.86, 1.05);
+    sideB.position.set(-0.78, trunkH + 0.68, -0.34);
+    sideB.castShadow = true;
+    g.add(sideB);
+
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(0.96, 2), M.foliageB);
+    crown.scale.set(1.1, 0.82, 1.1);
+    crown.position.set(0.08, trunkH + 1.62, -0.08);
+    crown.castShadow = true;
+    g.add(crown);
   }
 
   return g;
@@ -1301,15 +1528,15 @@ export function buildSmoothCorporateBushGroup(variant = 0) {
   const g = new THREE.Group();
   const mat = variant === 0 ? M.foliageA : variant === 1 ? M.foliageB : M.foliageC;
 
-  const s1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.68, 2), mat);
-  s1.scale.set(1.25, 0.72, 1.1);
-  s1.position.y = 0.42;
+  const s1 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.76, 2), mat);
+  s1.scale.set(1.26, 0.74, 1.12);
+  s1.position.y = 0.44;
   s1.castShadow = true;
   s1.receiveShadow = true;
   g.add(s1);
 
-  const s2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.46, 2), M.foliageB);
-  s2.position.set(0.48, 0.32, 0.24);
+  const s2 = new THREE.Mesh(new THREE.IcosahedronGeometry(0.54, 2), M.foliageB);
+  s2.position.set(0.52, 0.36, 0.24);
   s2.castShadow = true;
   g.add(s2);
 

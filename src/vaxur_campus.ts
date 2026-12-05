@@ -1059,6 +1059,17 @@ export function applyVaxurLandTransformation(state: {
       continue;
     }
 
+    if (c.id === "c-mvsrthgc-5fc49b") {
+      const linearName = "Estación GitHub";
+      const linearDesc =
+        "Estación orbital GitHub · Repositorios, issues, PRs y commits reales del equipo (solo Workers y Admins).";
+      if (c.name !== linearName || c.description !== linearDesc) {
+        c.name = linearName;
+        c.description = linearDesc;
+        changed = true;
+      }
+    }
+
     if (
       Math.hypot(c.x - tx, c.z - tz) > 0.25 ||
       Math.abs((c.yaw || 0) - inwardYaw) > 0.05

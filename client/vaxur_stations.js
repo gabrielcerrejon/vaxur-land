@@ -337,7 +337,7 @@ export function createVaxurStationController({
 
         return `
           <div class="vx-station-head">
-            <div class="vx-kicker">01 · Presencia</div>
+            <div class="vx-kicker">Presencia</div>
             <h2 class="vx-title">Arquitectura Web, Google Maps, Identidad Visual, Fotografía &amp; Vídeo</h2>
             <p class="vx-lead">Base visible y memorable de tu marca digital. Selecciona cada disciplina para inspeccionar su impacto y simula la cobertura de presencia local.</p>
           </div>
@@ -391,7 +391,7 @@ export function createVaxurStationController({
 
         return `
           <div class="vx-station-head">
-            <div class="vx-kicker">02 · Conversión</div>
+            <div class="vx-kicker">Conversión</div>
             <h2 class="vx-title">Reservas Automáticas, Pagos Online, Chatbots IA &amp; Funnels de Venta</h2>
             <p class="vx-lead">Convierte visitas en reservas confirmadas y pagos sin fricción mediante automatización comercial y asistentes IA.</p>
           </div>
@@ -472,7 +472,7 @@ export function createVaxurStationController({
 
         return `
           <div class="vx-station-head">
-            <div class="vx-kicker">03 · Fidelización</div>
+            <div class="vx-kicker">Fidelización</div>
             <h2 class="vx-title">Displays NFC Locales, Email Marketing, Feedback Privado &amp; Membresías</h2>
             <p class="vx-lead">Transforma clientes puntuales en comunidad recurrente conectando el espacio físico con automatización inteligente.</p>
           </div>
@@ -527,7 +527,7 @@ export function createVaxurStationController({
 
         return `
           <div class="vx-station-head">
-            <div class="vx-kicker">04 · Optimización</div>
+            <div class="vx-kicker">Optimización</div>
             <h2 class="vx-title">Analista Operativo IA, Auditoría de Velocidad, Continuidad &amp; Flujos</h2>
             <p class="vx-lead">Mejora continua de tiempos de carga, resiliencia operativa y automatización de procesos internos supervisados por IA.</p>
           </div>
@@ -881,8 +881,8 @@ export function createVaxurStationController({
   }
 
   function renderBackButton() {
-    const label = historyStack.length > 0 ? "Atrás" : "Atrás";
-    return `<button type="button" class="vx-back-btn" data-act="back" aria-label="Volver atrás">← ${label}</button>`;
+    if (historyStack.length === 0) return "";
+    return `<button type="button" class="vx-back-btn" data-act="back" aria-label="Volver atrás">← Atrás</button>`;
   }
 
   function renderFountainPortal() {
@@ -931,18 +931,17 @@ export function createVaxurStationController({
           <div class="vx-topbar-left">
             ${renderBackButton()}
             <div class="vx-portal-brand">
-              <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-              <span>VAXUR · PORTAL OFICIAL</span>
+              <span>VAXUR · Portal</span>
             </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar portal">Cerrar</button>
         </header>
         <div class="vx-station-body">
           <div class="vx-portal-hero">
-            <div class="vx-kicker">INNOVACIÓN · DESARROLLO · FUTURO</div>
+            <div class="vx-kicker">Innovación · Desarrollo · Futuro</div>
             <h2 class="vx-portal-headline">Cuatro divisiones. <em>Un solo objetivo.</em></h2>
             <p class="vx-lead">
-              Has activado la Gran Fuente Corporativa en el corazón de VAXUR HQ. Accede directamente a <strong>vaxur.es</strong> o entra en cualquiera de los cuatro pilares del campus.
+              Has activado la Gran Fuente Corporativa en el corazón de VAXUR HQ. Accede directamente a <strong>vaxur.es</strong> o explora cualquiera de los cuatro pilares del campus.
             </p>
             <div class="vx-action-row">
               <a
@@ -953,7 +952,6 @@ export function createVaxurStationController({
               >
                 Visitar vaxur.es ↗
               </a>
-              <button type="button" class="vx-btn" data-act="close">Seguir explorando el campus</button>
             </div>
           </div>
 
@@ -962,14 +960,11 @@ export function createVaxurStationController({
               .map(
                 (d) => `
               <div class="vx-portal-div">
-                <span class="vx-portal-num vx-mono">${d.num}</span>
-                <strong class="vx-portal-div-title">${d.title}</strong>
-                <span class="vx-portal-div-desc">${d.desc}</span>
-                <div class="vx-portal-div-actions">
-                  <button type="button" class="vx-mini-btn" data-act="enter-pillar" data-val="${d.id}">Entrar 3D (E)</button>
-                  <button type="button" class="vx-mini-btn" data-act="open-pillar-portal" data-val="${d.id}">Ver sección</button>
-                  <a href="${d.webUrl}" target="_blank" rel="noopener noreferrer" class="vx-portal-div-cta">${d.cta} web ↗</a>
+                <div class="vx-portal-div-head">
+                  <strong class="vx-portal-div-title">${d.title}</strong>
+                  <button type="button" class="vx-mini-btn vx-portal-div-btn" data-act="open-pillar-portal" data-val="${d.id}">Ver sección</button>
                 </div>
+                <span class="vx-portal-div-desc">${d.desc}</span>
               </div>`,
               )
               .join("")}
@@ -992,8 +987,7 @@ export function createVaxurStationController({
           <div class="vx-topbar-left">
             ${renderBackButton()}
             <div class="vx-portal-brand">
-              <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-              <span>${pillar.name.toUpperCase()}</span>
+              <span>${pillar.name}</span>
             </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar">Cerrar</button>
@@ -1007,7 +1001,7 @@ export function createVaxurStationController({
           <div class="vx-choice-grid">
             <button type="button" class="vx-choice-btn is-primary" data-act="enter-pillar" data-val="${currentBuildingId}">
               <strong>Entrar al edificio</strong>
-              <span>Acceder a la zona /${PILLAR_SLUG_BY_ID[currentBuildingId] || "campus"}</span>
+              <span>Acceder a la oficina 3D</span>
             </button>
             <a
               href="${pillar.webUrl}"
@@ -1039,20 +1033,16 @@ export function createVaxurStationController({
           <div class="vx-topbar-left">
             ${renderBackButton()}
             <div class="vx-portal-brand">
-              <img src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" class="vx-portal-logo" />
-              <span>${title.toUpperCase()}</span>
+              <span>${title}</span>
             </div>
           </div>
           <button type="button" class="vx-close-btn" data-act="close" aria-label="Cerrar parcela">Cerrar</button>
         </header>
         <div class="vx-station-body vx-choice-body">
           <div class="vx-choice-head">
-            <div class="vx-kicker">PARCELA RESERVADA</div>
+            <div class="vx-kicker">Parcela reservada</div>
             <h2 class="vx-title">${title}</h2>
             <p class="vx-lead">Espacio reservado para futuras incorporaciones de VAXUR HQ.</p>
-          </div>
-          <div class="vx-action-row">
-            <button type="button" class="vx-btn is-primary" data-act="back">← Volver al campus</button>
           </div>
         </div>
       </div>

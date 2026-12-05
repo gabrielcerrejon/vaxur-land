@@ -1298,6 +1298,8 @@ export function createInteriorAndTransitSystem({
   getCreationEntities,
   getWorld,
   resolveExteriorWalkPosition,
+  canAccessRestrictedCampus,
+  canSitAtSeat,
 } = {}) {
   const safeResolveExterior =
     typeof resolveExteriorWalkPosition === "function"
@@ -1887,6 +1889,17 @@ export function createInteriorAndTransitSystem({
     if (!seatTarget || !Number.isFinite(seatTarget.x) || !Number.isFinite(seatTarget.z)) {
       return { ok: false, pose: null };
     }
+    if (typeof canSitAtSeat === "function") {
+      const seatCheck = canSitAtSeat(seatTarget);
+      if (seatCheck && seatCheck.allowed === false) {
+        return {
+          ok: false,
+          blocked: true,
+          reason: seatCheck.reason || "No puedes sentarte en este puesto de trabajo.",
+          pose: null,
+        };
+      }
+    }
     ridingState = null;
     const isInterior = Boolean(seatTarget.isInterior);
     const sx = Number(seatTarget.x);
@@ -1898,6 +1911,7 @@ export function createInteriorAndTransitSystem({
     seatState = {
       id: seatTarget.id || "seat",
       deskId: seatTarget.deskId || null,
+      isWorkDesk: Boolean(seatTarget.isWorkDesk),
       officeId: seatTarget.officeId || (isInterior && activeRoom ? activeRoom.roomId : null),
       deskLabel: seatTarget.deskLabel || "",
       sectorLabel: seatTarget.sectorLabel || "",
@@ -2136,20 +2150,23 @@ export function createInteriorAndTransitSystem({
         }
       }
 
-      // Check interactive room hotspots (work desks + station consoles)
+      // Check interactive room hotspots (work desks, NPC guides, + station consoles)
       for (const hs of activeRoom.hotspots) {
         const dx = hs.x - lx;
         const dy = (hs.y ?? 1.0) - eyeLocalY;
         const dz = hs.z - lz;
         const d2 = Math.hypot(dx, dz);
-        if (d2 > 3.15) continue;
+        const maxDist = hs.kind === "talk_npc" ? 3.8 : 3.15;
+        if (d2 > maxDist) continue;
         const dot2 = d2 > 1e-4 ? (dx * fwdX + dz * fwdZ) / d2 : 1;
         const d3 = Math.hypot(dx, dy, dz) || 1;
         const dot3 = (dx * look3X + dy * look3Y + dz * look3Z) / d3;
 
-        if (fpActive && dot2 < 0.24 && !(d2 < 1.35 && dot2 > -0.15)) continue;
-        if (!fpActive && d2 > 2.45 && dot2 < 0.05) continue;
-        const score = d2 * (1.35 - 0.58 * Math.max(0, dot3));
+        if (hs.kind !== "talk_npc") {
+          if (fpActive && dot2 < 0.24 && !(d2 < 1.35 && dot2 > -0.15)) continue;
+          if (!fpActive && d2 > 2.45 && dot2 < 0.05) continue;
+        }
+        const score = d2 * (hs.kind === "talk_npc" ? 0.92 : 1.35 - 0.58 * Math.max(0, dot3));
         if (score < bestScore) {
           bestScore = score;
           best = {
@@ -2157,11 +2174,21 @@ export function createInteriorAndTransitSystem({
             id: `${activeRoom.roomId}:${hs.id}`,
             label: hs.label,
             keyHint: "E",
+            npc: hs.npc || null,
             execute: () => {
               if (hs.kind === "sit" && hs.seatTarget) {
                 return sitAt(hs.seatTarget);
               }
               hs.onTrigger?.();
+              if (hs.kind === "talk_npc") {
+                return {
+                  ok: true,
+                  kind: "talk_npc",
+                  npc: hs.npc || null,
+                  id: hs.id,
+                  label: hs.label,
+                };
+              }
               if (hs.kind === "station_panel") {
                 return {
                   ok: true,
@@ -2261,8 +2288,12 @@ export function createInteriorAndTransitSystem({
       const score = Math.max(0.18, effDist) * (1.28 - 0.45 * Math.max(dotDoor, dotCenter, 0));
       if (score < bestBldScore) {
         bestBldScore = score;
+        const canEnterRestricted =
+          typeof canAccessRestrictedCampus === "function" ? canAccessRestrictedCampus() : true;
         const label = isVaxurPillar
-          ? `Entrar a ${ent.data.name}`
+          ? canEnterRestricted
+            ? `Entrar a ${ent.data.name}`
+            : `${ent.data.name} (Solo Workers)`
           : `Enter ${shortenActionNoun(ent.data.name, "Building", 2)}`;
         bestBuilding = {
           kind: "enter_building",
@@ -2275,39 +2306,52 @@ export function createInteriorAndTransitSystem({
     }
     if (bestBuilding) return bestBuilding;
 
-    // 4b-bis. Central Emerald Fountain -> Portal vaxur.es & 8 Illuminated VAXUR Project Plots
+    // 4b-bis. Central Emerald Fountain -> Portal vaxur.es, Estación Linear, & 8 VAXUR Project Plots
     let bestVaxurLandmark = null;
     let bestVaxurScore = Infinity;
+    const canEnterRestricted =
+      typeof canAccessRestrictedCampus === "function" ? canAccessRestrictedCampus() : true;
     for (const ent of iterEntities()) {
       const eid = String(ent?.id || "");
       const isFountain = eid === "c-vaxur-central-fountain";
+      const isLinearStation = eid === "c-mvsrthgc-5fc49b";
       const isPlot = eid.startsWith("c-vaxur-project-plot-");
-      if (!isFountain && !isPlot) continue;
+      if (!isFountain && !isLinearStation && !isPlot) continue;
       const dx = ent.x - wx;
       const dz = ent.z - wz;
       const rawDist = Math.hypot(dx, dz);
-      const maxDist = isFountain ? 13.8 : 8.8;
+      const maxDist = isLinearStation ? 28.0 : isFountain ? 13.8 : 8.8;
       if (rawDist >= maxDist) continue;
       const dot = rawDist > 1e-4 ? (dx * fwdX + dz * fwdZ) / rawDist : 1;
-      if (dot < 0.15 && rawDist > (isFountain ? 10.2 : 5.2)) continue;
+      if (!isLinearStation && dot < 0.15 && rawDist > (isFountain ? 10.2 : 5.2)) continue;
       const score = rawDist * (1.22 - 0.42 * Math.max(0, dot));
       if (score < bestVaxurScore) {
         bestVaxurScore = score;
-        bestVaxurLandmark = isFountain
+        bestVaxurLandmark = isLinearStation
           ? {
-              kind: "vaxur_fountain",
+              kind: "linear_station",
               id: eid,
-              label: "Abrir portal vaxur.es",
+              label: canEnterRestricted
+                ? "Abrir Estación GitHub"
+                : "Estación GitHub (Solo Workers)",
               keyHint: "E",
-              execute: () => ({ ok: true, kind: "vaxur_fountain" }),
+              execute: () => ({ ok: true, kind: "linear_station" }),
             }
-          : {
-              kind: "vaxur_project_plot",
-              id: eid,
-              label: `Inaugurar en ${ent.data?.name || "Parcela VAXUR"}`,
-              keyHint: "E",
-              execute: () => ({ ok: true, kind: "vaxur_project_plot", creation: ent.data }),
-            };
+          : isFountain
+            ? {
+                kind: "vaxur_fountain",
+                id: eid,
+                label: "Abrir portal vaxur.es",
+                keyHint: "E",
+                execute: () => ({ ok: true, kind: "vaxur_fountain" }),
+              }
+            : {
+                kind: "vaxur_project_plot",
+                id: eid,
+                label: `Inaugurar en ${ent.data?.name || "Parcela VAXUR"}`,
+                keyHint: "E",
+                execute: () => ({ ok: true, kind: "vaxur_project_plot", creation: ent.data }),
+              };
       }
     }
     if (bestVaxurLandmark) return bestVaxurLandmark;
@@ -2399,9 +2443,9 @@ export function createInteriorAndTransitSystem({
       }
     }
 
-    // Animate active interior room props only when inside
+    // Animate active interior room props & static NPCs only when inside
     if (activeRoom) {
-      activeRoom.step(dt, lastSimTime);
+      activeRoom.step(dt, lastSimTime, inputState?.playerLocal || null);
     } else {
       doorSyncCooldown -= dt;
       if (doorSyncCooldown <= 0) {
@@ -2438,6 +2482,14 @@ export function createInteriorAndTransitSystem({
     }
   }
 
+  function getActiveRoomNpcs() {
+    return activeRoom && Array.isArray(activeRoom.npcs) ? activeRoom.npcs : [];
+  }
+
+  function getActiveRoomDestinations() {
+    return activeRoom && Array.isArray(activeRoom.rooms) ? activeRoom.rooms : [];
+  }
+
   return {
     // A. Building Interiors
     enterBuilding,
@@ -2450,6 +2502,8 @@ export function createInteriorAndTransitSystem({
     getInteriorFloorHeight,
     triggerActiveRoomPulse,
     setActiveRoomCutaway,
+    getActiveRoomNpcs,
+    getActiveRoomDestinations,
     invalidateRoom,
 
     // B. Rideable Transit & Vehicles

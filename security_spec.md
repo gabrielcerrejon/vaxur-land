@@ -7,6 +7,7 @@
 4. **Immutable Ownership & Temporal Integrity**: `uid` must equal `request.auth.uid` and `userId`, `createdAt == request.time` on creation and immutable on update, `updatedAt == request.time` on every write.
 5. **Anti-Spoofing & Progression Guard**: Initial user profiles must start at `level == 1` and `xp == 0`. Subsequent progression updates are strictly bounded (`xp` delta `<= 250`, `level` delta `<= 1`) and isolated in a dedicated action branch.
 6. **Zero Shadow Fields & Bounded Strings**: Every document and nested `appearance` map is checked with `hasAll()` + `hasOnly()`, and every string enforces explicit `.size()` bounds.
+7. **Strict Worker/Admin RBAC**: Only users with `userRoles/{uid}.role in ['worker', 'admin']` (or the super-admin) may read/write office collections (`workTasks`, `workSessions`, `voiceSignals`, non-global `roomMessages`) or VAXUR Meet collections (`meetingRooms`, `meetingRequests`, `meetingParticipants`, `meetingSignals`, `meetingMessages`). Visitors (`role == 'user'`) are strictly limited to exterior public spaces and global chat.
 
 ## 2. The "Dirty Dozen" Attack Payloads
 1. **Unauthenticated Read** (`GET /users/alice` with `auth == null`) -> `PERMISSION_DENIED`
@@ -21,3 +22,5 @@
 10. **Client-Forged updatedAt** (`UPDATE /users/alice` with backdated `updatedAt`) -> `PERMISSION_DENIED`
 11. **Resource Exhaustion / String Poisoning** (`UPDATE /users/alice` with 50KB `bio` or oversized `userId`) -> `PERMISSION_DENIED`
 12. **Public Profile Scraping & Hijack** (`LIST /publicProfiles` without owner filter or `UPDATE /publicProfiles/bob` as `alice`) -> `PERMISSION_DENIED`
+13. **Visitor Office/Meet Intrusion** (`READ/WRITE /workTasks`, `/workSessions`, `/meetingRooms`, or office `/roomMessages` as `role == 'user'`) -> `PERMISSION_DENIED`
+14. **Self Role Escalation** (`WRITE /userRoles/alice` setting `role: 'worker'` or `'admin'` as non-admin) -> `PERMISSION_DENIED`

@@ -8,6 +8,7 @@ import {
   addTaskTrackedSeconds,
   buildPairId,
   cancelFriendRequest,
+  getAuthIdToken,
   removeFriendship,
   respondFriendRequest,
   sendDirectChatMessage,
@@ -57,6 +58,9 @@ export function createWorkspaceUI({
   friendsBadgeEl,
   deskPanelEl,
   getMyProfile,
+  getLinearOverview,
+  onRefreshLinear,
+  onOpenLinearStation,
   voiceManager,
   onJoinOffice,
   onStandUp,
@@ -87,41 +91,53 @@ export function createWorkspaceUI({
   let currentOfficeId = null;
   let currentSeat = null; // { deskId, officeId, deskLabel, sectorLabel }
   let officeTasks = [];
-  let activeTask = null; // { id, externalKey, title, source, repo, githubUrl, linearUrl }
+  let activeTask = null; // { id, externalKey, title, source, repo, githubUrl, linearId, linearUrl }
   let activeSessionId = null;
   let sessionStartedAtMs = 0;
   let lastFlushedSec = 0;
   let timerInterval = null;
   let flushInterval = null;
 
-  // GitHub / Linear Proxy Tab State
-  let deskTab = "firestore"; // "firestore" | "github" | "linear"
-  let integrationsStatus = { githubConfigured: false, linearConfigured: false, defaultGithubRepo: "" };
-  let githubRepoInput = "";
-  let linearTeamInput = "";
-  let externalLoading = false;
-  let externalError = "";
-  let githubIssues = [];
-  let linearIssues = [];
+  // PC Workstation (GitHub Real API) State
+  let deskTab = "code"; // "code" | "issues"
+  let ghIssueBusyId = "";
+  let ghCommentDraft = "";
+  let ghCommentBusy = false;
 
-  // Load integration capabilities once
-  void (async () => {
-    try {
-      const res = await fetch("/api/integrations/status", { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.ok) {
-          integrationsStatus = data;
-          const defRepo = data.defaultRepo || data.defaultGithubRepo || "";
-          if (defRepo && !githubRepoInput) {
-            githubRepoInput = defRepo;
-          }
-        }
-      }
-    } catch {
-      // Non-fatal
+  let githubConfigured = false;
+  let githubRepos = [];
+  let githubReposLoaded = false;
+  let githubSelectedRepo = "";
+  let githubBranch = "";
+  let githubDir = "";
+  let githubOverview = null; // { branches, commits, pulls, issues, files }
+  let githubLoading = false;
+  let githubError = "";
+
+  let githubFilePath = "";
+  let githubFileSha = "";
+  let githubFileContent = "";
+  let githubFileHtmlUrl = "";
+  let githubFileLoading = false;
+  let githubCommitMessage = "";
+  let githubLinkIssue = true;
+  let githubPublishing = false;
+  let githubLastCommitUrl = "";
+
+  async function authedApiFetch(url, options = {}) {
+    const token = await getAuthIdToken();
+    if (!token) {
+      return { ok: false, status: 401, data: { ok: false, error: "Inicia sesión para conectar el PC." } };
     }
-  })();
+    const headers = {
+      ...(options.headers || {}),
+      Authorization: `Bearer ${token}`,
+      "x-meadow-client": "1",
+    };
+    const res = await fetch(url, { ...options, headers, cache: "no-store" });
+    const data = await res.json().catch(() => ({ ok: false, error: "Respuesta inválida del servidor." }));
+    return { ok: res.ok, status: res.status, data };
+  }
 
   // ── 1. Compact Collapsible Liquid Glass Office Voice Dock ──────────────────
   let voiceDockCollapsed =
@@ -880,29 +896,34 @@ export function createWorkspaceUI({
       stopTimerLoops();
     }
 
-    // Ensure task exists in Firestore so cumulative time is tracked across team
     const savedTask =
       (await upsertWorkTask({
         taskId: taskObj.id || "",
         officeId: currentSeat.officeId,
         deskId: currentSeat.deskId,
-        source: taskObj.source || "firestore",
+        source: taskObj.source || "github",
         externalKey: taskObj.externalKey || "",
         title: taskObj.title,
         repo: taskObj.repo || "",
         githubUrl: taskObj.githubUrl || "",
-        linearUrl: taskObj.linearUrl || "",
+        linearId: "",
+        linearUrl: "",
         status: "in_progress",
       })) || taskObj;
 
-    activeTask = savedTask;
+    activeTask = {
+      ...savedTask,
+      repo: taskObj.repo || savedTask.repo || "",
+      githubIssueNumber: Number(taskObj.githubIssueNumber || 0) || 0,
+      githubUrl: taskObj.githubUrl || savedTask.githubUrl || "",
+    };
     const sess = await startWorkSession({
       officeId: currentSeat.officeId,
       deskId: currentSeat.deskId,
       taskId: savedTask.id,
-      taskKey: savedTask.externalKey || "VXR",
+      taskKey: savedTask.externalKey || "GH",
       taskTitle: savedTask.title,
-      source: savedTask.source || "firestore",
+      source: savedTask.source || "github",
     });
 
     activeSessionId = sess?.id || null;
@@ -918,7 +939,7 @@ export function createWorkspaceUI({
         activeTaskId: savedTask.id,
         activeTaskKey: savedTask.externalKey || "",
         activeTaskTitle: savedTask.title,
-        activeTaskSource: savedTask.source || "firestore",
+        activeTaskSource: savedTask.source || "linear",
         workingSinceMs: sessionStartedAtMs,
       });
     }
@@ -943,48 +964,209 @@ export function createWorkspaceUI({
       void flushActiveSession(false);
     }, 60_000);
 
-    onToast?.(`Registrando tiempo en ${savedTask.externalKey || savedTask.title}`);
+    onToast?.(`Registrando horas en ${savedTask.externalKey || savedTask.title}`);
     renderDeskPanel();
     renderVoiceDock();
   }
 
-  async function fetchExternalIssues(provider) {
-    externalLoading = true;
-    externalError = "";
+  async function loadGithubRepos() {
+    githubLoading = true;
+    githubError = "";
     renderDeskPanel();
     try {
-      const endpoint =
-        provider === "github"
-          ? `/api/integrations/github?repo=${encodeURIComponent(githubRepoInput.trim())}`
-          : `/api/integrations/linear?team=${encodeURIComponent(linearTeamInput.trim())}`;
-      const res = await fetch(endpoint, { cache: "no-store" });
-      const data = await res.json();
-      const rawList = Array.isArray(data?.items)
-        ? data.items
-        : Array.isArray(data?.issues)
-          ? data.issues
-          : [];
-      const normalized = rawList.map((iss) => ({
-        id: iss.id || "",
-        key: iss.externalKey || iss.key || "",
-        title: iss.title || "",
-        repo: iss.githubRepo || iss.repo || "",
-        url: iss.githubUrl || iss.linearUrl || iss.url || "",
-        stateName: iss.stateName || iss.status || "",
-      }));
-      if (provider === "github") {
-        githubIssues = normalized;
-        externalError = data?.error || "";
-      } else {
-        linearIssues = normalized;
-        externalError = data?.error || "";
+      const res = await authedApiFetch("/api/integrations/github/repos");
+      if (res.data) {
+        githubConfigured = Boolean(res.data.configured);
+        githubRepos = Array.isArray(res.data.repos) ? res.data.repos : [];
+        githubReposLoaded = true;
+        if (!githubSelectedRepo) {
+          githubSelectedRepo = res.data.defaultRepo || githubRepos[0]?.fullName || "";
+        }
+        githubError = res.data.error || "";
+      }
+      if (githubSelectedRepo) {
+        await loadGithubOverview(githubSelectedRepo, "", "");
+        return;
       }
     } catch {
-      externalError = "No se pudo consultar la API externa. Usa tareas sincronizadas en Firestore.";
+      githubError = "No se pudo consultar GitHub.";
     } finally {
-      externalLoading = false;
+      githubLoading = false;
       renderDeskPanel();
     }
+  }
+
+  async function loadGithubOverview(repo, branch = "", dir = "") {
+    if (!repo) return;
+    githubLoading = true;
+    githubError = "";
+    githubSelectedRepo = repo;
+    githubDir = dir;
+    renderDeskPanel();
+    try {
+      const params = new URLSearchParams({ repo });
+      if (branch) params.set("branch", branch);
+      if (dir) params.set("dir", dir);
+      const res = await authedApiFetch(`/api/integrations/github/overview?${params.toString()}`);
+      if (res.data?.ok) {
+        githubConfigured = Boolean(res.data.configured);
+        githubBranch = res.data.branch || branch;
+        githubDir = res.data.dir || "";
+        githubOverview = res.data;
+        githubError = "";
+      } else {
+        githubOverview = null;
+        githubError = res.data?.error || "No se pudo cargar el repositorio.";
+      }
+    } catch {
+      githubError = "Error de conexión con GitHub.";
+    } finally {
+      githubLoading = false;
+      renderDeskPanel();
+    }
+  }
+
+  async function loadGithubFile(filePath) {
+    if (!githubSelectedRepo || !filePath) return;
+    githubFileLoading = true;
+    githubError = "";
+    githubLastCommitUrl = "";
+    renderDeskPanel();
+    try {
+      const params = new URLSearchParams({
+        repo: githubSelectedRepo,
+        path: filePath,
+      });
+      if (githubBranch) params.set("branch", githubBranch);
+      const res = await authedApiFetch(`/api/integrations/github/file?${params.toString()}`);
+      if (res.ok && res.data?.ok) {
+        githubFilePath = res.data.path;
+        githubFileSha = res.data.sha || "";
+        githubFileContent = res.data.content ?? "";
+        githubFileHtmlUrl = res.data.htmlUrl || "";
+        const prefix = activeTask?.externalKey ? `${activeTask.externalKey}: ` : "";
+        githubCommitMessage = `${prefix}Update ${filePath}`;
+      } else {
+        githubError = res.data?.error || "No se pudo abrir el archivo.";
+      }
+    } catch {
+      githubError = "No se pudo descargar el archivo desde GitHub.";
+    } finally {
+      githubFileLoading = false;
+      renderDeskPanel();
+    }
+  }
+
+  async function submitGithubCommit() {
+    if (githubPublishing || !githubSelectedRepo || !githubBranch) return;
+    const pathVal = githubFilePath.trim();
+    const msgVal = githubCommitMessage.trim();
+    if (!pathVal || !msgVal) {
+      onToast?.("Indica ruta de archivo y mensaje de commit.");
+      return;
+    }
+    githubPublishing = true;
+    githubError = "";
+    renderDeskPanel();
+    try {
+      const res = await authedApiFetch("/api/integrations/github/commit", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          repo: githubSelectedRepo,
+          branch: githubBranch,
+          path: pathVal,
+          content: githubFileContent,
+          message: msgVal,
+          sha: githubFileSha || "",
+          githubIssueNumber:
+            githubLinkIssue &&
+            activeTask?.githubIssueNumber &&
+            activeTask?.repo === githubSelectedRepo
+              ? activeTask.githubIssueNumber
+              : 0,
+        }),
+      });
+      if (res.ok && res.data?.ok) {
+        githubLastCommitUrl = res.data.commitUrl || "";
+        const shaShort = (res.data.commitSha || "").slice(0, 7);
+        onToast?.(
+          res.data.githubCommented
+            ? `Commit ${shaShort} publicado y comentado en issue #${activeTask?.githubIssueNumber}`
+            : `Commit ${shaShort} publicado en GitHub`,
+        );
+        await loadGithubOverview(githubSelectedRepo, githubBranch, githubDir);
+        await loadGithubFile(pathVal);
+        void onRefreshLinear?.();
+      } else {
+        githubError = res.data?.error || "No se pudo publicar el commit en GitHub.";
+      }
+    } catch {
+      githubError = "Error de red al publicar en GitHub.";
+    } finally {
+      githubPublishing = false;
+      renderDeskPanel();
+    }
+  }
+
+  async function toggleGithubIssueStateFromDesk(repo, issueNumber, nextState, busyId) {
+    if (!repo || !issueNumber || ghIssueBusyId) return;
+    ghIssueBusyId = busyId;
+    renderDeskPanel();
+    try {
+      const res = await authedApiFetch("/api/integrations/github/issue-state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo, issueNumber: Number(issueNumber), state: nextState }),
+      });
+      if (res.ok && res.data?.ok) {
+        onToast?.(
+          nextState === "closed"
+            ? `Issue #${issueNumber} cerrado en GitHub`
+            : `Issue #${issueNumber} reabierto en GitHub`,
+        );
+        await onRefreshLinear?.();
+      } else {
+        onToast?.(res.data?.error || "No se pudo actualizar el issue en GitHub.");
+      }
+    } finally {
+      ghIssueBusyId = "";
+      renderDeskPanel();
+    }
+  }
+
+  async function postGithubCommentFromDesk(repo, issueNumber) {
+    const clean = ghCommentDraft.trim();
+    if (!repo || !issueNumber || !clean || ghCommentBusy) return;
+    ghCommentBusy = true;
+    renderDeskPanel();
+    try {
+      const res = await authedApiFetch("/api/integrations/github/comment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repo, issueNumber: Number(issueNumber), body: clean }),
+      });
+      if (res.ok && res.data?.ok) {
+        ghCommentDraft = "";
+        onToast?.(`Comentario publicado en ${repo}#${issueNumber}`);
+      } else {
+        onToast?.(res.data?.error || "No se pudo comentar en GitHub.");
+      }
+    } finally {
+      ghCommentBusy = false;
+      renderDeskPanel();
+    }
+  }
+
+  function getOfficeGitHubTasks() {
+    const overview = getLinearOverview?.();
+    if (!overview?.ok || !overview.configured) return { overview, tasks: [], allOpen: [], repos: [] };
+    const openList = Array.isArray(overview.openIssues) ? overview.openIssues : [];
+    const exact = currentSeat
+      ? openList.filter((item) => item.officeId === currentSeat.officeId)
+      : [];
+    const repos = Array.isArray(overview.repos) ? overview.repos : [];
+    return { overview, tasks: exact, allOpen: openList, repos };
   }
 
   function renderDeskPanel() {
@@ -1004,10 +1186,15 @@ export function createWorkspaceUI({
         ? Math.max(0, Math.floor((Date.now() - sessionStartedAtMs) / 1000))
         : 0;
 
+    const { overview: ghStation, tasks: sectionGhIssues, allOpen: allOpenGhIssues } =
+      getOfficeGitHubTasks();
+    const visibleGhIssues =
+      sectionGhIssues.length > 0 ? sectionGhIssues : allOpenGhIssues;
+
     const activeBannerHtml = activeTask
       ? `<div class="vx-desk-active-card">
            <div class="vx-desk-active-top">
-             <span class="vx-source-tag is-${escapeHtml(activeTask.source || "firestore")}">${escapeHtml((activeTask.source || "firestore").toUpperCase())}</span>
+             <span class="vx-source-tag is-github">GITHUB</span>
              <span class="vx-desk-live-badge">
                <span class="vx-voice-work-dot"></span>
                <span id="vx-desk-live-timer">${formatDuration(elapsedSec)}</span>
@@ -1015,183 +1202,308 @@ export function createWorkspaceUI({
            </div>
            <div class="vx-desk-active-title">${escapeHtml(activeTask.externalKey ? `${activeTask.externalKey} · ` : "")}${escapeHtml(activeTask.title)}</div>
            <div class="vx-desk-active-meta">
-             <span>Visible en tu Perfil y en Equipo en línea</span>
+             <span>Horas acumulándose en tu Perfil</span>
              ${activeTask.githubUrl ? `<a href="${escapeHtml(activeTask.githubUrl)}" target="_blank" rel="noopener noreferrer">GitHub ↗</a>` : ""}
-             ${activeTask.linearUrl ? `<a href="${escapeHtml(activeTask.linearUrl)}" target="_blank" rel="noopener noreferrer">Linear ↗</a>` : ""}
            </div>
          </div>`
-      : `<div class="vx-desk-empty-active">Selecciona una tarea de GitHub, Linear o Firestore para iniciar el cronómetro en este escritorio.</div>`;
+      : `<div class="vx-desk-empty-active">Selecciona un issue o repositorio real de GitHub para contabilizar horas de oficina en tu perfil.</div>`;
 
     let tabContentHtml = "";
-    if (deskTab === "firestore") {
-      const deskBound = officeTasks.filter((t) => t.deskId === currentSeat.deskId);
-      const otherOffice = officeTasks.filter((t) => t.deskId !== currentSeat.deskId);
-      const combined = [...deskBound, ...otherOffice];
-
-      const listHtml =
-        combined.length > 0
-          ? combined
-              .map((t) => {
-                const isSelected = activeTask?.id === t.id;
-                return `<div class="vx-task-row ${isSelected ? "is-selected" : ""}">
-                  <div class="vx-task-info">
-                    <div class="vx-task-top">
-                      <span class="vx-source-tag is-${escapeHtml(t.source || "firestore")}">${escapeHtml((t.source || "firestore").toUpperCase())}</span>
-                      <span class="vx-task-key">${escapeHtml(t.externalKey || "")}</span>
-                      ${t.deskId === currentSeat.deskId ? `<span class="vx-task-desk-pin">Este despacho</span>` : ""}
+    if (deskTab === "issues") {
+      if (!ghStation || !ghStation.configured) {
+        tabContentHtml = `
+          <div class="vx-ext-note">
+            <strong>GitHub pendiente de token en el servidor.</strong>
+            Añade <code>GITHUB_TOKEN</code> en Settings → Secrets para ver tus issues y repositorios reales de GitHub.
+          </div>
+        `;
+      } else if (!ghStation.ok) {
+        tabContentHtml = `
+          <div class="vx-ext-note">${escapeHtml(ghStation.error || "Error consultando GitHub.")}</div>
+          <button type="button" class="vx-mini-btn is-primary" data-desk-refresh-gh="1">Reintentar GitHub</button>
+        `;
+      } else {
+        const listHtml =
+          visibleGhIssues.length > 0
+            ? visibleGhIssues
+                .map((item) => {
+                  const isSelected =
+                    activeTask?.id === item.id ||
+                    (activeTask?.repo === item.repo && activeTask?.githubIssueNumber === item.number);
+                  const isBusy = ghIssueBusyId === item.id;
+                  return `<div class="vx-task-row ${isSelected ? "is-selected" : ""}">
+                    <div class="vx-task-info">
+                      <div class="vx-task-top">
+                        <span class="vx-source-tag is-github">GITHUB</span>
+                        <span class="vx-task-key">${escapeHtml(item.repo.split("/")[1] || item.repo)} ${escapeHtml(item.identifier)}</span>
+                        <span class="vx-task-desk-pin">${escapeHtml(item.officeLabel || "")}</span>
+                      </div>
+                      <div class="vx-task-title">${escapeHtml(item.title)}</div>
+                      <div class="vx-task-meta">
+                        <button type="button" class="vx-mini-btn is-ghost" data-desk-gh-close="${escapeHtml(item.id)}" data-gh-repo="${escapeHtml(item.repo)}" data-gh-num="${item.number}" ${isBusy ? "disabled" : ""}>${isBusy ? "…" : "Cerrar issue"}</button>
+                        ${item.htmlUrl ? ` · <a href="${escapeHtml(item.htmlUrl)}" target="_blank" rel="noopener noreferrer">Abrir ↗</a>` : ""}
+                      </div>
                     </div>
-                    <div class="vx-task-title">${escapeHtml(t.title)}</div>
-                    <div class="vx-task-meta">Tiempo acumulado: ${formatShortDuration(t.totalSeconds || 0)}</div>
-                  </div>
-                  <button type="button" class="vx-mini-btn ${isSelected ? "is-ghost" : "is-primary"}" data-pick-firestore-task="${escapeHtml(t.id)}" ${isSelected ? "disabled" : ""}>
-                    ${isSelected ? "Activa" : "Trabajar"}
-                  </button>
-                </div>`;
-              })
-              .join("")
-          : `<div class="vx-friends-empty">Aún no hay tareas creadas en ${escapeHtml(officeName)}. Crea la primera abajo para coordinar este despacho.</div>`;
+                    <button type="button" class="vx-mini-btn ${isSelected ? "is-ghost" : "is-primary"}" data-pick-gh-issue-id="${escapeHtml(item.id)}" ${isSelected ? "disabled" : ""}>
+                      ${isSelected ? "Activa" : "Trabajar"}
+                    </button>
+                  </div>`;
+                })
+                .join("")
+            : `<div class="vx-friends-empty">No hay issues abiertos ahora mismo en GitHub. Usa la pestaña <strong>GitHub PC</strong> para editar código y hacer commits.</div>`;
+
+        const commentHtml =
+          activeTask?.repo && activeTask?.githubIssueNumber
+            ? `<form class="vx-pc-comment-form" id="vx-desk-gh-comment-form">
+                 <div class="vx-friends-section-title">Comentar avance en ${escapeHtml(activeTask.repo)}#${activeTask.githubIssueNumber}</div>
+                 <div class="vx-ext-bar">
+                   <input type="text" id="vx-desk-gh-comment" class="vx-sf-input" maxlength="600" placeholder="Escribe un comentario real para este issue..." value="${escapeHtml(ghCommentDraft)}" />
+                   <button type="submit" class="vx-mini-btn is-primary" ${ghCommentBusy ? "disabled" : ""}>${ghCommentBusy ? "…" : "Enviar"}</button>
+                 </div>
+               </form>`
+            : "";
+
+        tabContentHtml = `
+          <div class="vx-pc-subbar">
+            <span>${sectionGhIssues.length > 0 ? `Issues de ${escapeHtml(officeName)}` : "Issues abiertos en GitHub"}</span>
+            <div>
+              <button type="button" class="vx-mini-btn" data-desk-refresh-gh="1">Sincronizar</button>
+              <button type="button" class="vx-mini-btn" data-desk-open-station="1">Estación ↗</button>
+            </div>
+          </div>
+          <div class="vx-task-list">${listHtml}</div>
+          ${commentHtml}
+        `;
+      }
+    } else {
+      // GitHub PC Tab — strictly real repos, branches, files, commits, PRs & real commit publisher
+      const repoOptions = githubRepos.length
+        ? `<select id="vx-gh-repo-select" class="vx-sf-input" aria-label="Repositorio GitHub">
+            ${githubRepos
+              .map(
+                (r) =>
+                  `<option value="${escapeHtml(r.fullName)}" ${r.fullName === githubSelectedRepo ? "selected" : ""}>${escapeHtml(r.fullName)}${r.private ? " (privado)" : ""}</option>`,
+              )
+              .join("")}
+          </select>`
+        : `<input type="text" id="vx-gh-repo-manual" class="vx-sf-input" placeholder="owner/repo" value="${escapeHtml(githubSelectedRepo)}" />`;
+
+      const branchOptions =
+        githubOverview?.branches?.length > 0
+          ? `<select id="vx-gh-branch-select" class="vx-sf-input is-branch" aria-label="Rama">
+              ${githubOverview.branches
+                .map(
+                  (b) =>
+                    `<option value="${escapeHtml(b)}" ${b === githubBranch ? "selected" : ""}>${escapeHtml(b)}</option>`,
+                )
+                .join("")}
+            </select>`
+          : "";
+
+      const filesHtml =
+        githubOverview?.files?.length > 0
+          ? `<div class="vx-pc-files">
+              ${
+                githubDir
+                  ? `<button type="button" class="vx-pc-file-item is-dir" data-gh-dir="${escapeHtml(githubDir.split("/").slice(0, -1).join("/"))}">← .. (${escapeHtml(githubDir)})</button>`
+                  : ""
+              }
+              ${githubOverview.files
+                .slice(0, 28)
+                .map((f) =>
+                  f.type === "dir"
+                    ? `<button type="button" class="vx-pc-file-item is-dir" data-gh-dir="${escapeHtml(f.path)}">📁 ${escapeHtml(f.name)}/</button>`
+                    : `<button type="button" class="vx-pc-file-item ${githubFilePath === f.path ? "is-active" : ""}" data-gh-file="${escapeHtml(f.path)}">📄 ${escapeHtml(f.name)}</button>`,
+                )
+                .join("")}
+            </div>`
+          : "";
+
+      const canLinkActiveIssue =
+        Boolean(activeTask?.githubIssueNumber) && activeTask?.repo === githubSelectedRepo;
+
+      const editorHtml =
+        githubConfigured && githubSelectedRepo && githubBranch
+          ? `<form class="vx-pc-editor" id="vx-gh-commit-form">
+              <div class="vx-pc-editor-head">
+                <strong>Publicar cambio directo en GitHub</strong>
+                ${githubFileHtmlUrl ? `<a href="${escapeHtml(githubFileHtmlUrl)}" target="_blank" rel="noopener noreferrer">Ver en GitHub ↗</a>` : ""}
+              </div>
+              <input
+                type="text"
+                id="vx-gh-file-path"
+                class="vx-sf-input"
+                placeholder="Ruta del archivo (selecciona uno arriba o escribe uno nuevo)"
+                value="${escapeHtml(githubFilePath)}"
+                required
+              />
+              <textarea
+                id="vx-gh-file-content"
+                class="vx-pc-codearea"
+                rows="7"
+                placeholder="${githubFileLoading ? "Cargando archivo desde GitHub…" : "Contenido del archivo para publicar en el repositorio..."}"
+                ${githubFileLoading ? "disabled" : ""}
+              >${escapeHtml(githubFileContent)}</textarea>
+              <input
+                type="text"
+                id="vx-gh-commit-msg"
+                class="vx-sf-input"
+                maxlength="200"
+                placeholder="Mensaje del commit..."
+                value="${escapeHtml(githubCommitMessage)}"
+                required
+              />
+              ${
+                canLinkActiveIssue
+                  ? `<label class="vx-pc-check">
+                      <input type="checkbox" id="vx-gh-link-issue" ${githubLinkIssue ? "checked" : ""} />
+                      <span>Comentar enlace del commit en issue #${activeTask.githubIssueNumber}</span>
+                    </label>`
+                  : ""
+              }
+              <button type="submit" class="vx-mini-btn is-primary is-full" ${githubPublishing || githubFileLoading ? "disabled" : ""}>
+                ${githubPublishing ? "Publicando commit…" : `Commit en ${escapeHtml(githubBranch)}`}
+              </button>
+              ${
+                githubLastCommitUrl
+                  ? `<div class="vx-pc-commit-ok">Publicado correctamente · <a href="${escapeHtml(githubLastCommitUrl)}" target="_blank" rel="noopener noreferrer">Ver commit en GitHub ↗</a></div>`
+                  : ""
+              }
+            </form>`
+          : "";
+
+      const commitsHtml =
+        githubOverview?.commits?.length > 0
+          ? `<div class="vx-pc-section">
+              <div class="vx-friends-section-title">Últimos commits (${escapeHtml(githubBranch)})</div>
+              <div class="vx-pc-mini-list">
+                ${githubOverview.commits
+                  .slice(0, 6)
+                  .map(
+                    (c) => `<a class="vx-pc-mini-row" href="${escapeHtml(c.htmlUrl)}" target="_blank" rel="noopener noreferrer">
+                      <code>${escapeHtml(c.shortSha)}</code>
+                      <span>${escapeHtml(c.message)}</span>
+                      <em>${escapeHtml(c.author)}</em>
+                    </a>`,
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : "";
+
+      const pullsHtml =
+        githubOverview?.pulls?.length > 0
+          ? `<div class="vx-pc-section">
+              <div class="vx-friends-section-title">Pull Requests abiertos (${githubOverview.pulls.length})</div>
+              <div class="vx-pc-mini-list">
+                ${githubOverview.pulls
+                  .slice(0, 5)
+                  .map(
+                    (p) => `<a class="vx-pc-mini-row" href="${escapeHtml(p.htmlUrl)}" target="_blank" rel="noopener noreferrer">
+                      <code>#${p.number}</code>
+                      <span>${escapeHtml(p.title)}</span>
+                      <em>${escapeHtml(p.headRef)}</em>
+                    </a>`,
+                  )
+                  .join("")}
+              </div>
+            </div>`
+          : "";
 
       tabContentHtml = `
-        <div class="vx-task-list">${listHtml}</div>
-        <form class="vx-new-task-form" id="vx-new-task-form">
-          <div class="vx-friends-section-title">Nueva tarea coordinada para este despacho</div>
-          <div class="vx-new-task-row">
-            <input type="text" name="externalKey" class="vx-sf-input is-key" placeholder="VXR-14 / #42" maxlength="32" />
-            <input type="text" name="title" class="vx-sf-input" placeholder="Título de la tarea o PR..." maxlength="130" required />
-          </div>
-          <div class="vx-new-task-row">
-            <input type="url" name="githubUrl" class="vx-sf-input" placeholder="URL GitHub (opcional)" maxlength="380" />
-            <input type="url" name="linearUrl" class="vx-sf-input" placeholder="URL Linear (opcional)" maxlength="380" />
-          </div>
-          <button type="submit" class="vx-mini-btn is-primary is-full">Asignar y empezar a contar tiempo</button>
-        </form>
-      `;
-    } else if (deskTab === "github") {
-      tabContentHtml = `
-        <div class="vx-ext-bar">
-          <input type="text" id="vx-github-repo-input" class="vx-sf-input" placeholder="owner/repo (ej. vercel/next.js)" value="${escapeHtml(githubRepoInput)}" />
-          <button type="button" class="vx-mini-btn is-primary" data-fetch-ext="github">${externalLoading ? "Cargando..." : "Sincronizar"}</button>
+        <div class="vx-pc-subbar">
+          <span>Repositorios reales de GitHub</span>
+          <button type="button" class="vx-mini-btn" data-desk-open-station="1">Estación ↗</button>
         </div>
-        ${externalError ? `<div class="vx-ext-note">${escapeHtml(externalError)}</div>` : ""}
+        <div class="vx-ext-bar">
+          ${repoOptions}
+          ${branchOptions}
+          <button type="button" class="vx-mini-btn is-primary" data-gh-sync="1" ${githubLoading ? "disabled" : ""}>${githubLoading ? "…" : "Sync"}</button>
+        </div>
+        ${githubError ? `<div class="vx-ext-note">${escapeHtml(githubError)}</div>` : ""}
         ${
-          !integrationsStatus.githubConfigured && !externalError
-            ? `<div class="vx-ext-note">Puedes consultar repositorios públicos indicando <code>owner/repo</code>, o añadir <code>GITHUB_TOKEN</code> en Secrets para repositorios privados.</div>`
+          !githubConfigured && !githubLoading && !githubError
+            ? `<div class="vx-ext-note">Configura <code>GITHUB_TOKEN</code> en Settings → Secrets para listar tus repositorios y publicar commits desde este PC.</div>`
             : ""
         }
-        <div class="vx-task-list">
-          ${
-            githubIssues.length > 0
-              ? githubIssues
-                  .map(
-                    (iss, idx) => `<div class="vx-task-row">
-                      <div class="vx-task-info">
-                        <div class="vx-task-top">
-                          <span class="vx-source-tag is-github">GITHUB</span>
-                          <span class="vx-task-key">${escapeHtml(iss.key)}</span>
-                        </div>
-                        <div class="vx-task-title">${escapeHtml(iss.title)}</div>
-                        <div class="vx-task-meta">${escapeHtml(iss.repo || "")}</div>
-                      </div>
-                      <button type="button" class="vx-mini-btn is-primary" data-pick-github-idx="${idx}">Trabajar</button>
-                    </div>`,
-                  )
-                  .join("")
-              : `<div class="vx-friends-empty">Introduce un repositorio <code>owner/repo</code> y pulsa Sincronizar.</div>`
-          }
-        </div>
-      `;
-    } else {
-      tabContentHtml = `
-        <div class="vx-ext-bar">
-          <input type="text" id="vx-linear-team-input" class="vx-sf-input" placeholder="Clave de equipo Linear (opcional, ej. VXR)" value="${escapeHtml(linearTeamInput)}" />
-          <button type="button" class="vx-mini-btn is-primary" data-fetch-ext="linear">${externalLoading ? "Cargando..." : "Sincronizar"}</button>
-        </div>
-        ${externalError ? `<div class="vx-ext-note">${escapeHtml(externalError)}</div>` : ""}
-        <div class="vx-task-list">
-          ${
-            linearIssues.length > 0
-              ? linearIssues
-                  .map(
-                    (iss, idx) => `<div class="vx-task-row">
-                      <div class="vx-task-info">
-                        <div class="vx-task-top">
-                          <span class="vx-source-tag is-linear">LINEAR</span>
-                          <span class="vx-task-key">${escapeHtml(iss.key)}</span>
-                          <span class="vx-task-meta">${escapeHtml(iss.stateName || "")}</span>
-                        </div>
-                        <div class="vx-task-title">${escapeHtml(iss.title)}</div>
-                      </div>
-                      <button type="button" class="vx-mini-btn is-primary" data-pick-linear-idx="${idx}">Trabajar</button>
-                    </div>`,
-                  )
-                  .join("")
-              : `<div class="vx-friends-empty">Pulsa Sincronizar para traer tus issues activos de Linear (requiere <code>LINEAR_API_KEY</code> en Secrets; siempre respaldado en Firestore).</div>`
-          }
-        </div>
+        ${filesHtml}
+        ${editorHtml}
+        ${commitsHtml}
+        ${pullsHtml}
       `;
     }
-
-    const deskAreaBannerHtml = currentSeat.isUnderConstruction
-      ? `<div class="vx-desk-wip-banner">
-           <span class="vx-desk-wip-dot" aria-hidden="true"></span>
-           <div>
-             <strong>Tarea en obras</strong>
-             <p>Esta estación todavía no tiene una tarea asignada. Un administrador puede asignarla desde <code>/admin/campus</code>.</p>
-           </div>
-         </div>`
-      : currentSeat.assignedTopic
-        ? `<div class="vx-desk-topic-strip">
-             <span class="vx-desk-topic-pill">Tarea asignada</span>
-             <strong>${escapeHtml(currentSeat.assignedTopic)}</strong>
-             ${currentSeat.routePath ? `<code class="vx-desk-route-code">${escapeHtml(currentSeat.routePath)}</code>` : ""}
-           </div>`
-        : "";
 
     deskPanelEl.innerHTML = `
       <div class="vx-desk-head">
         <div>
-          <span class="vx-desk-kicker">${escapeHtml(officeName)} · ${escapeHtml(currentSeat.sectorLabel || "Estación de tarea")}</span>
-          <h3 class="vx-desk-title">${escapeHtml(currentSeat.deskLabel || "Estación de tarea")}</h3>
+          <span class="vx-desk-kicker">PC DE TRABAJO · ${escapeHtml(officeName)}</span>
+          <h3 class="vx-desk-title">${escapeHtml(currentSeat.deskLabel || "Puesto de trabajo")}</h3>
         </div>
         <button type="button" class="vx-mini-btn" data-desk-stand>Levantarse (E)</button>
       </div>
-      ${deskAreaBannerHtml}
       ${activeBannerHtml}
       <div class="vx-drawer-tabs">
-        <button type="button" class="vx-drawer-tab ${deskTab === "firestore" ? "is-active" : ""}" data-desk-tab="firestore">Tareas (${officeTasks.length})</button>
-        <button type="button" class="vx-drawer-tab ${deskTab === "github" ? "is-active" : ""}" data-desk-tab="github">GitHub</button>
-        <button type="button" class="vx-drawer-tab ${deskTab === "linear" ? "is-active" : ""}" data-desk-tab="linear">Linear</button>
+        <button type="button" class="vx-drawer-tab ${deskTab === "code" ? "is-active" : ""}" data-desk-tab="code">GitHub PC</button>
+        <button type="button" class="vx-drawer-tab ${deskTab === "issues" ? "is-active" : ""}" data-desk-tab="issues">Tareas (${visibleGhIssues.length})</button>
       </div>
       <div class="vx-desk-body">${tabContentHtml}</div>
     `;
   }
 
   deskPanelEl?.addEventListener("input", (ev) => {
-    if (ev.target?.id === "vx-github-repo-input") {
-      githubRepoInput = ev.target.value || "";
-    } else if (ev.target?.id === "vx-linear-team-input") {
-      linearTeamInput = ev.target.value || "";
+    const id = ev.target?.id;
+    if (id === "vx-desk-gh-comment") {
+      ghCommentDraft = ev.target.value || "";
+    } else if (id === "vx-gh-repo-manual") {
+      githubSelectedRepo = ev.target.value || "";
+    } else if (id === "vx-gh-file-path") {
+      const nextPath = ev.target.value || "";
+      if (nextPath !== githubFilePath) {
+        githubFilePath = nextPath;
+        githubFileSha = "";
+      }
+    } else if (id === "vx-gh-file-content") {
+      githubFileContent = ev.target.value ?? "";
+    } else if (id === "vx-gh-commit-msg") {
+      githubCommitMessage = ev.target.value || "";
+    }
+  });
+
+  deskPanelEl?.addEventListener("change", (ev) => {
+    const t = ev.target;
+    if (t.id === "vx-gh-repo-select") {
+      githubFilePath = "";
+      githubFileSha = "";
+      githubFileContent = "";
+      githubFileHtmlUrl = "";
+      githubLastCommitUrl = "";
+      void loadGithubOverview(t.value, "", "");
+      return;
+    }
+    if (t.id === "vx-gh-branch-select") {
+      githubFilePath = "";
+      githubFileSha = "";
+      githubFileContent = "";
+      void loadGithubOverview(githubSelectedRepo, t.value, "");
+      return;
+    }
+    if (t.id === "vx-gh-link-issue") {
+      githubLinkIssue = Boolean(t.checked);
     }
   });
 
   deskPanelEl?.addEventListener("submit", async (ev) => {
-    const form = ev.target.closest("#vx-new-task-form");
-    if (!form || !currentSeat) return;
-    ev.preventDefault();
-    const fd = new FormData(form);
-    const title = String(fd.get("title") || "").trim();
-    if (!title) return;
-    const externalKey = String(fd.get("externalKey") || "").trim();
-    const githubUrl = String(fd.get("githubUrl") || "").trim();
-    const linearUrl = String(fd.get("linearUrl") || "").trim();
-    const source = linearUrl ? "linear" : githubUrl ? "github" : "firestore";
-    await activateTaskOnCurrentDesk({
-      source,
-      externalKey: externalKey || `VXR-${Math.floor(10 + Math.random() * 89)}`,
-      title,
-      githubUrl,
-      linearUrl,
-    });
+    if (ev.target.closest("#vx-desk-gh-comment-form")) {
+      ev.preventDefault();
+      if (activeTask?.repo && activeTask?.githubIssueNumber) {
+        await postGithubCommentFromDesk(activeTask.repo, activeTask.githubIssueNumber);
+      }
+      return;
+    }
+    if (ev.target.closest("#vx-gh-commit-form")) {
+      ev.preventDefault();
+      await submitGithubCommit();
+    }
   });
 
   deskPanelEl?.addEventListener("click", async (ev) => {
@@ -1201,53 +1513,69 @@ export function createWorkspaceUI({
     }
     const tabBtn = ev.target.closest("[data-desk-tab]");
     if (tabBtn) {
-      deskTab = tabBtn.dataset.deskTab;
+      deskTab = tabBtn.dataset.deskTab === "issues" ? "issues" : "code";
       renderDeskPanel();
-      if (deskTab === "github" && githubIssues.length === 0 && githubRepoInput.trim()) {
-        void fetchExternalIssues("github");
-      } else if (deskTab === "linear" && linearIssues.length === 0 && integrationsStatus.linearConfigured) {
-        void fetchExternalIssues("linear");
+      if (deskTab === "code" && !githubReposLoaded) {
+        void loadGithubRepos();
       }
       return;
     }
-    const fetchBtn = ev.target.closest("[data-fetch-ext]");
-    if (fetchBtn) {
-      void fetchExternalIssues(fetchBtn.dataset.fetchExt);
+    if (ev.target.closest("[data-desk-refresh-gh]")) {
+      await onRefreshLinear?.();
+      renderDeskPanel();
       return;
     }
-    const pickFs = ev.target.closest("[data-pick-firestore-task]");
-    if (pickFs) {
-      const t = officeTasks.find((row) => row.id === pickFs.dataset.pickFirestoreTask);
-      if (t) await activateTaskOnCurrentDesk(t);
+    if (ev.target.closest("[data-desk-open-station]")) {
+      onOpenLinearStation?.();
       return;
     }
-    const pickGh = ev.target.closest("[data-pick-github-idx]");
+    const closeBtn = ev.target.closest("[data-desk-gh-close]");
+    if (closeBtn) {
+      await toggleGithubIssueStateFromDesk(
+        closeBtn.dataset.ghRepo,
+        Number(closeBtn.dataset.ghNum || 0),
+        "closed",
+        closeBtn.dataset.deskGhClose || "",
+      );
+      return;
+    }
+    const pickGh = ev.target.closest("[data-pick-gh-issue-id]");
     if (pickGh) {
-      const iss = githubIssues[Number(pickGh.dataset.pickGithubIdx)];
-      if (iss) {
+      const id = pickGh.dataset.pickGhIssueId;
+      const { allOpen } = getOfficeGitHubTasks();
+      const item = allOpen.find((i) => i.id === id);
+      if (item) {
+        if (item.repo && item.repo !== githubSelectedRepo) {
+          void loadGithubOverview(item.repo, "", "");
+        }
         await activateTaskOnCurrentDesk({
-          id: iss.id,
+          id: item.id,
           source: "github",
-          externalKey: iss.key,
-          title: iss.title,
-          repo: iss.repo,
-          githubUrl: iss.url,
+          externalKey: `GH #${item.number}`,
+          title: item.title,
+          repo: item.repo,
+          githubIssueNumber: item.number,
+          githubUrl: item.htmlUrl,
         });
       }
       return;
     }
-    const pickLin = ev.target.closest("[data-pick-linear-idx]");
-    if (pickLin) {
-      const iss = linearIssues[Number(pickLin.dataset.pickLinearIdx)];
-      if (iss) {
-        await activateTaskOnCurrentDesk({
-          id: iss.id,
-          source: "linear",
-          externalKey: iss.key,
-          title: iss.title,
-          linearUrl: iss.url,
-        });
+    if (ev.target.closest("[data-gh-sync]")) {
+      if (!githubReposLoaded) {
+        void loadGithubRepos();
+      } else if (githubSelectedRepo) {
+        void loadGithubOverview(githubSelectedRepo, githubBranch, githubDir);
       }
+      return;
+    }
+    const dirBtn = ev.target.closest("[data-gh-dir]");
+    if (dirBtn) {
+      void loadGithubOverview(githubSelectedRepo, githubBranch, dirBtn.dataset.ghDir || "");
+      return;
+    }
+    const fileBtn = ev.target.closest("[data-gh-file]");
+    if (fileBtn) {
+      void loadGithubFile(fileBtn.dataset.ghFile || "");
     }
   });
 
@@ -1268,6 +1596,19 @@ export function createWorkspaceUI({
     activeChatPeer = null;
 
     if (!myUid) {
+      githubConfigured = false;
+      githubRepos = [];
+      githubReposLoaded = false;
+      githubSelectedRepo = "";
+      githubBranch = "";
+      githubDir = "";
+      githubOverview = null;
+      githubFilePath = "";
+      githubFileSha = "";
+      githubFileContent = "";
+      githubFileHtmlUrl = "";
+      githubLastCommitUrl = "";
+      githubError = "";
       renderFriendsDrawer();
       onFriendsStateChange?.();
       return;
@@ -1336,11 +1677,36 @@ export function createWorkspaceUI({
       });
     }
 
-    // Auto-resume a task already pinned to this exact desk if one exists
-    const pinned = officeTasks.find((t) => t.deskId === currentSeat.deskId);
+    // Auto-load real GitHub repos & start seated hours timer on real GitHub issue or repo
+    const { tasks: sectionGh, allOpen, repos: stationRepos } = getOfficeGitHubTasks();
+    const autoIssue = sectionGh[0] || allOpen[0] || null;
+    const autoRepo =
+      stationRepos.find((r) => r.officeId === currentSeat.officeId) || stationRepos[0] || null;
+    if (!githubReposLoaded) {
+      void loadGithubRepos();
+    } else if (autoIssue?.repo && !githubSelectedRepo) {
+      void loadGithubOverview(autoIssue.repo, "", "");
+    }
     renderDeskPanel();
-    if (pinned && !activeTask) {
-      await activateTaskOnCurrentDesk(pinned);
+    if (autoIssue && !activeTask) {
+      await activateTaskOnCurrentDesk({
+        id: autoIssue.id,
+        source: "github",
+        externalKey: `GH #${autoIssue.number}`,
+        title: autoIssue.title,
+        repo: autoIssue.repo,
+        githubIssueNumber: autoIssue.number,
+        githubUrl: autoIssue.htmlUrl,
+      });
+    } else if (autoRepo && !activeTask) {
+      await activateTaskOnCurrentDesk({
+        id: `gh-repo-${autoRepo.fullName.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48)}`,
+        source: "github",
+        externalKey: "GITHUB",
+        title: autoRepo.fullName,
+        repo: autoRepo.fullName,
+        githubUrl: autoRepo.htmlUrl,
+      });
     }
   }
 
@@ -1463,12 +1829,25 @@ export function createWorkspaceUI({
     unsubOfficeTasks?.();
   }
 
+  deskPanelEl?.addEventListener("keydown", (ev) => {
+    if (!currentSeat) return;
+    if (ev.key === "Escape") return;
+    ev.stopPropagation();
+  });
+  deskPanelEl?.addEventListener("keyup", (ev) => {
+    if (!currentSeat) return;
+    ev.stopPropagation();
+  });
+
   return {
     setAuthenticatedUser,
     setOfficeContext,
     handleSeatChange,
     handleVoiceSnapshot,
     finalizeActiveSession,
+    refreshDeskPanel: () => {
+      if (currentSeat) renderDeskPanel();
+    },
     getCurrentWorkSummary,
     getDirectoryProfile,
     getDirectoryProfiles,

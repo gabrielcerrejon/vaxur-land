@@ -23,6 +23,7 @@ const BACK_MOUNTED_GEAR = new Set([]);
 const CATEGORIES = [
   { id: "profile", label: "Perfil" },
   { id: "activity", label: "Actividad" },
+  { id: "body", label: "Cuerpo" },
   { id: "outfit", label: "Vestimenta" },
   { id: "gear", label: "Accesorios" },
   { id: "head", label: "Cabeza" },
@@ -536,7 +537,12 @@ export function createCharacterBuilderController({
     return wrap;
   }
 
-  function createSwatchRow(colors, currentHex, onSelect, { dimmed = false, leadingShoeIcon = false } = {}) {
+  function createSwatchRow(
+    colors,
+    currentHex,
+    onSelect,
+    { dimmed = false, leadingShoeIcon = false, allowCustom = false, customLabel = "Color personalizado" } = {},
+  ) {
     const wrap = document.createElement("div");
     wrap.className = "cb-swatches" + (dimmed ? " is-dimmed" : "");
 
@@ -555,10 +561,12 @@ export function createCharacterBuilderController({
     }
 
     const normCur = String(currentHex || "").toLowerCase();
+    let matchedPreset = false;
     for (let i = 0; i < colors.length; i++) {
       const hex = colors[i];
       const isNone = hex.toLowerCase() === "none";
       const isAct = hex.toLowerCase() === normCur;
+      if (isAct) matchedPreset = true;
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "cb-swatch" + (isAct ? " is-active" : "");
@@ -571,10 +579,56 @@ export function createCharacterBuilderController({
         btn.setAttribute("aria-label", `Color ${i + 1}`);
       }
       btn.setAttribute("aria-pressed", isAct ? "true" : "false");
-      btn.addEventListener("click", () => onSelect(hex));
+      btn.addEventListener("click", () => onSelect(hex, true));
       wrap.appendChild(btn);
     }
+
+    if (allowCustom) {
+      const isCustomActive = Boolean(!matchedPreset && /^#[0-9a-f]{6}$/i.test(normCur));
+      const pickerWrap = document.createElement("label");
+      pickerWrap.className = "cb-color-picker-wrap" + (isCustomActive ? " is-active" : "");
+      pickerWrap.title = `${customLabel} (elegir tono exacto)`;
+      if (isCustomActive) {
+        pickerWrap.style.background = normCur;
+      }
+
+      const input = document.createElement("input");
+      input.type = "color";
+      input.className = "cb-color-picker-input";
+      input.value = /^#[0-9a-f]{6}$/i.test(normCur) ? normCur : "#1e2633";
+      input.setAttribute("aria-label", customLabel);
+      input.addEventListener("input", () => {
+        const val = input.value.toLowerCase();
+        pickerWrap.style.background = val;
+        pickerWrap.classList.add("is-active");
+        wrap.querySelectorAll(".cb-swatch.is-active").forEach((el) => {
+          el.classList.remove("is-active");
+          el.setAttribute("aria-pressed", "false");
+        });
+        onSelect(val, false);
+      });
+      input.addEventListener("change", () => {
+        onSelect(input.value.toLowerCase(), true);
+      });
+
+      const badge = document.createElement("span");
+      badge.className = "cb-color-picker-plus";
+      badge.textContent = "+";
+      badge.setAttribute("aria-hidden", "true");
+
+      pickerWrap.append(input, badge);
+      wrap.appendChild(pickerWrap);
+    }
+
     return wrap;
+  }
+
+  function applyDraftLive(patch) {
+    draft = sanitizeAppearance({ ...draft, ...patch });
+    if (previewRig) {
+      previewRig.setAppearance(draft);
+    }
+    onChange?.({ ...draft });
   }
 
   function applyDraftUpdate(patch, reaction = "hop") {
@@ -734,8 +788,9 @@ export function createCharacterBuilderController({
       box.append(lbl, val);
       return box;
     };
+    const totalHours = (totalSec / 3600).toFixed(1);
     statsCard.append(
-      makeStat("Tiempo total", formatActivityDuration(totalSec)),
+      makeStat("Horas en oficina", `${totalHours} h (${formatActivityDuration(totalSec)})`),
       makeStat("Sesiones registradas", String(activitySessions.length)),
     );
     bodyEl.appendChild(statsCard);
@@ -747,7 +802,7 @@ export function createCharacterBuilderController({
       const prev = byTask.get(key) || {
         taskKey: sess.taskKey || "",
         taskTitle: sess.taskTitle || "Tarea VAXUR",
-        source: sess.source || "firestore",
+        source: sess.source || "linear",
         officeId: sess.officeId || "",
         totalSec: 0,
         count: 0,
@@ -762,7 +817,7 @@ export function createCharacterBuilderController({
     listCard.className = "cb-group-card";
     const listTitle = document.createElement("div");
     listTitle.className = "vx-prof-field-label";
-    listTitle.textContent = "Tiempo invertido por tarea (GitHub / Linear / Despachos)";
+    listTitle.textContent = "Horas trabajadas por tarea (Linear / GitHub)";
     listCard.appendChild(listTitle);
 
     if (activityLoading) {
@@ -774,7 +829,7 @@ export function createCharacterBuilderController({
       const emptyEl = document.createElement("div");
       emptyEl.className = "vx-act-empty";
       emptyEl.textContent =
-        "Siéntate en cualquier despacho de Studio, AI, Innova o Numbers y elige una tarea para registrar tu tiempo aquí.";
+        "Siéntate en el pupitre de la oficina que corresponde a tu tarea pendiente de Linear para empezar a contabilizar tus horas aquí.";
       listCard.appendChild(emptyEl);
     } else {
       const ul = document.createElement("div");
@@ -830,6 +885,88 @@ export function createCharacterBuilderController({
       return;
     }
 
+    if (activeCategory === "body") {
+      const genderCard = makeGroupCard("Silueta / Género corporal");
+      genderCard.appendChild(
+        createChipRow(AVATAR_OPTIONS.bodyGenders, draft.bodyGender || "neutral", (bodyGender) =>
+          applyDraftUpdate({ bodyGender }, "hop"),
+        ),
+      );
+      bodyEl.appendChild(genderCard);
+
+      const dimsCard = makeGroupCard("Altura y complexión");
+
+      const makeSlider = (labelText, value, min, max, step, formatFn, onLive) => {
+        const row = document.createElement("div");
+        row.className = "cb-slider-group";
+        const head = document.createElement("div");
+        head.className = "cb-slider-head";
+        const lbl = document.createElement("span");
+        lbl.className = "cb-slider-label";
+        lbl.textContent = labelText;
+        const valEl = document.createElement("strong");
+        valEl.className = "cb-slider-val";
+        valEl.textContent = formatFn(value);
+        head.append(lbl, valEl);
+
+        const range = document.createElement("input");
+        range.type = "range";
+        range.className = "cb-slider-input";
+        range.min = String(min);
+        range.max = String(max);
+        range.step = String(step);
+        range.value = String(value);
+        range.addEventListener("input", () => {
+          const num = Number(range.value);
+          valEl.textContent = formatFn(num);
+          onLive(num);
+        });
+        row.append(head, range);
+        return row;
+      };
+
+      const formatHeightCm = (h) => `${Math.round(173 * h)} cm`;
+      const formatBuildLabel = (b) => {
+        const pct = Math.round(b * 100);
+        if (b <= 0.91) return `Delgada (${pct}%)`;
+        if (b >= 1.12) return `Robusta (${pct}%)`;
+        return `Media (${pct}%)`;
+      };
+
+      dimsCard.appendChild(
+        makeSlider("Altura", draft.bodyHeight ?? 1.0, 0.84, 1.16, 0.01, formatHeightCm, (bodyHeight) =>
+          applyDraftLive({ bodyHeight }),
+        ),
+      );
+      dimsCard.appendChild(
+        makeSlider("Complexión", draft.bodyBuild ?? 1.0, 0.82, 1.28, 0.01, formatBuildLabel, (bodyBuild) =>
+          applyDraftLive({ bodyBuild }),
+        ),
+      );
+
+      const resetRow = document.createElement("div");
+      resetRow.className = "cb-slider-reset-row";
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "cb-chip";
+      resetBtn.textContent = "Restablecer proporciones";
+      resetBtn.addEventListener("click", () =>
+        applyDraftUpdate({ bodyGender: "neutral", bodyHeight: 1.0, bodyBuild: 1.0 }, "hop"),
+      );
+      resetRow.appendChild(resetBtn);
+      dimsCard.appendChild(resetRow);
+      bodyEl.appendChild(dimsCard);
+
+      const skinCard = makeGroupCard("Acabado de figura");
+      skinCard.appendChild(
+        createSwatchRow(AVATAR_OPTIONS.skinColors, draft.skin, (skin) =>
+          applyDraftUpdate({ skin }, "hop"),
+        ),
+      );
+      bodyEl.appendChild(skinCard);
+      return;
+    }
+
     if (activeCategory === "outfit") {
       const topCard = makeGroupCard("Prenda superior y color");
       topCard.appendChild(
@@ -841,8 +978,8 @@ export function createCharacterBuilderController({
         createSwatchRow(
           AVATAR_OPTIONS.topColors,
           draft.topColor,
-          (topColor) => applyDraftUpdate({ topColor }, null),
-          { dimmed: draft.topStyle === "none" },
+          (topColor, commit) => (commit ? applyDraftUpdate({ topColor }, null) : applyDraftLive({ topColor })),
+          { dimmed: draft.topStyle === "none", allowCustom: true, customLabel: "Color prenda superior" },
         ),
       );
       bodyEl.appendChild(topCard);
@@ -857,8 +994,9 @@ export function createCharacterBuilderController({
         createSwatchRow(
           AVATAR_OPTIONS.bottomColors,
           draft.bottomColor,
-          (bottomColor) => applyDraftUpdate({ bottomColor }, null),
-          { dimmed: draft.bottomStyle === "none" },
+          (bottomColor, commit) =>
+            commit ? applyDraftUpdate({ bottomColor }, null) : applyDraftLive({ bottomColor }),
+          { dimmed: draft.bottomStyle === "none", allowCustom: true, customLabel: "Color prenda inferior" },
         ),
       );
       bodyEl.appendChild(bottomCard);
@@ -868,8 +1006,8 @@ export function createCharacterBuilderController({
         createSwatchRow(
           AVATAR_OPTIONS.shoeColors,
           draft.shoeColor,
-          (shoeColor) => applyDraftUpdate({ shoeColor }, null),
-          { leadingShoeIcon: true },
+          (shoeColor, commit) => (commit ? applyDraftUpdate({ shoeColor }, null) : applyDraftLive({ shoeColor })),
+          { leadingShoeIcon: true, allowCustom: true, customLabel: "Color de calzado" },
         ),
       );
       bodyEl.appendChild(shoeCard);
@@ -885,8 +1023,9 @@ export function createCharacterBuilderController({
         createSwatchRow(
           AVATAR_OPTIONS.accessoryColors,
           draft.accessoryColor,
-          (accessoryColor) => applyDraftUpdate({ accessoryColor }, null),
-          { dimmed: draft.accessory === "none" },
+          (accessoryColor, commit) =>
+            commit ? applyDraftUpdate({ accessoryColor }, null) : applyDraftLive({ accessoryColor }),
+          { dimmed: draft.accessory === "none", allowCustom: true, customLabel: "Color de accesorio" },
         ),
       );
       bodyEl.appendChild(gearCard);
@@ -911,8 +1050,8 @@ export function createCharacterBuilderController({
         createSwatchRow(
           AVATAR_OPTIONS.hairColors,
           draft.hairColor,
-          (hairColor) => applyDraftUpdate({ hairColor }, null),
-          { dimmed: draft.hairStyle === "none" },
+          (hairColor, commit) => (commit ? applyDraftUpdate({ hairColor }, null) : applyDraftLive({ hairColor })),
+          { dimmed: draft.hairStyle === "none", allowCustom: true, customLabel: "Color de cabello o diadema" },
         ),
       );
       bodyEl.appendChild(hairCard);
@@ -928,8 +1067,8 @@ export function createCharacterBuilderController({
         createSwatchRow(
           AVATAR_OPTIONS.hatColors,
           draft.hatColor,
-          (hatColor) => applyDraftUpdate({ hatColor }, null),
-          { dimmed: draft.hatStyle === "none" },
+          (hatColor, commit) => (commit ? applyDraftUpdate({ hatColor }, null) : applyDraftLive({ hatColor })),
+          { dimmed: draft.hatStyle === "none", allowCustom: true, customLabel: "Color de complemento" },
         ),
       );
       bodyEl.appendChild(hatCard);

@@ -2095,7 +2095,7 @@ export function createVaxurMeetingRoomController({
       ? `
         <div class="vx-mb-admin-block">
           <div class="vx-mb-sec-head">
-            <span class="vx-mb-index">02 / ADMIN</span>
+            <span class="vx-mb-index">Administración</span>
             <button type="button" class="vx-mb-ghost-btn" data-meet-action="toggle-create">
               ${meetIcon(createPanelOpen ? "close" : "plus", 16)}
               <span>${createPanelOpen ? "Cancelar" : "Crear sala"}</span>
@@ -2224,8 +2224,7 @@ export function createVaxurMeetingRoomController({
       <div class="vx-mb-shell">
         <header class="vx-mb-topbar">
           <div class="vx-mb-brand">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-mb-logo" />
-            <span>VAXUR MEET</span>
+            <span>VAXUR Meet</span>
           </div>
           <button type="button" class="vx-mb-back" data-meet-action="close">
             ${meetIcon("arrowLeft", 17)}
@@ -2235,7 +2234,6 @@ export function createVaxurMeetingRoomController({
 
         <main class="vx-mb-grid">
           <section class="vx-mb-col vx-mb-col-entry">
-            <span class="vx-mb-index">01 / ACCESO</span>
             <h1 class="vx-mb-h1">Entrar con código.</h1>
 
             <form id="vx-meet-code-form" class="vx-mb-code-form" autocomplete="off">
@@ -2261,7 +2259,7 @@ export function createVaxurMeetingRoomController({
 
           <section class="vx-mb-col vx-mb-col-rooms">
             <div class="vx-mb-sec-head">
-              <span class="vx-mb-index">SALAS ABIERTAS</span>
+              <span class="vx-mb-index">Salas abiertas</span>
               <span class="vx-mb-count">${roomsList.length}</span>
             </div>
             <div class="vx-mb-rooms-list">${openRoomsHtml}</div>
@@ -2279,7 +2277,7 @@ export function createVaxurMeetingRoomController({
     let bodyHtml = "";
     if (knockStatus === "pending") {
       bodyHtml = `
-        <span class="vx-mb-index">EN ESPERA · ${escapeHtml(room.roomId)}</span>
+        <span class="vx-mb-index">En espera · ${escapeHtml(room.roomId)}</span>
         <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
         <div class="vx-mb-progress" aria-hidden="true"><span class="vx-mb-progress-bar"></span></div>
         <p class="vx-mb-sub">Esperando a que un administrador apruebe tu acceso.</p>
@@ -2289,7 +2287,7 @@ export function createVaxurMeetingRoomController({
       `;
     } else if (knockStatus === "denied") {
       bodyHtml = `
-        <span class="vx-mb-index">ACCESO DENEGADO</span>
+        <span class="vx-mb-index">Acceso denegado</span>
         <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
         <p class="vx-mb-sub">Un administrador ha rechazado tu solicitud de entrada.</p>
         <div class="vx-mb-knock-acts">
@@ -2298,7 +2296,7 @@ export function createVaxurMeetingRoomController({
       `;
     } else if (knockStatus === "closed") {
       bodyHtml = `
-        <span class="vx-mb-index">SALA CERRADA</span>
+        <span class="vx-mb-index">Sala cerrada</span>
         <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
         <p class="vx-mb-sub">Esta reunión ya ha finalizado.</p>
         <div class="vx-mb-knock-acts">
@@ -2307,7 +2305,7 @@ export function createVaxurMeetingRoomController({
       `;
     } else if (knockStatus === "full") {
       bodyHtml = `
-        <span class="vx-mb-index">AFORO COMPLETO (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS})</span>
+        <span class="vx-mb-index">Aforo completo (${MAX_MEETING_PARTICIPANTS}/${MAX_MEETING_PARTICIPANTS})</span>
         <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
         <p class="vx-mb-sub">La sala ha alcanzado el máximo de ${MAX_MEETING_PARTICIPANTS} personas.</p>
         <div class="vx-mb-knock-acts">
@@ -2316,7 +2314,7 @@ export function createVaxurMeetingRoomController({
       `;
     } else {
       bodyHtml = `
-        <span class="vx-mb-index">SALA ABIERTA · ${occ}/${MAX_MEETING_PARTICIPANTS}</span>
+        <span class="vx-mb-index">Sala abierta · ${occ}/${MAX_MEETING_PARTICIPANTS}</span>
         <h1 class="vx-mb-h1">${escapeHtml(room.title)}</h1>
         <p class="vx-mb-sub">Solicita permiso para entrar. Un administrador recibirá tu petición al instante.</p>
         ${knockError ? `<p class="vx-mb-err" role="alert">${escapeHtml(knockError)}</p>` : ""}
@@ -2357,8 +2355,7 @@ export function createVaxurMeetingRoomController({
       <div class="vx-mb-shell">
         <header class="vx-mb-topbar">
           <div class="vx-mb-brand">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-mb-logo" />
-            <span>VAXUR MEET</span>
+            <span>VAXUR Meet</span>
           </div>
           <button type="button" class="vx-mb-back" data-meet-action="back-lobby">
             ${meetIcon("arrowLeft", 17)}

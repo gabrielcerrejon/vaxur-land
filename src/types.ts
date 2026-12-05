@@ -329,6 +329,9 @@ export interface MultiplayerAppearance {
   bottomStyle: string;
   bottomColor: string;
   shoeColor: string;
+  bodyGender?: "neutral" | "male" | "female";
+  bodyHeight?: number;
+  bodyBuild?: number;
 }
 
 export interface MultiplayerPose {

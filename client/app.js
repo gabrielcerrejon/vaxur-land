@@ -7,6 +7,7 @@ import { createOfficeVoiceManager } from "./voice_chat.js";
 import { createWorkspaceUI } from "./workspace_ui.js";
 import { createAdminPanelController } from "./admin_panel.js";
 import { createVaxurMeetingRoomController, MEETING_HALL_ID } from "./meeting_room.js";
+import { createLinearStationController, LINEAR_STATION_ID } from "./linear_station.js";
 import {
   CAMPUS_SECTIONS,
   getCampusSectionConfig,
@@ -24,8 +25,10 @@ import {
   hasCompletedOnboarding,
 } from "./onboarding_tour.js";
 import {
+  getUserRole,
   grantExplorerXp,
   isAdminUser,
+  isWorkerOrAdminUser,
   kickUserAsAdmin,
   purgeExpiredGeneralChatMessages,
   recordConnectionEvent,
@@ -93,6 +96,7 @@ const zoneBarEl = document.getElementById("vaxur-zone-bar");
 const zoneLoaderEl = document.getElementById("vaxur-zone-loader");
 const serverGateEl = document.getElementById("vaxur-server-gate");
 const meetOverlayEl = document.getElementById("vaxur-meet-overlay");
+const linearStationEl = document.getElementById("vaxur-linear-station");
 const avatarBtn = document.getElementById("avatar-btn");
 const profileBtnImg = document.getElementById("profile-btn-img");
 const profileBtnIcon = document.getElementById("profile-btn-icon");
@@ -106,6 +110,10 @@ const avatarDialog = document.getElementById("avatar-dialog");
 const vaxurStationModal = document.getElementById("vaxur-station-modal");
 const friendsBtn = document.getElementById("friends-btn");
 const friendsBadge = document.getElementById("friends-badge");
+const hudMenuWrap = document.getElementById("hud-menu-wrap");
+const hudMenuBtn = document.getElementById("hud-menu-btn");
+const hudMenuDropdown = document.getElementById("hud-menu-dropdown");
+const hudMenuBadge = document.getElementById("hud-menu-badge");
 const voiceDockEl = document.getElementById("vaxur-voice-dock");
 const friendsDrawerEl = document.getElementById("vaxur-friends-drawer");
 const deskPanelEl = document.getElementById("vaxur-desk-panel");
@@ -118,6 +126,7 @@ const chatLogEl = document.getElementById("vx-chat-log");
 const chatFormEl = document.getElementById("vx-chat-form");
 const chatInputEl = document.getElementById("vx-chat-input");
 const playerCardEl = document.getElementById("vaxur-player-card");
+const npcDialogEl = document.getElementById("vaxur-npc-dialog");
 
 let isStaticHostingMode = false;
 
@@ -165,7 +174,18 @@ const ALLOWED_EXTERIOR_CREATION_IDS = new Set([
 function filterAllowedCampusWorld(snapshot) {
   if (!snapshot || typeof snapshot !== "object") return snapshot;
   const creations = Array.isArray(snapshot.creations)
-    ? snapshot.creations.filter((c) => c && ALLOWED_EXTERIOR_CREATION_IDS.has(c.id))
+    ? snapshot.creations
+        .filter((c) => c && ALLOWED_EXTERIOR_CREATION_IDS.has(c.id))
+        .map((c) =>
+          c.id === LINEAR_STATION_ID
+            ? {
+                ...c,
+                name: "Estación GitHub",
+                description:
+                  "Estación orbital conectada a tus repositorios, issues y commits reales en GitHub (solo Workers y Admins).",
+              }
+            : c,
+        )
     : [];
   // Keep only subtle landscape props (remove outer island decorative buildings/objects)
   const props = Array.isArray(snapshot.props)
@@ -319,6 +339,7 @@ let characterBuilder = null;
 let stationController = null;
 let adminPanel = null;
 let meetingRoom = null;
+let linearStation = null;
 let mpClient = null;
 let voiceManager = null;
 let workspaceUI = null;
@@ -345,10 +366,109 @@ let serverGateReason = null; // null | "maintenance" | "capacity" | "kicked"
 let lastBlockedLogReason = "";
 let suppressRoutePush = false;
 let initialRouteHydrated = false;
+let lastKnownAuthorizedWorker = false;
 const visitedRoomsForXp = new Set();
 
 function isCurrentUserAdmin() {
   return isAdminUser(currentUser, currentProfile, userRolesMap);
+}
+
+function isCurrentUserWorkerOrAdmin() {
+  return isWorkerOrAdminUser(currentUser, currentProfile, userRolesMap);
+}
+
+function denyVisitorAccess(targetName = "esta zona restringida") {
+  showToast(
+    `Acceso restringido · Solicita el rol WORKER a Dirección para acceder a ${targetName}.`,
+    4000,
+  );
+}
+
+function enforceVisitorRestrictions({ announce = false } = {}) {
+  if (isCurrentUserWorkerOrAdmin()) return;
+  linearStation?.close?.({ pushUrl: false });
+  linearStation?.clearCache?.();
+  meetingRoom?.close?.({ pushUrl: false });
+  stationController?.close?.({ silentRoute: true });
+  voiceManager?.leaveRoom?.(false);
+  void workspaceUI?.handleSeatChange?.(null);
+  if (engine?.isInsideBuilding?.()) {
+    engine.exitCurrentBuilding?.();
+  }
+  const path = String(window.location.pathname || "/").toLowerCase();
+  if (
+    path.startsWith("/studio") ||
+    path.startsWith("/ai") ||
+    path.startsWith("/innova") ||
+    path.startsWith("/numbers") ||
+    path.startsWith("/meet") ||
+    path.startsWith("/linear") ||
+    path.startsWith("/github")
+  ) {
+    pushCampusRoute("/", { replace: true });
+  }
+  if (announce) {
+    showToast("Tu rol ha cambiado a Visitante · Acceso a edificios, Meet y Estación GitHub revocado.", 4200);
+  }
+}
+
+const DIVISION_OFFICE_MAP = {
+  studio: "c-vaxur-studio",
+  ai: "c-vaxur-ai",
+  innova: "c-vaxur-innova",
+  numbers: "c-vaxur-numbers",
+};
+
+function canSitAtWorkDesk(seatTarget) {
+  if (!seatTarget || (!seatTarget.isWorkDesk && !seatTarget.deskId)) {
+    return { allowed: true };
+  }
+  if (!isCurrentUserWorkerOrAdmin()) {
+    return {
+      allowed: false,
+      reason: "Acceso restringido · Solo Workers y Admins pueden usar puestos PC.",
+    };
+  }
+  const officeId = seatTarget.officeId || engine?.getCurrentRoomId?.() || "";
+  const overview = linearStation?.getOverview?.();
+  if (overview?.ok && overview.configured) {
+    // If there are open GitHub issues, require matching section for Workers
+    if (linearStation?.hasAnyOpenIssues?.()) {
+      if (linearStation?.hasPendingTaskForOffice?.(officeId)) {
+        return { allowed: true };
+      }
+      if (isCurrentUserAdmin()) {
+        showToast("Modo Admin · Sin issue abierto en GitHub para esta sección", 3000);
+        return { allowed: true };
+      }
+      const officeLabel = OFFICE_NAMES[officeId] || "esta sección";
+      return {
+        allowed: false,
+        reason: `No tienes issues abiertos en GitHub para ${officeLabel}. Consulta la Estación GitHub.`,
+      };
+    }
+    // 0 open issues in GitHub right now: match worker's division (or allow Explorer/Admin)
+    const workerDiv = String(currentProfile?.division || "").trim().toLowerCase();
+    const assignedOffice = DIVISION_OFFICE_MAP[workerDiv] || "";
+    if (!assignedOffice || assignedOffice === officeId || isCurrentUserAdmin()) {
+      return { allowed: true };
+    }
+    return {
+      allowed: false,
+      reason: `Tu sección asignada es ${OFFICE_NAMES[assignedOffice] || workerDiv}. Siéntate en tu sección o abre un issue en GitHub.`,
+    };
+  }
+  if (isCurrentUserAdmin()) {
+    showToast("Modo Admin · Configura GITHUB_TOKEN en Secrets para conectar el PC con GitHub.", 3400);
+    return { allowed: true };
+  }
+  return {
+    allowed: false,
+    reason:
+      overview && !overview.configured
+        ? "GitHub sin configurar (GITHUB_TOKEN). No se pueden cargar tus repositorios y tareas."
+        : "Sincronizando tus repositorios de GitHub… Inténtalo en un segundo o abre la Estación GitHub.",
+  };
 }
 
 function syncAdminButtonVisibility() {
@@ -427,20 +547,17 @@ function renderServerGateOverlay(reason, onlineOthersCount, extra = null) {
 
   serverGateEl.innerHTML = `
     <div class="vx-brut-frame">
-      <div class="vx-brut-bar">
-        <div class="vx-brut-brand">
-          <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
-          <span>VAXUR HQ</span>
-        </div>
-        <span class="vx-brut-index">${escapeChatHtml(kicker)}</span>
-      </div>
       <div class="vx-brut-main">
+        <p class="vx-brut-meta">${escapeChatHtml(kicker)}</p>
         <h1 class="vx-brut-heading">${escapeChatHtml(title)}</h1>
         <p class="vx-brut-sub">${escapeChatHtml(subtitle)}</p>
         <div class="vx-brut-row-actions">
           <button type="button" class="vx-brut-btn is-primary" data-sg-action="retry">Reintentar</button>
           <button type="button" class="vx-brut-btn" data-sg-action="signout">Cerrar sesión</button>
         </div>
+      </div>
+      <div class="vx-brut-foot">
+        <span>vaxur.es</span>
       </div>
     </div>
   `;
@@ -948,6 +1065,21 @@ engine = createMeadowWorldEngine(
       hoverCard.style.top = `${clientY}px`;
       hoverCard.hidden = false;
     },
+    canAccessRestrictedCampus() {
+      return isCurrentUserWorkerOrAdmin();
+    },
+    canSitAtSeat(seatTarget) {
+      return canSitAtWorkDesk(seatTarget);
+    },
+    onRestrictedAccessDenied() {
+      denyVisitorAccess("los edificios, VAXUR Meet y Estación GitHub");
+    },
+    onSeatBlocked(reason) {
+      if (reason) showToast(reason, 4000);
+    },
+    onOpenLinearStation() {
+      openLinearStation({ pushUrl: true });
+    },
     onSelectCreation(creation, reading) {
       if (!creation || isOgCapture) return;
       if (creation.id === "c-vaxur-central-fountain") {
@@ -956,7 +1088,15 @@ engine = createMeadowWorldEngine(
         stationController?.openFountainPortal?.();
         return;
       }
+      if (creation.id === LINEAR_STATION_ID) {
+        hoverCard.hidden = true;
+        resetWalkJoystick();
+        openLinearStation({ pushUrl: true });
+        return;
+      }
       if (creation.id === MEETING_HALL_ID) {
+        hoverCard.hidden = true;
+        resetWalkJoystick();
         openMeetingHall();
         return;
       }
@@ -964,6 +1104,10 @@ engine = createMeadowWorldEngine(
         hoverCard.hidden = true;
         resetWalkJoystick();
         engine?.releaseWalkPointerLock?.();
+        if (!isCurrentUserWorkerOrAdmin()) {
+          denyVisitorAccess(creation.name || "los edificios de VAXUR HQ");
+          return;
+        }
         stationController?.openPillarPortal?.(creation.id);
         return;
       }
@@ -1059,6 +1203,13 @@ engine = createMeadowWorldEngine(
       resetWalkJoystick();
       engine?.releaseWalkPointerLock?.();
       stationController?.openProjectPlot?.(creation);
+    },
+    onTalkToNpc(npc) {
+      if (!npc || isOgCapture) return;
+      hoverCard.hidden = true;
+      resetWalkJoystick();
+      engine?.releaseWalkPointerLock?.();
+      openNpcDialog(npc);
     },
     onOpenMeetingHall() {
       openMeetingHall();
@@ -1256,32 +1407,334 @@ voiceManager = createOfficeVoiceManager({
 
 let zoneTransitionInFlight = false;
 
+let activeNpcDialogData = null;
+
+let lastUiPhoneBusy = false;
+function syncPlayerPhoneState() {
+  const activeTag = document.activeElement?.tagName?.toUpperCase() || "";
+  const isTypingField = activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT";
+  const isAnyMenuOrModalOpen =
+    Boolean(hudMenuDropdown && !hudMenuDropdown.hidden) ||
+    Boolean(npcDialogEl && !npcDialogEl.hidden) ||
+    Boolean(selectedRemotePeer) ||
+    document.body?.dataset?.stationOpen === "1" ||
+    document.body?.dataset?.adminOpen === "1" ||
+    document.body?.dataset?.linearOpen === "1" ||
+    Boolean(document.querySelector("dialog[open]"));
+  const nextBusy = Boolean(
+    !isOgCapture &&
+      document.body?.dataset?.loginGate !== "1" &&
+      (isTypingField || isAnyMenuOrModalOpen),
+  );
+  if (nextBusy !== lastUiPhoneBusy) {
+    lastUiPhoneBusy = nextBusy;
+    engine?.setUiBusyPhone?.(nextBusy);
+  }
+}
+
+window.addEventListener("focusin", syncPlayerPhoneState, true);
+window.addEventListener("focusout", () => setTimeout(syncPlayerPhoneState, 0), true);
+window.addEventListener("click", () => setTimeout(syncPlayerPhoneState, 0), true);
+setInterval(syncPlayerPhoneState, 260);
+
+function closeNpcDialog() {
+  activeNpcDialogData = null;
+  if (npcDialogEl) {
+    npcDialogEl.hidden = true;
+    npcDialogEl.innerHTML = "";
+  }
+  syncPlayerPhoneState();
+}
+
+function openNpcDialog(npc) {
+  if (!npcDialogEl || !npc) return;
+  closePlayerInteractionCard();
+  setHudMenuOpen(false);
+  activeNpcDialogData = npc;
+
+  const isInterior = npc.location === "interior";
+  const rooms = Array.isArray(npc.roomDestinations)
+    ? npc.roomDestinations
+    : engine?.getActiveRoomDestinations?.() || [];
+
+  const allBuildings = [
+    { id: "c-vaxur-studio", label: "VAXUR Studio" },
+    { id: "c-vaxur-ai", label: "VAXUR AI" },
+    { id: "c-vaxur-innova", label: "VAXUR Innova" },
+    { id: "c-vaxur-numbers", label: "VAXUR Numbers" },
+  ];
+
+  const introBubbles =
+    Array.isArray(npc.introBubbles) && npc.introBubbles.length
+      ? npc.introBubbles.slice(0, 4)
+      : [
+          npc.greeting || `¡Hola! Soy ${npc.name || "tu guía"} en VAXUR HQ.`,
+          "Puedo orientarte sobre mi zona y las salas disponibles.",
+          "¿Tienes alguna duda o prefieres seguir explorando?",
+        ];
+
+  let phase = "intro"; // "intro" | "choice" | "chat"
+  let bubbleQueue = [...introBubbles];
+  let bubbleIdx = 0;
+  let lastUserQuestion = "";
+  let isThinking = false;
+  let errorText = "";
+  let suggestedBuildingId = null;
+  const chatHistory = introBubbles.map((txt) => ({ role: "npc", text: txt }));
+
+  const announceCurrentBubble = () => {
+    const txt = bubbleQueue[bubbleIdx];
+    if (txt) {
+      engine?.showNpcSpeechBubble?.(npc.id, txt);
+    }
+  };
+
+  const render = () => {
+    const currentText = bubbleQueue[bubbleIdx] || "";
+    const hasMoreBubbles = bubbleIdx < bubbleQueue.length - 1;
+    const totalBubbles = bubbleQueue.length;
+
+    const dotsHtml =
+      totalBubbles > 1
+        ? `<div class="vx-npc-step-dots">
+            ${bubbleQueue
+              .map((_, i) => `<span class="vx-npc-dot${i === bubbleIdx ? " is-active" : ""}"></span>`)
+              .join("")}
+            <span>${bubbleIdx + 1}/${totalBubbles}</span>
+          </div>`
+        : `<div class="vx-npc-step-dots"><span>${escapeChatHtml(npc.name || "Guía")}</span></div>`;
+
+    let controlsHtml = "";
+    if (isThinking) {
+      controlsHtml = `<div class="vx-npc-typing">Pensando respuesta…</div>`;
+    } else if (hasMoreBubbles) {
+      controlsHtml = `
+        <div class="vx-npc-step-row">
+          ${dotsHtml}
+          <div class="vx-npc-choice-row">
+            <button type="button" class="vx-npc-choice-btn is-secondary" data-npc-close="1">Irse</button>
+            <button type="button" class="vx-npc-step-btn" data-npc-next="1">Siguiente →</button>
+          </div>
+        </div>
+      `;
+    } else if (phase === "intro") {
+      controlsHtml = `
+        <div class="vx-npc-step-row">
+          ${dotsHtml}
+          <div class="vx-npc-choice-row">
+            <button type="button" class="vx-npc-choice-btn is-secondary" data-npc-close="1">Irse</button>
+            <button type="button" class="vx-npc-choice-btn" data-npc-start-chat="1">Hablar / Preguntar</button>
+          </div>
+        </div>
+      `;
+    } else {
+      controlsHtml = `
+        <form class="vx-npc-chat-form" data-npc-chat-form="1">
+          <input
+            type="text"
+            class="vx-npc-chat-input"
+            data-npc-chat-input="1"
+            maxlength="360"
+            placeholder="Pregúntale algo a ${escapeChatHtml(npc.name || "este guía")}..."
+            autocomplete="off"
+          />
+          <button type="submit" class="vx-npc-chat-send">Enviar</button>
+          <button type="button" class="vx-npc-choice-btn is-secondary" data-npc-close="1">Irse</button>
+        </form>
+      `;
+    }
+
+    const canEnterBuildings = isCurrentUserWorkerOrAdmin();
+    const suggestedObj =
+      canEnterBuildings && suggestedBuildingId
+        ? allBuildings.find((b) => b.id === suggestedBuildingId)
+        : null;
+    const suggestedBtnHtml = suggestedObj
+      ? `<div class="vx-npc-choice-row">
+          <button type="button" class="vx-npc-nav-btn is-accent" data-npc-building="${suggestedObj.id}">Ir a ${escapeChatHtml(suggestedObj.label)} →</button>
+        </div>`
+      : "";
+
+    const roomNavHtml =
+      isInterior && rooms.length && !hasMoreBubbles
+        ? `<div class="vx-npc-nav-section">
+            <span class="vx-npc-nav-label">Accesos rápidos de este edificio</span>
+            <div class="vx-npc-nav-grid">
+              ${rooms
+                .map(
+                  (r, idx) =>
+                    `<button type="button" class="vx-npc-nav-btn${idx === 0 ? " is-accent" : ""}" data-npc-room="${idx}">${escapeChatHtml(r.name)}</button>`,
+                )
+                .join("")}
+              <button type="button" class="vx-npc-nav-btn" data-npc-exit-campus="1">Salir al Campus</button>
+            </div>
+          </div>`
+        : "";
+
+    const exteriorNavHtml =
+      canEnterBuildings && !isInterior && !hasMoreBubbles && phase !== "intro"
+        ? `<div class="vx-npc-nav-section">
+            <span class="vx-npc-nav-label">Entrar a una sede</span>
+            <div class="vx-npc-nav-grid">
+              ${allBuildings
+                .map(
+                  (b) =>
+                    `<button type="button" class="vx-npc-nav-btn" data-npc-building="${b.id}">${escapeChatHtml(b.label)}</button>`,
+                )
+                .join("")}
+            </div>
+          </div>`
+        : "";
+
+    npcDialogEl.innerHTML = `
+      <div class="vx-npc-head">
+        <div class="vx-npc-ident">
+          <span class="vx-npc-role">${escapeChatHtml(npc.role || "VAXUR HQ")}</span>
+          <h3 class="vx-npc-name">${escapeChatHtml(npc.name || "Guía")}</h3>
+        </div>
+        <button type="button" class="vx-npc-close" data-npc-close="1" aria-label="Cerrar diálogo">Irse</button>
+      </div>
+      <div class="vx-npc-bubble">
+        ${lastUserQuestion ? `<div class="vx-npc-user-echo">Tú: ${escapeChatHtml(lastUserQuestion)}</div>` : ""}
+        ${
+          isThinking
+            ? `<div class="vx-npc-typing">${escapeChatHtml(npc.name || "Guía")} está escribiendo…</div>`
+            : `<p class="vx-npc-speech">${escapeChatHtml(currentText)}</p>`
+        }
+        ${errorText ? `<p class="vx-npc-error">${escapeChatHtml(errorText)}</p>` : ""}
+        ${suggestedBtnHtml}
+      </div>
+      ${controlsHtml}
+      ${roomNavHtml}
+      ${exteriorNavHtml}
+    `;
+
+    if (phase === "chat" && !isThinking && !hasMoreBubbles) {
+      const inp = npcDialogEl.querySelector("[data-npc-chat-input]");
+      inp?.focus();
+    }
+  };
+
+  async function sendQuestionToNpc(questionText) {
+    const clean = String(questionText || "").trim();
+    if (!clean || isThinking) return;
+    lastUserQuestion = clean;
+    errorText = "";
+    suggestedBuildingId = null;
+    isThinking = true;
+    chatHistory.push({ role: "user", text: clean });
+    render();
+
+    try {
+      const res = await fetch("/api/npc/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          npcId: npc.id,
+          npcName: npc.name,
+          npcRole: npc.role,
+          location: npc.location || "exterior",
+          buildingId: npc.buildingId || undefined,
+          buildingName: npc.buildingName || undefined,
+          activity: npc.activity || undefined,
+          message: clean,
+          history: chatHistory.slice(-8),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok || !Array.isArray(data.messages) || !data.messages.length) {
+        errorText = data?.error || "Ahora mismo no puedo responder. Inténtalo en un momento.";
+        isThinking = false;
+        render();
+        return;
+      }
+      bubbleQueue = data.messages;
+      bubbleIdx = 0;
+      suggestedBuildingId = data.suggestedBuildingId || null;
+      for (const m of data.messages) {
+        chatHistory.push({ role: "npc", text: m });
+      }
+      isThinking = false;
+      render();
+      announceCurrentBubble();
+    } catch {
+      errorText = "Error de conexión al hablar con el personaje.";
+      isThinking = false;
+      render();
+    }
+  }
+
+  npcDialogEl.hidden = false;
+  render();
+  announceCurrentBubble();
+  syncPlayerPhoneState();
+
+  npcDialogEl.onsubmit = (ev) => {
+    const form = ev.target.closest("[data-npc-chat-form]");
+    if (!form) return;
+    ev.preventDefault();
+    const inp = form.querySelector("[data-npc-chat-input]");
+    const val = inp?.value || "";
+    if (val.trim()) {
+      void sendQuestionToNpc(val);
+    }
+  };
+
+  npcDialogEl.onclick = (ev) => {
+    if (ev.target.closest("[data-npc-close]")) {
+      closeNpcDialog();
+      return;
+    }
+    if (ev.target.closest("[data-npc-next]")) {
+      if (bubbleIdx < bubbleQueue.length - 1) {
+        bubbleIdx += 1;
+        render();
+        announceCurrentBubble();
+      }
+      return;
+    }
+    if (ev.target.closest("[data-npc-start-chat]")) {
+      phase = "chat";
+      render();
+      return;
+    }
+    const roomBtn = ev.target.closest("[data-npc-room]");
+    if (roomBtn) {
+      const idx = Number(roomBtn.dataset.npcRoom);
+      const dest = rooms[idx];
+      if (dest) {
+        engine?.moveInsideRoomTo?.(dest.x, dest.z, dest.yaw || 0);
+        closeNpcDialog();
+      }
+      return;
+    }
+    if (ev.target.closest("[data-npc-exit-campus]")) {
+      closeNpcDialog();
+      void navigateToCampusZone(null, { pushUrl: true });
+      return;
+    }
+    const bldBtn = ev.target.closest("[data-npc-building]");
+    if (bldBtn) {
+      const targetId = bldBtn.dataset.npcBuilding;
+      closeNpcDialog();
+      if (targetId) {
+        void navigateToCampusZone(targetId, { pushUrl: true });
+      }
+    }
+  };
+}
+
 function renderActiveZoneBar(roomId) {
   if (!zoneBarEl) return;
+  zoneBarEl.hidden = true;
+  zoneBarEl.innerHTML = "";
   if (!roomId || !VAXUR_PILLAR_IDS.has(roomId) || isOgCapture) {
-    zoneBarEl.hidden = true;
-    zoneBarEl.innerHTML = "";
     document.title = "VAXUR HQ";
     return;
   }
   const sec = CAMPUS_SECTIONS.find((s) => s.id === roomId);
-  const cfg = getCampusSectionConfig(roomId);
-  const deskCount = cfg?.deskCount || 6;
-  const activeDesks = (cfg?.desks || [])
-    .slice(0, deskCount)
-    .filter((d) => d && !d.isUnderConstruction).length;
-  const obrasDesks = Math.max(0, deskCount - activeDesks);
   const title = sec?.name || OFFICE_NAMES[roomId] || "VAXUR HQ";
-  const route = sec?.route || `/${PILLAR_SLUG_BY_ID[roomId] || "campus"}`;
   document.title = `${title.toUpperCase()} · VAXUR HQ`;
-
-  zoneBarEl.innerHTML = `
-    <button type="button" class="vx-zone-back-btn" data-zone-exit>← Campus</button>
-    <span class="vx-zone-title">${escapeChatHtml(title.toUpperCase())}</span>
-    <span class="vx-zone-route">${escapeChatHtml(route)}</span>
-    <span class="vx-zone-meta">${activeDesks} / ${deskCount}</span>
-  `;
-  zoneBarEl.hidden = false;
 }
 
 zoneBarEl?.addEventListener("click", (ev) => {
@@ -1293,6 +1746,11 @@ zoneBarEl?.addEventListener("click", (ev) => {
 async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
   if (zoneTransitionInFlight) return;
   const targetRoom = officeId && VAXUR_PILLAR_IDS.has(officeId) ? officeId : null;
+  if (targetRoom && !isCurrentUserWorkerOrAdmin()) {
+    denyVisitorAccess(OFFICE_NAMES[targetRoom] || "los edificios de VAXUR HQ");
+    if (pushUrl) pushCampusRoute("/", { replace: true });
+    return;
+  }
   const currentRoom = engine?.getCurrentRoomId?.() || null;
   if (targetRoom === currentRoom) return;
 
@@ -1300,29 +1758,26 @@ async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
   hoverCard.hidden = true;
   resetWalkJoystick();
   closePlayerInteractionCard();
+  closeNpcDialog();
   stationController?.close?.({ silentRoute: true });
 
   const sec = targetRoom ? CAMPUS_SECTIONS.find((s) => s.id === targetRoom) : null;
   const routePath = sec ? sec.route : "/";
-  const zoneTitle = sec ? sec.name.toUpperCase() : "VAXUR HQ · CAMPUS";
+  const zoneTitle = sec ? sec.name : "VAXUR Campus";
   const zoneSub = sec
-    ? `Cargando zona ${routePath} · Sincronizando tareas y espacio de trabajo…`
-    : "Regresando al campus exterior · VAXUR HQ…";
+    ? `Cargando ${routePath} · Sincronizando tareas y espacio de trabajo…`
+    : "Regresando al campus exterior…";
 
   if (zoneLoaderEl && !isOgCapture) {
     zoneLoaderEl.innerHTML = `
       <div class="vx-brut-frame vx-brut-frame-loader">
-        <div class="vx-brut-bar">
-          <div class="vx-brut-brand">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
-            <span>VAXUR HQ</span>
-          </div>
-          <span class="vx-brut-index">${escapeChatHtml(routePath.toUpperCase())}</span>
-        </div>
         <div class="vx-brut-main">
           <h2 class="vx-brut-heading">${escapeChatHtml(zoneTitle)}</h2>
           <div class="vx-zone-loader-track"><div class="vx-zone-loader-fill" id="vx-zone-fill"></div></div>
           <p class="vx-brut-meta">${escapeChatHtml(zoneSub)}</p>
+        </div>
+        <div class="vx-brut-foot">
+          <span>vaxur.es</span>
         </div>
       </div>
     `;
@@ -1370,6 +1825,9 @@ workspaceUI = createWorkspaceUI({
   friendsBadgeEl: friendsBadge,
   deskPanelEl,
   getMyProfile: () => currentProfile,
+  getLinearOverview: () => linearStation?.getOverview?.() || null,
+  onRefreshLinear: () => linearStation?.refreshData?.({ silent: true }),
+  onOpenLinearStation: () => openLinearStation({ pushUrl: true }),
   voiceManager,
   onJoinOffice(officeId) {
     if (!officeId) return;
@@ -1510,15 +1968,75 @@ adminPanel = createAdminPanelController({
 
 function openMeetingHall({ code = "", directToken = "", pushUrl = true } = {}) {
   if (isOgCapture || serverGateReason) return;
+  if (!isCurrentUserWorkerOrAdmin()) {
+    denyVisitorAccess("VAXUR Meet");
+    if (!pushUrl) pushCampusRoute("/", { replace: true });
+    return;
+  }
   hoverCard.hidden = true;
   resetWalkJoystick();
   closePlayerInteractionCard();
+  closeNpcDialog();
   engine?.releaseWalkPointerLock?.();
   stationController?.close?.({ silentRoute: true });
   adminPanel?.close?.({ pushUrl: false });
+  linearStation?.close?.({ pushUrl: false });
   voiceManager?.leaveRoom?.(false);
   meetingRoom?.openLobby?.({ code, directToken, pushUrl });
 }
+
+function openLinearStation({ pushUrl = true } = {}) {
+  if (isOgCapture || serverGateReason) return;
+  if (!isCurrentUserWorkerOrAdmin()) {
+    denyVisitorAccess("la Estación GitHub");
+    if (!pushUrl) pushCampusRoute("/", { replace: true });
+    return;
+  }
+  hoverCard.hidden = true;
+  resetWalkJoystick();
+  closePlayerInteractionCard();
+  closeNpcDialog();
+  engine?.releaseWalkPointerLock?.();
+  stationController?.close?.({ silentRoute: true });
+  adminPanel?.close?.({ pushUrl: false });
+  meetingRoom?.close?.({ pushUrl: false });
+  linearStation?.open?.({ pushUrl });
+}
+
+linearStation = createLinearStationController({
+  rootEl: linearStationEl,
+  isAuthorizedFn: () => isCurrentUserWorkerOrAdmin(),
+  getMyProfile: () => currentProfile,
+  onEnterOffice(officeId) {
+    if (!officeId) return;
+    void navigateToCampusZone(officeId, { pushUrl: true });
+  },
+  onRouteChange(path) {
+    if (adminPanel?.isOpen?.()) return;
+    if (path && path !== "/") {
+      pushCampusRoute(path);
+    } else {
+      const roomId = engine?.getCurrentRoomId?.();
+      const slug = roomId ? PILLAR_SLUG_BY_ID[roomId] : null;
+      pushCampusRoute(slug ? `/${slug}` : "/");
+    }
+  },
+  onDataLoaded() {
+    workspaceUI?.refreshDeskPanel?.();
+  },
+  onOpenChange(isOpen) {
+    syncPlayerPhoneState();
+    if (chatWrapEl) {
+      chatWrapEl.hidden =
+        isOpen ||
+        Boolean(meetingRoom?.isOpen?.()) ||
+        isOgCapture ||
+        !currentUser ||
+        Boolean(serverGateReason);
+    }
+  },
+  showToast: (msg, ms = 3200) => showToast(msg, ms),
+});
 
 meetingRoom = createVaxurMeetingRoomController({
   rootEl: meetOverlayEl,
@@ -1527,7 +2045,12 @@ meetingRoom = createVaxurMeetingRoomController({
   isAdminFn: () => isCurrentUserAdmin(),
   onOpenChange(isOpen) {
     if (chatWrapEl) {
-      chatWrapEl.hidden = isOpen || isOgCapture || !currentUser || Boolean(serverGateReason);
+      chatWrapEl.hidden =
+        isOpen ||
+        Boolean(linearStation?.isOpen?.()) ||
+        isOgCapture ||
+        !currentUser ||
+        Boolean(serverGateReason);
     }
   },
   onRouteChange(path, opts) {
@@ -1586,6 +2109,7 @@ function applyRouteFromLocation(
     if (parts[0] === "admin") {
       stationController?.close?.({ silentRoute: true });
       meetingRoom?.close?.({ pushUrl: false });
+      linearStation?.close?.({ pushUrl: false });
       if (isCurrentUserAdmin()) {
         const tab =
           parts[1] === "campus"
@@ -1604,6 +2128,14 @@ function applyRouteFromLocation(
     }
 
     adminPanel?.close?.({ pushUrl: false });
+
+    if (parts[0] === "github" || parts[0] === "linear") {
+      meetingRoom?.close?.({ pushUrl: false });
+      openLinearStation({ pushUrl: false });
+      return;
+    }
+
+    linearStation?.close?.({ pushUrl: false });
 
     if (parts[0] === "meet") {
       let directToken = "";
@@ -1642,6 +2174,11 @@ function applyRouteFromLocation(
 
     const pillarId = PILLAR_ID_BY_SLUG[parts[0]];
     if (pillarId) {
+      if (!isCurrentUserWorkerOrAdmin()) {
+        denyVisitorAccess(OFFICE_NAMES[pillarId] || "esta sede");
+        pushCampusRoute("/", { replace: true });
+        return;
+      }
       void navigateToCampusZone(pillarId, { pushUrl: false });
     }
   } finally {
@@ -1906,11 +2443,11 @@ function renderPlayerInteractionCard() {
     : "";
 
   const joinRoomBtnHtml =
-    roomId && roomId !== engine?.getCurrentRoomId?.()
+    isCurrentUserWorkerOrAdmin() && roomId && roomId !== engine?.getCurrentRoomId?.()
       ? `<button type="button" class="vx-player-card-btn" data-pc-action="join-room" data-room-id="${escapeChatHtml(roomId)}">Ir a su sala</button>`
       : "";
 
-  const targetRole = targetUid ? userRolesMap?.get?.(targetUid) : "user";
+  const targetRole = targetUid ? getUserRole(null, { uid: targetUid }, userRolesMap) : "user";
   const canAdminKick =
     isCurrentUserAdmin() &&
     Boolean(targetUid) &&
@@ -2084,7 +2621,9 @@ window.addEventListener("keydown", (e) => {
     document.body?.dataset?.loginGate === "1" ||
     document.body?.dataset?.serverGate === "1" ||
     document.body?.dataset?.stationOpen === "1" ||
-    document.body?.dataset?.adminOpen === "1"
+    document.body?.dataset?.adminOpen === "1" ||
+    document.body?.dataset?.linearOpen === "1" ||
+    document.body?.dataset?.deskOpen === "1"
   )
     return;
   if (document.querySelector("dialog[open]")) return;
@@ -2223,9 +2762,12 @@ if (isOgCapture) {
       roomChatMessages = [];
       localFallbackChatMessages = [];
       if (chatWrapEl) chatWrapEl.hidden = true;
+      lastKnownAuthorizedWorker = false;
       closePlayerInteractionCard();
       adminPanel?.close?.({ pushUrl: false });
       meetingRoom?.close?.({ pushUrl: false });
+      linearStation?.close?.({ pushUrl: false });
+      linearStation?.clearCache?.();
       mpClient?.setTrafficGateBlocked?.(false);
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
@@ -2254,16 +2796,31 @@ if (isOgCapture) {
       unsubUserRoles = null;
     }
     unsubUserRoles = subscribeUserRoles((roles, moderation) => {
+      const wasAuthorized = lastKnownAuthorizedWorker;
       userRolesMap = roles instanceof Map ? roles : new Map();
       userModerationMap = moderation instanceof Map ? moderation : new Map();
+      const isNowAuthorized = isCurrentUserWorkerOrAdmin();
+      lastKnownAuthorizedWorker = isNowAuthorized;
+
       syncProfileButtonUI(currentProfile);
       evaluateServerAccessGate({ logBlock: false });
+      if (isNowAuthorized) {
+        if (!wasAuthorized || !linearStation?.getOverview?.()) {
+          void linearStation?.refreshData?.({ silent: true });
+        }
+      } else {
+        enforceVisitorRestrictions({ announce: wasAuthorized });
+      }
       if (selectedRemotePeer) renderPlayerInteractionCard();
       adminPanel?.refresh?.();
       meetingRoom?.refresh?.();
     });
 
     syncAdminTelemetrySubscriptions();
+    lastKnownAuthorizedWorker = isCurrentUserWorkerOrAdmin();
+    if (lastKnownAuthorizedWorker) {
+      void linearStation?.refreshData?.({ silent: true });
+    }
 
     characterBuilder?.setProfile?.(profile);
     syncProfileButtonUI(profile);
@@ -2331,6 +2888,66 @@ camWalkBtn?.addEventListener("click", () => {
 recenterBtn?.addEventListener("click", () => {
   engine.recenterCamera();
   engine.setDragMode("pan");
+  recenterBtn.blur();
+});
+
+function setHudMenuOpen(open) {
+  if (!hudMenuBtn || !hudMenuDropdown) return;
+  const isOpen = Boolean(open);
+  hudMenuDropdown.hidden = !isOpen;
+  hudMenuBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  hudMenuBtn.classList.toggle("is-open", isOpen);
+}
+
+function syncHudMenuBadge() {
+  if (!hudMenuBadge || !friendsBadge) return;
+  const txt = (friendsBadge.textContent || "").trim();
+  const hasUnread = !friendsBadge.hidden && txt.length > 0;
+  hudMenuBadge.textContent = hasUnread ? txt : "";
+  hudMenuBadge.hidden = !hasUnread;
+}
+
+if (friendsBadge && hudMenuBadge) {
+  syncHudMenuBadge();
+  const badgeObserver = new MutationObserver(syncHudMenuBadge);
+  badgeObserver.observe(friendsBadge, {
+    attributes: true,
+    childList: true,
+    characterData: true,
+    subtree: true,
+  });
+}
+
+hudMenuBtn?.addEventListener("click", (e) => {
+  e.stopPropagation();
+  const nextOpen = Boolean(hudMenuDropdown?.hidden);
+  setHudMenuOpen(nextOpen);
+  if (!nextOpen) hudMenuBtn.blur();
+});
+
+hudMenuDropdown?.addEventListener("click", (e) => {
+  const item = e.target?.closest?.(".hud-menu-item");
+  if (item) {
+    setHudMenuOpen(false);
+  }
+});
+
+document.addEventListener("pointerdown", (e) => {
+  if (!hudMenuDropdown || hudMenuDropdown.hidden) return;
+  if (hudMenuWrap && hudMenuWrap.contains(e.target)) return;
+  setHudMenuOpen(false);
+});
+
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") {
+    if (hudMenuDropdown && !hudMenuDropdown.hidden) {
+      setHudMenuOpen(false);
+      hudMenuBtn?.blur();
+    }
+    if (activeNpcDialogData) {
+      closeNpcDialog();
+    }
+  }
 });
 
 window.addEventListener(
@@ -2493,6 +3110,11 @@ window.addEventListener("keydown", (e) => {
     if (adminPanel?.isOpen?.()) {
       e.preventDefault();
       adminPanel.close({ pushUrl: true });
+      return;
+    }
+    if (linearStation?.isOpen?.()) {
+      e.preventDefault();
+      linearStation.close({ pushUrl: true });
       return;
     }
     if (stationController?.isOpen?.()) {

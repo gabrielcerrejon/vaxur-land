@@ -118,10 +118,15 @@ function formatConnEventLabel(event) {
 
 function getRoleFromMap(rolesMap, uid) {
   if (!rolesMap || !uid) return "user";
-  if (typeof rolesMap.get === "function") {
-    return rolesMap.get(uid) === "admin" ? "admin" : "user";
-  }
-  return rolesMap[uid] === "admin" ? "admin" : "user";
+  const raw = typeof rolesMap.get === "function" ? rolesMap.get(uid) : rolesMap[uid];
+  if (raw === "admin" || raw === "worker") return raw;
+  return "user";
+}
+
+function formatRoleBadge(role) {
+  if (role === "admin") return { text: "ADMIN", cls: "is-admin" };
+  if (role === "worker") return { text: "WORKER", cls: "is-worker" };
+  return { text: "VISITANTE", cls: "" };
 }
 
 export function createAdminPanelController({
@@ -331,11 +336,14 @@ export function createAdminPanelController({
       const live = liveByUid.get(u.uid);
       const isOnlineNow = Boolean(live?.isOnline) || Boolean(u.online);
       const lastSeenMs = Math.max(Number(u.lastSeenMs) || 0, Number(live?.updatedAtMs) || 0);
+      const mappedRole = getRoleFromMap(rolesMap, u.uid);
       const role = u.isSuperAdmin
         ? "admin"
-        : getRoleFromMap(rolesMap, u.uid) === "admin" || u.role === "admin"
+        : mappedRole === "admin" || u.role === "admin"
           ? "admin"
-          : "user";
+          : mappedRole === "worker" || u.role === "worker"
+            ? "worker"
+            : "user";
       const kickMeta = role === "admin" ? { isKicked: false, kickUntilMs: 0, kickMinsLeft: 0, kickReason: "" } : getKickMeta(u.uid);
       byUid.set(u.uid, {
         ...u,
@@ -385,7 +393,7 @@ export function createAdminPanelController({
     const enriched = buildMergedUsersDirectory();
 
     const onlineCount = enriched.filter((u) => u.online).length;
-    const offlineCount = enriched.length - onlineCount;
+    const workerCount = enriched.filter((u) => u.role === "worker").length;
     const adminCount = enriched.filter((u) => u.role === "admin").length;
 
     const filtered = enriched.filter((u) => {
@@ -394,6 +402,7 @@ export function createAdminPanelController({
         (u.handle || "").toLowerCase().includes(q) ||
         (u.division || "").toLowerCase().includes(q) ||
         (u.role || "").toLowerCase().includes(q) ||
+        (u.role === "user" && "visitante".includes(q)) ||
         (u.lastTaskTitle || u.activeTaskTitle || "").toLowerCase().includes(q)
       );
     });
@@ -410,8 +419,8 @@ export function createAdminPanelController({
               const isSelf = u.uid === myUid;
               const isRoleBusy = roleBusyUid === u.uid;
               const isKickBusy = kickBusyUid === u.uid;
-              const nextRole = u.role === "admin" ? "user" : "admin";
               const canKick = !isSelf && u.role !== "admin";
+              const roleBadge = formatRoleBadge(u.role);
 
               const kickBtnHtml = canKick
                 ? u.isKicked
@@ -443,7 +452,7 @@ export function createAdminPanelController({
                     <div class="vx-adm-user-info">
                       <div class="vx-adm-user-name-row">
                         <strong>${escapeHtml(u.handle || "Miembro VAXUR")}</strong>
-                        <span class="vx-adm-badge ${u.role === "admin" ? "is-admin" : ""}">${u.role === "admin" ? "ADMIN" : "USER"}</span>
+                        <span class="vx-adm-badge ${roleBadge.cls}">${roleBadge.text}</span>
                         <span class="vx-adm-badge is-div">${escapeHtml(formatDivisionLabel(u.division))}</span>
                         ${u.isKicked ? `<span class="vx-adm-badge is-kicked">EXPULSADO · ${u.kickMinsLeft}m</span>` : ""}
                         ${isSelf ? `<span class="vx-adm-badge is-self">Tú</span>` : ""}
@@ -466,14 +475,32 @@ export function createAdminPanelController({
                     ${
                       isSelf
                         ? `<span class="vx-adm-locked-note">Cuenta actual</span>`
-                        : `${kickBtnHtml}<button
-                            type="button"
-                            class="vx-adm-btn"
-                            data-adm-action="toggle-role"
-                            data-uid="${escapeHtml(u.uid)}"
-                            data-next-role="${nextRole}"
-                            ${isRoleBusy ? "disabled" : ""}
-                          >${isRoleBusy ? "Actualizando…" : u.role === "admin" ? "Pasar a User" : "Hacer Admin"}</button>`
+                        : `${kickBtnHtml}<div class="vx-adm-role-seg" role="group" aria-label="Rol de ${escapeHtml(u.handle || "usuario")}">
+                            <button
+                              type="button"
+                              class="vx-adm-role-opt ${u.role === "user" ? "is-active" : ""}"
+                              data-adm-action="set-role"
+                              data-uid="${escapeHtml(u.uid)}"
+                              data-next-role="user"
+                              ${isRoleBusy ? "disabled" : ""}
+                            >Visitante</button>
+                            <button
+                              type="button"
+                              class="vx-adm-role-opt is-worker ${u.role === "worker" ? "is-active" : ""}"
+                              data-adm-action="set-role"
+                              data-uid="${escapeHtml(u.uid)}"
+                              data-next-role="worker"
+                              ${isRoleBusy ? "disabled" : ""}
+                            >Worker</button>
+                            <button
+                              type="button"
+                              class="vx-adm-role-opt is-admin ${u.role === "admin" ? "is-active" : ""}"
+                              data-adm-action="set-role"
+                              data-uid="${escapeHtml(u.uid)}"
+                              data-next-role="admin"
+                              ${isRoleBusy ? "disabled" : ""}
+                            >Admin</button>
+                          </div>`
                     }
                   </div>
                 </div>
@@ -486,8 +513,8 @@ export function createAdminPanelController({
       <div class="vx-adm-section">
         <div class="vx-adm-head-row">
           <div>
-            <h1 class="vx-adm-h1">Users</h1>
-            <p class="vx-adm-sub">Directorio completo de cuentas registradas en VAXUR HQ, roles y presencia en el campus.</p>
+            <h1 class="vx-adm-h1">Users &amp; Permisos</h1>
+            <p class="vx-adm-sub">Solo cuentas con rol <strong>WORKER</strong> o <strong>ADMIN</strong> pueden entrar a edificios, VAXUR Meet, Estación GitHub y puestos PC.</p>
           </div>
         </div>
 
@@ -501,8 +528,8 @@ export function createAdminPanelController({
             <strong class="is-emerald">${onlineCount}</strong>
           </div>
           <div class="vx-adm-kpi">
-            <span>Offline en mapa</span>
-            <strong>${offlineCount}</strong>
+            <span>Workers autorizados</span>
+            <strong>${workerCount}</strong>
           </div>
           <div class="vx-adm-kpi">
             <span>Administradores</span>
@@ -588,7 +615,7 @@ export function createAdminPanelController({
         <div class="vx-adm-campus-card">
           <div class="vx-adm-campus-bar">
             <div>
-              <div class="vx-adm-kicker">${escapeHtml(sec.route)} · INTERIOR CONFIGURABLE</div>
+              <div class="vx-adm-kicker">${escapeHtml(sec.route)} · Interior configurable</div>
               <h2 class="vx-adm-h2">${escapeHtml(sec.name)}</h2>
               <p class="vx-adm-sub">${escapeHtml(sec.subtitle)}</p>
             </div>
@@ -616,7 +643,7 @@ export function createAdminPanelController({
             </div>
 
             <div class="vx-adm-desk-editor">
-              <div class="vx-adm-kicker">EDITANDO TAREA ${String(selectedDeskIdx + 1).padStart(2, "0")} DE ${draftDeskCount}</div>
+              <div class="vx-adm-kicker">Editando tarea ${selectedDeskIdx + 1} de ${draftDeskCount}</div>
               <h3 class="vx-adm-h3">
                 ${currentDesk?.title ? escapeHtml(currentDesk.title) : "Tarea en obras"}
               </h3>
@@ -719,7 +746,7 @@ export function createAdminPanelController({
                     <div>
                       <div class="vx-adm-user-name-row">
                         <strong>${escapeHtml(u.handle || "Miembro HQ")}</strong>
-                        <span class="vx-adm-badge ${u.role === "admin" ? "is-admin" : ""}">${u.role === "admin" ? "ADMIN" : "USER"}</span>
+                        <span class="vx-adm-badge ${formatRoleBadge(u.role).cls}">${formatRoleBadge(u.role).text}</span>
                         <span class="vx-adm-badge is-div">${escapeHtml(formatDivisionLabel(u.division))}</span>
                         ${isSelf ? `<span class="vx-adm-badge is-self">Tú</span>` : ""}
                       </div>
@@ -829,10 +856,9 @@ export function createAdminPanelController({
           <div class="vx-adm-server-card">
             <div class="vx-adm-card-head">
               <div>
-                <div class="vx-adm-kicker">REGISTRO EN VIVO</div>
+                <div class="vx-adm-kicker">Registro en vivo</div>
                 <h2 class="vx-adm-h2">Usuarios conectados ahora (${liveOnlineCount})</h2>
               </div>
-              <span class="vx-adm-live-chip">● LIVE</span>
             </div>
             <div class="vx-adm-live-list">${onlineRowsHtml}</div>
           </div>
@@ -840,7 +866,7 @@ export function createAdminPanelController({
           <div class="vx-adm-server-card">
             <div class="vx-adm-card-head">
               <div>
-                <div class="vx-adm-kicker">PROTECCIÓN ANTI-CAÍDAS Y AFORO</div>
+                <div class="vx-adm-kicker">Control de tráfico y aforo</div>
                 <h2 class="vx-adm-h2">Política de tráfico del servidor</h2>
               </div>
             </div>
@@ -955,7 +981,7 @@ export function createAdminPanelController({
           <div class="vx-adm-server-card">
             <div class="vx-adm-card-head">
               <div>
-                <div class="vx-adm-kicker">RETENCIÓN DEL CHAT GENERAL</div>
+                <div class="vx-adm-kicker">Retención del chat general</div>
                 <h2 class="vx-adm-h2">Auto-borrado tras ${serverDraft.generalChatRetentionDays} días</h2>
               </div>
             </div>
@@ -997,7 +1023,7 @@ export function createAdminPanelController({
           <div class="vx-adm-server-card">
             <div class="vx-adm-card-head">
               <div>
-                <div class="vx-adm-kicker">AUDITORÍA DE CONEXIONES</div>
+                <div class="vx-adm-kicker">Auditoría de conexiones</div>
                 <h2 class="vx-adm-h2">Historial real de entradas y salidas</h2>
               </div>
               <button type="button" class="vx-adm-btn" data-adm-action="prune-logs" ${pruningLogs ? "disabled" : ""}>
@@ -1024,7 +1050,7 @@ export function createAdminPanelController({
           </header>
           <main class="vx-adm-main">
             <div class="vx-adm-restricted">
-              <div class="vx-adm-kicker">ACCESO RESTRINGIDO</div>
+              <div class="vx-adm-kicker">Acceso restringido</div>
               <h1 class="vx-adm-h1">Panel exclusivo para Administradores</h1>
               <p class="vx-adm-sub">Tu cuenta tiene rol <strong>USER</strong>. Puedes acceder a todos los espacios del campus, interactuar y usar el chat, pero la gestión de Users, Campus y Servidor está reservada a administradores.</p>
               <button type="button" class="vx-adm-btn is-primary" data-adm-action="exit">Volver al Campus 3D</button>
@@ -1041,9 +1067,7 @@ export function createAdminPanelController({
           <div class="vx-adm-topbar-left">
             <button type="button" class="vx-adm-back-btn" data-adm-action="exit">← Atrás al Campus</button>
             <div class="vx-adm-brand">
-              <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-adm-logo" />
-              <span>VAXUR HQ</span>
-              <span class="vx-adm-role-pill">ADMIN</span>
+              <span>VAXUR · Administración</span>
             </div>
           </div>
           <nav class="vx-adm-nav" aria-label="Secciones de administración">
@@ -1376,16 +1400,20 @@ export function createAdminPanelController({
       return;
     }
 
-    if (act === "toggle-role") {
+    if (act === "set-role" || act === "toggle-role") {
       const targetUid = actBtn.dataset.uid;
-      const nextRole = actBtn.dataset.nextRole === "admin" ? "admin" : "user";
+      const rawNext = actBtn.dataset.nextRole;
+      const nextRole =
+        rawNext === "admin" ? "admin" : rawNext === "worker" ? "worker" : "user";
       if (!targetUid || roleBusyUid) return;
       roleBusyUid = targetUid;
       render();
       try {
         const res = await onSetUserRole?.(targetUid, nextRole);
         if (res?.ok) {
-          showToast?.(`Rol actualizado a ${nextRole.toUpperCase()}`, 2600);
+          const label =
+            nextRole === "admin" ? "ADMIN" : nextRole === "worker" ? "WORKER" : "VISITANTE";
+          showToast?.(`Rol actualizado a ${label}`, 2600);
         } else {
           showToast?.(res?.error || "No se pudo cambiar el rol.", 2800);
         }

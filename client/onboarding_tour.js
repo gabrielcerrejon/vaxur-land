@@ -449,17 +449,13 @@ export function createOnboardingAndTourController({
       disposeMiniPreview();
       gateEl.innerHTML = `
         <div class="vx-brut-frame">
-          <div class="vx-brut-bar">
-            <div class="vx-brut-brand">
-              <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
-              <span>VAXUR HQ</span>
-            </div>
-            <span class="vx-brut-index">00 / SESIÓN</span>
-          </div>
           <div class="vx-brut-main">
             <h1 class="vx-brut-heading">Cargando acceso</h1>
             <div class="vx-brut-progress" aria-hidden="true"><span class="vx-brut-progress-bar"></span></div>
             <p class="vx-brut-meta">Verificando credenciales</p>
+          </div>
+          <div class="vx-brut-foot">
+            <span>vaxur.es</span>
           </div>
         </div>
       `;
@@ -471,13 +467,6 @@ export function createOnboardingAndTourController({
       const isMeetLink = typeof window !== "undefined" && window.location.pathname?.startsWith("/meet");
       gateEl.innerHTML = `
         <div class="vx-brut-frame">
-          <div class="vx-brut-bar">
-            <div class="vx-brut-brand">
-              <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
-              <span>${isMeetLink ? "VAXUR MEET" : "VAXUR HQ"}</span>
-            </div>
-            <span class="vx-brut-index">01 / ACCESO</span>
-          </div>
           <div class="vx-brut-main">
             <h1 id="vx-login-title" class="vx-brut-heading">${isMeetLink ? "Acceso a reunión." : "Entra a VAXUR."}</h1>
             <p class="vx-brut-sub">
@@ -498,8 +487,7 @@ export function createOnboardingAndTourController({
             </div>
           </div>
           <div class="vx-brut-foot">
-            <span>GOOGLE AUTH</span>
-            <span>VAXUR.ES</span>
+            <span>vaxur.es</span>
           </div>
         </div>
       `;
@@ -520,13 +508,26 @@ export function createOnboardingAndTourController({
     try {
       await onSignInGoogle();
     } catch (err) {
-      const code = err?.code || "";
-      loginError =
-        code === "auth/popup-closed-by-user"
-          ? "Cerraste la ventana de Google antes de completar el acceso."
-          : code === "auth/popup-blocked"
-            ? "El navegador bloqueó el popup de Google. Permite popups para continuar."
-            : "No se pudo iniciar sesión con Google. Inténtalo de nuevo.";
+      const code = String(err?.code || "");
+      const host = typeof window !== "undefined" ? window.location.hostname : "";
+      console.warn("[VAXUR Auth] Google sign-in error:", code || err?.message || err);
+      if (code === "auth/popup-closed-by-user") {
+        loginError = "Cerraste la ventana de Google antes de completar el acceso.";
+      } else if (code === "auth/cancelled-popup-request") {
+        loginError = "Ya había una ventana de Google abierta. Inténtalo de nuevo.";
+      } else if (code === "auth/popup-blocked") {
+        loginError = "El navegador bloqueó el popup de Google. Permite popups para continuar.";
+      } else if (code === "auth/unauthorized-domain") {
+        loginError = `El dominio "${host}" aún no está autorizado en Firebase Authentication.`;
+      } else if (code === "auth/operation-not-allowed") {
+        loginError = "El proveedor de Google no está habilitado en Firebase Authentication.";
+      } else if (code === "auth/network-request-failed") {
+        loginError = "Error de red al conectar con Google. Revisa tu conexión e inténtalo de nuevo.";
+      } else {
+        loginError = code
+          ? `No se pudo iniciar sesión con Google (${code}). Inténtalo de nuevo.`
+          : "No se pudo iniciar sesión con Google. Inténtalo de nuevo.";
+      }
       loginBusy = false;
       renderGate();
     }
@@ -574,6 +575,24 @@ export function createOnboardingAndTourController({
       btn.classList.toggle("is-selected", sel);
       btn.setAttribute("aria-pressed", sel ? "true" : "false");
     });
+    gateEl.querySelectorAll("[data-ob-color-key]").forEach((inp) => {
+      const key = inp.dataset.obColorKey;
+      const val = String(draftAppearance[key] || "");
+      if (/^#[0-9a-f]{6}$/i.test(val)) {
+        inp.value = val.toLowerCase();
+      }
+    });
+    gateEl.querySelectorAll("[data-ob-range-key]").forEach((rng) => {
+      const key = rng.dataset.obRangeKey;
+      const val = Number(draftAppearance[key]);
+      if (Number.isFinite(val)) {
+        rng.value = String(val);
+        const out = gateEl.querySelector(`[data-ob-range-val="${key}"]`);
+        if (out) {
+          out.textContent = key === "bodyHeight" ? `${Math.round(173 * val)} cm` : `${Math.round(val * 100)}%`;
+        }
+      }
+    });
   }
 
   function syncStep3SavingUI() {
@@ -589,9 +608,9 @@ export function createOnboardingAndTourController({
 
   function renderOnboardingStep() {
     if (!gateEl) return;
-    const progressPct = ((obStep + 1) / 3) * 100;
+    const progressPct = ((obStep + 1) / 2) * 100;
 
-    if (obStep !== 2) {
+    if (obStep !== 1) {
       disposeMiniPreview();
     }
 
@@ -602,7 +621,7 @@ export function createOnboardingAndTourController({
       const firstGreeting = draftName.trim() ? `Hola, ${draftName.trim()}` : "¿Cómo te llamas?";
       stepContentHtml = `
         <div class="vx-ob-step-head">
-          <div class="vx-ob-kicker">PASO 1 DE 3 · IDENTIDAD</div>
+          <div class="vx-ob-kicker">Paso 1 de 2 · Identidad</div>
           <h1 class="vx-ob-title" id="vx-ob-greeting">${escapeHtml(firstGreeting)}</h1>
           <p class="vx-ob-sub">Así te verán los demás miembros del equipo sobre tu avatar y en el directorio de VAXUR HQ.</p>
         </div>
@@ -634,32 +653,6 @@ export function createOnboardingAndTourController({
       `;
       footerHtml = `
         <span class="vx-ob-foot-note">Cuenta conectada · ${escapeHtml(activeProfile?.email || "Google")}</span>
-        <button type="button" class="vx-ob-btn is-primary" data-ob-action="next">Continuar →</button>
-      `;
-    } else if (obStep === 1) {
-      stepContentHtml = `
-        <div class="vx-ob-step-head">
-          <div class="vx-ob-kicker">PASO 2 DE 3 · TU ÁREA EN VAXUR HQ</div>
-          <h1 class="vx-ob-title">Elige tu división en VAXUR</h1>
-          <p class="vx-ob-sub">Define tu departamento principal dentro del campus.</p>
-        </div>
-        <div class="vx-ob-div-grid">
-          ${DIVISION_CARDS.map(
-            (d) => `
-            <button
-              type="button"
-              class="vx-ob-div-card ${draftDivision === d.id ? "is-selected" : ""}"
-              aria-pressed="${draftDivision === d.id ? "true" : "false"}"
-              data-ob-division="${escapeHtml(d.id)}"
-            >
-              <strong>${escapeHtml(d.title)}</strong>
-              <span>${escapeHtml(d.desc)}</span>
-            </button>`,
-          ).join("")}
-        </div>
-      `;
-      footerHtml = `
-        <button type="button" class="vx-ob-btn" data-ob-action="prev">← Anterior</button>
         <button type="button" class="vx-ob-btn is-primary" data-ob-action="next">Configurar apariencia →</button>
       `;
     } else {
@@ -724,9 +717,32 @@ export function createOnboardingAndTourController({
         })
         .join("");
 
+      const genderChips = AVATAR_OPTIONS.bodyGenders
+        .map(
+          (val) =>
+            `<button type="button" class="vx-ob-chip ${(draftAppearance.bodyGender || "neutral") === val ? "is-selected" : ""}" data-ob-app-key="bodyGender" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
+        )
+        .join("");
+
+      const bottomColorSwatches = AVATAR_OPTIONS.bottomColors
+        .slice(0, 7)
+        .map(
+          (hex) =>
+            `<button type="button" class="vx-ob-swatch ${draftAppearance.bottomColor.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" style="background:${hex}" data-ob-app-key="bottomColor" data-ob-app-val="${hex}" aria-label="Color prenda inferior ${hex}"></button>`,
+        )
+        .join("");
+
+      const makeObColorPicker = (key, curHex, label) => {
+        const safeHex = /^#[0-9a-f]{6}$/i.test(String(curHex || "")) ? String(curHex).toLowerCase() : "#1e2633";
+        return `<label class="cb-color-picker-wrap vx-ob-color-picker" title="${escapeHtml(label)}"><input type="color" class="cb-color-picker-input" data-ob-color-key="${key}" value="${safeHex}" aria-label="${escapeHtml(label)}" /><span class="cb-color-picker-plus" aria-hidden="true">+</span></label>`;
+      };
+
+      const curH = Number(draftAppearance.bodyHeight) || 1.0;
+      const curB = Number(draftAppearance.bodyBuild) || 1.0;
+
       stepContentHtml = `
         <div class="vx-ob-step-head">
-          <div class="vx-ob-kicker">PASO 3 DE 3 · TU AVATAR 3D</div>
+          <div class="vx-ob-kicker">Paso 2 de 2 · Tu avatar 3D</div>
           <h1 class="vx-ob-title">Configura tu apariencia</h1>
           <p class="vx-ob-sub">Arrastra el avatar para girarlo o tócalo para saludar. Podrás personalizar cada detalle después desde tu Perfil.</p>
         </div>
@@ -737,18 +753,33 @@ export function createOnboardingAndTourController({
           </div>
           <div class="vx-ob-app-controls">
             <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Prenda superior y color</span>
-              <div class="vx-ob-chips">${topChips}</div>
-              <div class="vx-ob-swatches">${topColorSwatches}</div>
+              <span class="vx-ob-label">Silueta y proporciones</span>
+              <div class="vx-ob-chips">${genderChips}</div>
+              <div class="vx-ob-sliders-grid">
+                <label class="cb-slider-group">
+                  <span class="cb-slider-head"><span class="cb-slider-label">Altura</span><strong class="cb-slider-val" data-ob-range-val="bodyHeight">${Math.round(173 * curH)} cm</strong></span>
+                  <input type="range" class="cb-slider-input" data-ob-range-key="bodyHeight" min="0.84" max="1.16" step="0.01" value="${curH}" />
+                </label>
+                <label class="cb-slider-group">
+                  <span class="cb-slider-head"><span class="cb-slider-label">Complexión</span><strong class="cb-slider-val" data-ob-range-val="bodyBuild">${Math.round(curB * 100)}%</strong></span>
+                  <input type="range" class="cb-slider-input" data-ob-range-key="bodyBuild" min="0.82" max="1.28" step="0.01" value="${curB}" />
+                </label>
+              </div>
             </div>
             <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Prenda inferior</span>
+              <span class="vx-ob-label">Prenda superior y color</span>
+              <div class="vx-ob-chips">${topChips}</div>
+              <div class="vx-ob-swatches">${topColorSwatches}${makeObColorPicker("topColor", draftAppearance.topColor, "Elegir color exacto prenda superior")}</div>
+            </div>
+            <div class="vx-ob-app-group">
+              <span class="vx-ob-label">Prenda inferior y color</span>
               <div class="vx-ob-chips">${bottomChips}</div>
+              <div class="vx-ob-swatches">${bottomColorSwatches}${makeObColorPicker("bottomColor", draftAppearance.bottomColor, "Elegir color exacto prenda inferior")}</div>
             </div>
             <div class="vx-ob-app-group">
               <span class="vx-ob-label">Accesorios corporativos y color</span>
               <div class="vx-ob-chips">${gearChips}</div>
-              <div class="vx-ob-swatches">${accColorSwatches}</div>
+              <div class="vx-ob-swatches">${accColorSwatches}${makeObColorPicker("accessoryColor", draftAppearance.accessoryColor, "Elegir color exacto de accesorio")}</div>
             </div>
           </div>
         </div>
@@ -762,7 +793,7 @@ export function createOnboardingAndTourController({
     }
 
     gateEl.innerHTML = `
-      <div class="vx-ob-card ${obStep === 2 ? "vx-ob-card-wide" : ""}">
+      <div class="vx-ob-card ${obStep === 1 ? "vx-ob-card-wide" : ""}">
         <div class="vx-ob-progress-track" aria-hidden="true">
           <div class="vx-ob-progress-fill" style="width:${progressPct}%"></div>
         </div>
@@ -819,10 +850,45 @@ export function createOnboardingAndTourController({
       });
     }
 
-    // Mount live 3D avatar preview on Step 3 (only created once per visit to Step 3)
-    if (obStep === 2) {
+    // Mount live 3D avatar preview on Step 2 (only created once per visit to Step 2)
+    if (obStep === 1) {
       const canvasEl = gateEl.querySelector("#vx-ob-avatar-canvas");
       mountMiniPreview(canvasEl);
+
+      gateEl.querySelectorAll("[data-ob-range-key]").forEach((rng) => {
+        rng.addEventListener("input", () => {
+          const key = rng.dataset.obRangeKey;
+          const val = Number(rng.value);
+          if (!key || !Number.isFinite(val)) return;
+          draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
+          miniRig?.setAppearance?.(draftAppearance);
+          onPreviewAppearance?.(draftAppearance);
+          const out = gateEl.querySelector(`[data-ob-range-val="${key}"]`);
+          if (out) {
+            out.textContent = key === "bodyHeight" ? `${Math.round(173 * val)} cm` : `${Math.round(val * 100)}%`;
+          }
+        });
+      });
+
+      gateEl.querySelectorAll("[data-ob-color-key]").forEach((inp) => {
+        inp.addEventListener("input", () => {
+          const key = inp.dataset.obColorKey;
+          const val = String(inp.value || "").toLowerCase();
+          if (!key || !/^#[0-9a-f]{6}$/.test(val)) return;
+          draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
+          miniRig?.setAppearance?.(draftAppearance);
+          onPreviewAppearance?.(draftAppearance);
+          const wrap = inp.closest(".cb-color-picker-wrap");
+          if (wrap) {
+            wrap.style.background = val;
+            wrap.classList.add("is-active");
+          }
+          gateEl.querySelectorAll(`[data-ob-app-key="${key}"]`).forEach((btn) => {
+            btn.classList.remove("is-selected");
+            btn.setAttribute("aria-pressed", "false");
+          });
+        });
+      });
     }
 
     // Event delegation on onboarding card
@@ -898,7 +964,7 @@ export function createOnboardingAndTourController({
         if (obStep === 0 && !draftName.trim()) {
           draftName = (activeProfile?.displayName || "VAXUR Member").slice(0, 24);
         }
-        obStep = Math.min(2, obStep + 1);
+        obStep = Math.min(1, obStep + 1);
         renderOnboardingStep();
         return;
       }
@@ -999,7 +1065,7 @@ export function createOnboardingAndTourController({
     tourEl.innerHTML = `
       <div class="vx-tour-hud" role="dialog" aria-label="Guía rápida de VAXUR HQ">
         <div class="vx-tour-top">
-          <span class="vx-tour-kicker">${String(tourStep + 1).padStart(2, "0")} / ${String(TOUR_STEPS.length).padStart(2, "0")} · ${escapeHtml(step.kicker)}</span>
+          <span class="vx-tour-kicker">Paso ${tourStep + 1} de ${TOUR_STEPS.length}</span>
           <button type="button" class="vx-tour-skip" data-tour-action="skip">Saltar</button>
         </div>
         <h2 class="vx-tour-title">${escapeHtml(step.title)}</h2>

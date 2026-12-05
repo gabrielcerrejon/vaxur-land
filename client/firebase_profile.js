@@ -91,6 +91,12 @@ function clampStr(val, maxLen, fallback = "") {
 function sanitizeStrictAppearance(raw, fallbackName = "") {
   const clean = sanitizeAppearance(raw || {});
   const name = clampStr(clean.name || fallbackName, 24, "");
+  const bodyGender =
+    clean.bodyGender === "masculine" || clean.bodyGender === "feminine"
+      ? clean.bodyGender
+      : "neutral";
+  const bodyHeight = Math.max(0.85, Math.min(1.18, Number(clean.bodyHeight) || 1.0));
+  const bodyBuild = Math.max(0.8, Math.min(1.25, Number(clean.bodyBuild) || 1.0));
   return {
     name,
     skin: clampStr(clean.skin, 16, "#f4f5f7"),
@@ -106,6 +112,9 @@ function sanitizeStrictAppearance(raw, fallbackName = "") {
     shoeColor: clampStr(clean.shoeColor, 16, "none"),
     accessory: clampStr(clean.accessory, 24, "tie"),
     accessoryColor: clampStr(clean.accessoryColor, 16, "#00a8e8"),
+    bodyGender,
+    bodyHeight: Number(bodyHeight.toFixed(2)),
+    bodyBuild: Number(bodyBuild.toFixed(2)),
   };
 }
 
@@ -265,7 +274,7 @@ export async function ensureUserProfile(user) {
     handleFirestoreError(error, OperationType.GET, userPath);
   }
 
-  if (snap.exists()) {
+  if (snap?.exists()) {
     const profile = normalizeLoadedProfile(user, snap.data());
     saveAppearance(profile.appearance);
     void syncPublicProfileDoc(profile, false, { online: true, lastSeenMs: Date.now() }).catch(() => {});
@@ -409,14 +418,36 @@ export function isSuperAdminEmail(email) {
   return SUPER_ADMIN_EMAILS.has(String(email || "").trim().toLowerCase());
 }
 
-export function isAdminUser(user, profile, rolesMap = null) {
-  const email = user?.email || profile?.email || "";
-  if (isSuperAdminEmail(email)) return true;
-  const uid = user?.uid || profile?.uid || "";
-  if (uid && rolesMap && typeof rolesMap.get === "function" && rolesMap.get(uid) === "admin") {
-    return true;
+export async function getAuthIdToken(forceRefresh = false) {
+  const user = auth.currentUser;
+  if (!user || typeof user.getIdToken !== "function") return null;
+  try {
+    return await user.getIdToken(Boolean(forceRefresh));
+  } catch {
+    return null;
   }
-  return profile?.role === "admin";
+}
+
+export function getUserRole(user, profile, rolesMap = null) {
+  const email = user?.email || profile?.email || "";
+  if (isSuperAdminEmail(email)) return "admin";
+  const uid = user?.uid || profile?.uid || "";
+  if (uid && rolesMap) {
+    const mapped = typeof rolesMap.get === "function" ? rolesMap.get(uid) : rolesMap[uid];
+    if (mapped === "admin" || mapped === "worker") return mapped;
+    if (mapped === "user") return "user";
+  }
+  if (profile?.role === "admin" || profile?.role === "worker") return profile.role;
+  return "user";
+}
+
+export function isAdminUser(user, profile, rolesMap = null) {
+  return getUserRole(user, profile, rolesMap) === "admin";
+}
+
+export function isWorkerOrAdminUser(user, profile, rolesMap = null) {
+  const role = getUserRole(user, profile, rolesMap);
+  return role === "admin" || role === "worker";
 }
 
 export function subscribeUserRoles(callback) {
@@ -429,7 +460,8 @@ export function subscribeUserRoles(callback) {
       snap.forEach((docSnap) => {
         const d = docSnap.data() || {};
         const uid = String(d.uid || docSnap.id);
-        const role = d.role === "admin" ? "admin" : "user";
+        const role =
+          d.role === "admin" ? "admin" : d.role === "worker" ? "worker" : "user";
         rolesMap.set(uid, role);
         const kickedAtMs = Number(d.kickedAtMs) || 0;
         const kickUntilMs = Number(d.kickUntilMs) || 0;
@@ -454,7 +486,8 @@ export function subscribeUserRoles(callback) {
 export async function setUserRoleAsAdmin(targetUid, nextRole = "user") {
   const user = auth.currentUser;
   if (!user?.uid || !targetUid) return { ok: false, error: "Sesión no válida." };
-  const role = nextRole === "admin" ? "admin" : "user";
+  const role =
+    nextRole === "admin" ? "admin" : nextRole === "worker" ? "worker" : "user";
   try {
     await setDoc(
       doc(db, "userRoles", String(targetUid)),

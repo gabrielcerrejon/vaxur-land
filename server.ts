@@ -6,14 +6,25 @@ import url from "node:url";
 import { createServer as createViteServer } from "vite";
 import { checkIslandContentPolicy } from "./src/content_policy";
 import { type AppEnv, resolveRuntimeEnv } from "./src/env_types";
+import { requireWorkerOrAdmin } from "./src/firebase_auth_guard";
 import {
+  addGitHubIssueComment,
+  addLinearIssueComment,
+  fetchGitHubFile,
   fetchGitHubIssues,
-  fetchLinearIssues,
+  fetchGitHubOverview,
+  fetchGitHubRepos,
+  fetchGitHubStationOverview,
+  fetchLinearOverview,
   getIntegrationsStatus,
+  publishGitHubFileCommit,
+  updateGitHubIssueState,
+  updateLinearIssueState,
 } from "./src/integrations_proxy";
 import { resolveWorldLiveFeeds } from "./src/live_feeds";
 import { chooseMoveWithGeminiFlashLite, validateMinigameRequest } from "./src/minigame_ai";
 import { MultiplayerHub } from "./src/multiplayer_hub";
+import { generateNpcAiReply, validateNpcChatRequest } from "./src/npc_ai";
 import {
   buildSecurityHeaders,
   readBoundedJsonBody,
@@ -232,25 +243,218 @@ export async function startServer(customPort?: number) {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
-        return jsonResponse(request, { ok: true, ...getIntegrationsStatus(env) }, 200);
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        return jsonResponse(
+          request,
+          { ok: true, role: authCheck.role, ...getIntegrationsStatus(env) },
+          200,
+        );
+      }
+
+      if (url.pathname === "/api/integrations/linear/overview") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const division = sanitizePlainText(url.searchParams.get("division") ?? "", 24, true);
+        const resData = await fetchLinearOverview(env, authCheck.email, division);
+        return jsonResponse(request, resData, 200);
+      }
+
+      if (url.pathname === "/api/integrations/linear/issue-state") {
+        if (request.method !== "POST") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const csrfErr = verifyMutationSecurity(request);
+        if (csrfErr) {
+          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const parsed = await readBoundedJsonBody(request, 8_192);
+        if (!parsed.ok) {
+          return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
+        }
+        const issueId = sanitizePlainText(parsed.data.issueId, 64, true);
+        const stateId = sanitizePlainText(parsed.data.stateId, 64, true);
+        const resData = await updateLinearIssueState(env, issueId, stateId);
+        return jsonResponse(request, resData, resData.ok ? 200 : 400);
+      }
+
+      if (url.pathname === "/api/integrations/linear/comment") {
+        if (request.method !== "POST") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const csrfErr = verifyMutationSecurity(request);
+        if (csrfErr) {
+          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const parsed = await readBoundedJsonBody(request, 16_384);
+        if (!parsed.ok) {
+          return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
+        }
+        const issueId = sanitizePlainText(parsed.data.issueId, 64, true);
+        const body = String(parsed.data.body ?? "").trim().slice(0, 2000);
+        const resData = await addLinearIssueComment(env, issueId, body);
+        return jsonResponse(request, resData, resData.ok ? 200 : 400);
       }
 
       if (url.pathname === "/api/integrations/github") {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const repo = sanitizePlainText(url.searchParams.get("repo") ?? "", 120, true);
         const resData = await fetchGitHubIssues(env, repo);
         return jsonResponse(request, resData, 200);
       }
 
-      if (url.pathname === "/api/integrations/linear") {
+      if (url.pathname === "/api/integrations/github/repos") {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
-        const team = sanitizePlainText(url.searchParams.get("team") ?? "", 20, true);
-        const resData = await fetchLinearIssues(env, team);
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const resData = await fetchGitHubRepos(env);
         return jsonResponse(request, resData, 200);
+      }
+
+      if (url.pathname === "/api/integrations/github/overview") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const repo = sanitizePlainText(url.searchParams.get("repo") ?? "", 120, true);
+        const branch = sanitizePlainText(url.searchParams.get("branch") ?? "", 120, true);
+        const dir = sanitizePlainText(url.searchParams.get("dir") ?? "", 260, true);
+        const resData = await fetchGitHubOverview(env, repo, branch, dir);
+        return jsonResponse(request, resData, 200);
+      }
+
+      if (url.pathname === "/api/integrations/github/file") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const repo = sanitizePlainText(url.searchParams.get("repo") ?? "", 120, true);
+        const filePath = sanitizePlainText(url.searchParams.get("path") ?? "", 260, true);
+        const branch = sanitizePlainText(url.searchParams.get("branch") ?? "", 120, true);
+        const resData = await fetchGitHubFile(env, repo, filePath, branch);
+        return jsonResponse(request, resData, resData.ok ? 200 : 400);
+      }
+
+      if (url.pathname === "/api/integrations/github/station") {
+        if (request.method !== "GET") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const division = sanitizePlainText(url.searchParams.get("division") ?? "", 24, true);
+        const resData = await fetchGitHubStationOverview(env, division);
+        return jsonResponse(request, resData, 200);
+      }
+
+      if (url.pathname === "/api/integrations/github/issue-state") {
+        if (request.method !== "POST") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const csrfErr = verifyMutationSecurity(request);
+        if (csrfErr) {
+          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const parsed = await readBoundedJsonBody(request, 8_192);
+        if (!parsed.ok) {
+          return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
+        }
+        const repo = sanitizePlainText(parsed.data.repo, 120, true);
+        const issueNumber = Number(parsed.data.issueNumber || 0);
+        const state = parsed.data.state === "closed" ? "closed" : "open";
+        const resData = await updateGitHubIssueState(env, repo, issueNumber, state);
+        return jsonResponse(request, resData, resData.ok ? 200 : 400);
+      }
+
+      if (url.pathname === "/api/integrations/github/comment") {
+        if (request.method !== "POST") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const csrfErr = verifyMutationSecurity(request);
+        if (csrfErr) {
+          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const parsed = await readBoundedJsonBody(request, 16_384);
+        if (!parsed.ok) {
+          return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
+        }
+        const repo = sanitizePlainText(parsed.data.repo, 120, true);
+        const issueNumber = Number(parsed.data.issueNumber || 0);
+        const body = String(parsed.data.body ?? "").trim().slice(0, 2000);
+        const resData = await addGitHubIssueComment(env, repo, issueNumber, body);
+        return jsonResponse(request, resData, resData.ok ? 200 : 400);
+      }
+
+      if (url.pathname === "/api/integrations/github/commit") {
+        if (request.method !== "POST") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const csrfErr = verifyMutationSecurity(request);
+        if (csrfErr) {
+          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await requireWorkerOrAdmin(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
+        const parsed = await readBoundedJsonBody(request, 320_000);
+        if (!parsed.ok) {
+          return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
+        }
+        const raw = parsed.data;
+        const resData = await publishGitHubFileCommit(env, {
+          repo: sanitizePlainText(raw.repo, 120, true),
+          branch: sanitizePlainText(raw.branch, 120, true),
+          path: sanitizePlainText(raw.path, 260, true),
+          content: typeof raw.content === "string" ? raw.content : "",
+          message: sanitizePlainText(raw.message, 200, true),
+          sha: sanitizePlainText(raw.sha, 64, true),
+          linearIssueId: sanitizePlainText(raw.linearIssueId, 64, true),
+          githubIssueNumber: Number(raw.githubIssueNumber || 0) || undefined,
+          authorName: authCheck.name,
+          authorEmail: authCheck.email,
+        });
+        return jsonResponse(request, resData, resData.ok ? 200 : 400);
       }
 
       if (url.pathname === "/api/world") {
@@ -414,6 +618,45 @@ export async function startServer(customPort?: number) {
           validMoves: validated.validMoves,
         });
         return jsonResponse(request, { ok: true, ...result }, 200);
+      }
+
+      if (url.pathname === "/api/npc/chat") {
+        if (request.method !== "POST") {
+          return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const csrfErr = verifyMutationSecurity(request);
+        if (csrfErr) {
+          return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const apiKey = env.GEMINI_API_KEY;
+        if (!apiKey) {
+          return jsonResponse(
+            request,
+            { ok: false, error: "El servicio de diálogo IA no está disponible en este momento." },
+            503,
+          );
+        }
+        const id = await resolveVisitorIdentity(request, env);
+        if (!allowMinigameMove(id.ipHash)) {
+          return jsonResponse(
+            request,
+            { ok: false, error: "Demasiados mensajes seguidos. Espera un segundo." },
+            429,
+          );
+        }
+        const parsedBody = await readBoundedJsonBody(request, 16_384);
+        if (!parsedBody.ok) {
+          return jsonResponse(request, { ok: false, error: parsedBody.error }, parsedBody.status);
+        }
+        const validated = validateNpcChatRequest(parsedBody.data);
+        if (!validated.ok) {
+          return jsonResponse(request, { ok: false, error: validated.error }, 400);
+        }
+        const result = await generateNpcAiReply({
+          apiKey,
+          req: validated.req,
+        });
+        return jsonResponse(request, result, result.ok ? 200 : 502);
       }
 
       if (url.pathname === "/api/build") {

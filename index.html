@@ -43,7 +43,7 @@
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=Silkscreen:wght@400;700&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
@@ -53,9 +53,9 @@
     <!-- Frontend Zone Header Bar (visible when inside /studio, /ai, /innova, /numbers) -->
     <div id="vaxur-zone-bar" class="vx-zone-bar" aria-label="Zona actual de VAXUR HQ" hidden></div>
 
-    <!-- Camera & Team Toolbar (Desktop + Mobile: Pan / Walk / Recentrar / Equipo / Perfil) -->
+    <!-- Camera & Menu Toolbar (Desktop + Mobile: Unified Pan/Walk/Recentrar + Menú) -->
     <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Controles de VAXUR HQ">
-      <div class="cam-mode-group" role="group" aria-label="Modo de vista">
+      <div class="cam-mode-group" role="group" aria-label="Controles de cámara">
         <button
           type="button"
           id="cam-pan-btn"
@@ -85,76 +85,108 @@
           </svg>
           <span>Walk</span>
         </button>
+        <span class="cam-group-sep" aria-hidden="true"></span>
+        <button
+          type="button"
+          id="recenter-btn"
+          class="cam-mode-btn cam-recenter-inline"
+          aria-label="Recentrar cámara"
+          title="Recentrar cámara"
+        >
+          <svg class="cam-icon cam-compass-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.45" />
+            <g id="recenter-compass">
+              <polygon points="12,4.2 14.7,12 9.3,12" fill="#ef4444" />
+              <polygon points="12,19.8 14.7,12 9.3,12" fill="currentColor" fill-opacity="0.55" />
+            </g>
+          </svg>
+          <span>Recentrar</span>
+        </button>
       </div>
 
-      <button
-        type="button"
-        id="recenter-btn"
-        class="cam-recenter-btn"
-        aria-label="Recentrar cámara"
-        title="Recentrar cámara"
-      >
-        <svg class="cam-icon cam-compass-svg" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.8" stroke-opacity="0.4" />
-          <g id="recenter-compass">
-            <polygon points="12,4.2 14.7,12 9.3,12" fill="#ef4444" />
-            <polygon points="12,19.8 14.7,12 9.3,12" fill="currentColor" fill-opacity="0.55" />
-          </g>
-        </svg>
-        <span>Recentrar</span>
-      </button>
+      <div id="hud-menu-wrap" class="hud-menu-wrap">
+        <button
+          type="button"
+          id="hud-menu-btn"
+          class="hud-menu-btn"
+          aria-haspopup="menu"
+          aria-expanded="false"
+          aria-controls="hud-menu-dropdown"
+          aria-label="Abrir menú de VAXUR HQ"
+          title="Menú: Perfil, Equipo y Administración"
+        >
+          <svg class="hud-hamburger-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
+            <line x1="3.5" y1="6.5" x2="20.5" y2="6.5" />
+            <line x1="3.5" y1="12" x2="20.5" y2="12" />
+            <line x1="3.5" y1="17.5" x2="20.5" y2="17.5" />
+          </svg>
+          <span id="hud-menu-badge" class="friends-badge hud-menu-badge" hidden></span>
+        </button>
 
-      <button
-        type="button"
-        id="friends-btn"
-        class="cam-recenter-btn cam-friends-btn"
-        aria-label="Abrir equipo y presencia en línea"
-        title="Equipo, conexiones, solicitudes y actividad en vivo"
-      >
-        <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-          <circle cx="9" cy="7" r="4" />
-          <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-        </svg>
-        <span>Equipo</span>
-        <span id="friends-badge" class="friends-badge" hidden></span>
-      </button>
+        <div id="hud-menu-dropdown" class="hud-menu-dropdown" role="menu" aria-label="Menú principal" hidden>
+          <button
+            type="button"
+            id="avatar-btn"
+            class="hud-menu-item cam-avatar-btn"
+            role="menuitem"
+            aria-label="Abrir tu perfil de VAXUR HQ"
+            title="Abrir tu perfil y avatar"
+          >
+            <img id="profile-btn-img" class="profile-btn-img" alt="" hidden />
+            <svg id="profile-btn-icon" class="cam-icon profile-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="8" r="4" />
+              <path d="M5 20a7 7 0 0 1 14 0" />
+            </svg>
+            <span id="profile-btn-label" class="hud-menu-label">Perfil</span>
+          </button>
 
-      <button
-        type="button"
-        id="admin-btn"
-        class="cam-recenter-btn cam-admin-btn"
-        aria-label="Abrir Panel de Administración VAXUR HQ"
-        title="Panel de Administración (Users, Campus y Servidor)"
-        hidden
-      >
-        <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-          <path d="M9 12l2 2 4-4" />
-        </svg>
-        <span>Admin</span>
-      </button>
+          <button
+            type="button"
+            id="friends-btn"
+            class="hud-menu-item cam-friends-btn"
+            role="menuitem"
+            aria-label="Abrir equipo y presencia en línea"
+            title="Equipo, conexiones y actividad en vivo"
+          >
+            <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
+            <span class="hud-menu-label">Equipo</span>
+            <span id="friends-badge" class="friends-badge" hidden></span>
+          </button>
 
-      <button
-        type="button"
-        id="avatar-btn"
-        class="cam-recenter-btn cam-avatar-btn"
-        aria-label="Abrir tu perfil de VAXUR HQ"
-        title="Abrir tu perfil, división y avatar"
-      >
-        <img id="profile-btn-img" class="profile-btn-img" alt="" hidden />
-        <svg id="profile-btn-icon" class="cam-icon profile-btn-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="12" cy="8" r="4" />
-          <path d="M5 20a7 7 0 0 1 14 0" />
-        </svg>
-        <span id="profile-btn-label">Perfil</span>
-      </button>
+          <button
+            type="button"
+            id="admin-btn"
+            class="hud-menu-item cam-admin-btn"
+            role="menuitem"
+            aria-label="Abrir Panel de Administración VAXUR HQ"
+            title="Panel de Administración (Users, Campus y Servidor)"
+            hidden
+          >
+            <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              <path d="M9 12l2 2 4-4" />
+            </svg>
+            <span class="hud-menu-label">Admin</span>
+          </button>
 
-      <button type="button" id="online-pill" class="online-pill" title="Usuarios conectados en tiempo real" hidden>
-        <span class="live-dot" aria-hidden="true"></span>
-        <span id="online-count">1</span>
-      </button>
+          <button
+            type="button"
+            id="online-pill"
+            class="hud-menu-item hud-menu-online"
+            role="menuitem"
+            title="Usuarios conectados en tiempo real"
+            hidden
+          >
+            <span class="live-dot" aria-hidden="true"></span>
+            <span class="hud-menu-label"><span id="online-count">1</span> en línea</span>
+          </button>
+        </div>
+      </div>
     </div>
 
     <!-- Hover nameplate + optional live API readout -->
@@ -215,12 +247,18 @@
       <kbd id="interact-key" class="interact-key">E</kbd><span id="interact-label">Entrar</span>
     </button>
 
+    <!-- Static NPC Welcome & Quick Navigation Dialogue Card -->
+    <div id="vaxur-npc-dialog" class="vx-npc-dialog" role="dialog" aria-label="Guía de VAXUR HQ" hidden></div>
+
     <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR HQ"></dialog>
 
     <div id="vaxur-station-modal" class="vx-station-modal" hidden></div>
 
     <!-- Dedicated Non-Game Web Admin Panel (/admin, /admin/users, /admin/campus) -->
     <section id="vaxur-admin-view" class="vx-admin-view" aria-label="Panel de Administración VAXUR HQ" hidden></section>
+
+    <!-- Estación Linear Orbital Hub (/linear · Worker/Admin Only) -->
+    <section id="vaxur-linear-station" class="vx-linear-view" aria-label="Estación Linear · VAXUR HQ" hidden></section>
 
     <!-- Discord-Style Interior Voice Dock (auto-appears inside VAXUR Studio / AI / Innova / Numbers) -->
     <aside id="vaxur-voice-dock" class="vx-voice-dock" aria-label="Sala de voz de oficina" hidden></aside>
@@ -258,20 +296,16 @@
     <!-- Interactive Guided Campus Tour Overlay -->
     <div id="vaxur-tour-overlay" class="vx-tour-overlay" hidden></div>
 
-    <!-- Minimalist Brutalist Entry & Auth Gate -->
+    <!-- Clean Editorial Entry & Auth Gate -->
     <div id="vaxur-login-gate" class="vx-login-gate" role="dialog" aria-modal="true" aria-labelledby="vx-login-title">
       <div class="vx-brut-frame">
-        <div class="vx-brut-bar">
-          <div class="vx-brut-brand">
-            <img src="/favicon.svg?v=vaxur2" alt="VAXUR" class="vx-brut-logo" />
-            <span>VAXUR HQ</span>
-          </div>
-          <span class="vx-brut-index">00 / SESIÓN</span>
-        </div>
         <div class="vx-brut-main">
           <h1 id="vx-login-title" class="vx-brut-heading">Cargando acceso</h1>
           <div class="vx-brut-progress" aria-hidden="true"><span class="vx-brut-progress-bar"></span></div>
           <p class="vx-brut-meta">Verificando credenciales</p>
+        </div>
+        <div class="vx-brut-foot">
+          <span>vaxur.es</span>
         </div>
       </div>
     </div>

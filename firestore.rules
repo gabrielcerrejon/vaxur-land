@@ -42,6 +42,16 @@ service cloud.firestore {
       );
     }
 
+    function isWorker() {
+      return isVerified()
+        && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid))
+        && get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data.role == 'worker';
+    }
+
+    function isWorkerOrAdmin() {
+      return isAdmin() || isWorker();
+    }
+
     function isValidHexOrToken(val, maxLen) {
       return val is string && val.size() >= 1 && val.size() <= maxLen;
     }
@@ -66,7 +76,8 @@ service cloud.firestore {
           'name', 'skin', 'hairStyle', 'hairColor',
           'hatStyle', 'hatColor', 'eyeStyle',
           'topStyle', 'topColor', 'bottomStyle', 'bottomColor',
-          'shoeColor', 'accessory', 'accessoryColor'
+          'shoeColor', 'accessory', 'accessoryColor',
+          'bodyGender', 'bodyHeight', 'bodyBuild'
         ])
         && app.name is string && app.name.size() <= 24
         && isValidHexOrToken(app.skin, 16)
@@ -81,7 +92,10 @@ service cloud.firestore {
         && isValidHexOrToken(app.bottomColor, 16)
         && isValidHexOrToken(app.shoeColor, 16)
         && isValidHexOrToken(app.accessory, 24)
-        && isValidHexOrToken(app.accessoryColor, 16);
+        && isValidHexOrToken(app.accessoryColor, 16)
+        && (!('bodyGender' in app) || (app.bodyGender is string && app.bodyGender in ['neutral', 'masculine', 'feminine']))
+        && (!('bodyHeight' in app) || (app.bodyHeight is number && app.bodyHeight >= 0.85 && app.bodyHeight <= 1.18))
+        && (!('bodyBuild' in app) || (app.bodyBuild is number && app.bodyBuild >= 0.80 && app.bodyBuild <= 1.25));
     }
 
     function isValidUserProfile(data) {
@@ -486,19 +500,19 @@ service cloud.firestore {
         && (existing().uidA == request.auth.uid || existing().uidB == request.auth.uid);
     }
 
-    // ---------------- Office Desk Work Tasks (GitHub + Linear + Firestore) ----------------
+    // ---------------- Office Desk Work Tasks (GitHub + Linear + Firestore · Worker/Admin Only) ----------------
     match /workTasks/{taskId} {
-      allow get: if isSignedIn() && isValidId(taskId);
-      allow list: if isSignedIn() && request.query.limit <= 80;
+      allow get: if isWorkerOrAdmin() && isValidId(taskId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 80;
 
-      allow create: if isVerified()
+      allow create: if isWorkerOrAdmin()
         && isValidId(taskId)
         && isValidWorkTask(incoming())
         && incoming().assignedByUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified()
+      allow update: if isWorkerOrAdmin()
         && isValidId(taskId)
         && isValidWorkTask(incoming())
         && incoming().createdAt == existing().createdAt
@@ -511,28 +525,28 @@ service cloud.firestore {
           'status', 'totalSeconds', 'assignedByUid', 'updatedAt'
         ]);
 
-      allow delete: if isVerified()
+      allow delete: if isWorkerOrAdmin()
         && isValidId(taskId)
-        && existing().assignedByUid == request.auth.uid;
+        && (existing().assignedByUid == request.auth.uid || isAdmin());
     }
 
-    // ---------------- Seated Work Time Sessions ----------------
+    // ---------------- Seated Work Time Sessions (Worker/Admin Only) ----------------
     match /workSessions/{sessionId} {
-      allow get: if isSignedIn()
+      allow get: if isWorkerOrAdmin()
         && isValidId(sessionId)
-        && existing().uid == request.auth.uid;
-      allow list: if isSignedIn()
+        && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isWorkerOrAdmin()
         && request.query.limit <= 60
-        && existing().uid == request.auth.uid;
+        && (existing().uid == request.auth.uid || isAdmin());
 
-      allow create: if isVerified()
+      allow create: if isWorkerOrAdmin()
         && isValidId(sessionId)
         && isValidWorkSession(incoming())
         && incoming().uid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
 
-      allow update: if isVerified()
+      allow update: if isWorkerOrAdmin()
         && isValidId(sessionId)
         && existing().uid == request.auth.uid
         && isValidWorkSession(incoming())
@@ -573,33 +587,38 @@ service cloud.firestore {
         && (isOwner(userId) || isAdmin());
     }
 
-    // ---------------- Office Room WebRTC Voice Chat Signaling ----------------
+    // ---------------- Office Room WebRTC Voice Chat Signaling (Worker/Admin Only) ----------------
     match /voiceSignals/{signalId} {
-      allow get: if isSignedIn() && isValidId(signalId);
-      allow list: if isSignedIn() && request.query.limit <= 60;
+      allow get: if isWorkerOrAdmin() && isValidId(signalId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 60;
 
-      allow create: if isVerified()
+      allow create: if isWorkerOrAdmin()
         && isValidId(signalId)
         && isValidVoiceSignal(incoming())
         && incoming().fromUid == request.auth.uid;
 
       allow update: if false;
 
-      allow delete: if isVerified()
+      allow delete: if isWorkerOrAdmin()
         && isValidId(signalId)
-        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin());
     }
 
-    // ---------------- Internal Map & Office Room Chat ----------------
+    // ---------------- Internal Map & Office Room Chat (Global public · Offices Worker/Admin Only) ----------------
     match /roomMessages/{messageId} {
-      allow get: if isSignedIn() && isValidId(messageId);
-      allow list: if isSignedIn() && request.query.limit <= 100;
+      allow get: if isSignedIn()
+        && isValidId(messageId)
+        && (existing().room == 'global' || isWorkerOrAdmin());
+      allow list: if isSignedIn()
+        && request.query.limit <= 100
+        && (existing().room == 'global' || isWorkerOrAdmin());
 
       allow create: if isVerified()
         && isValidId(messageId)
         && isValidRoomMessage(incoming())
         && incoming().fromUid == request.auth.uid
-        && incoming().createdAt == request.time;
+        && incoming().createdAt == request.time
+        && (incoming().room == 'global' || isWorkerOrAdmin());
 
       allow update: if false;
 
@@ -669,20 +688,21 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(logId);
     }
 
-    // ---------------- Admin-Managed Platform Roles (admin / user) ----------------
+    // ---------------- Admin-Managed Platform Roles (admin / worker / user) ----------------
     match /userRoles/{userId} {
-      allow get, list: if isSignedIn();
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && request.query.limit <= 150;
       allow create, update: if isAdmin() && isValidId(userId)
         && incoming().keys().hasAll(['uid', 'role', 'updatedAt'])
         && incoming().uid == userId
-        && incoming().role in ['admin', 'user'];
-      allow delete: if isAdmin();
+        && incoming().role in ['admin', 'worker', 'user'];
+      allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // ---------------- VAXUR Meet Video Call Rooms (Max 8 · Admin Rooms, Permissions & WebRTC) ----------------
+    // ---------------- VAXUR Meet Video Call Rooms (Worker/Admin Only · Max 8) ----------------
     match /meetingRooms/{roomId} {
-      allow get: if isSignedIn() && isValidId(roomId);
-      allow list: if isSignedIn() && request.query.limit <= 32;
+      allow get: if isWorkerOrAdmin() && isValidId(roomId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 32;
 
       allow create, update: if isAdmin()
         && isValidId(roomId)
@@ -691,14 +711,14 @@ service cloud.firestore {
         && incoming().passcode is string
         && incoming().passcode.size() >= 2 && incoming().passcode.size() <= 32;
 
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() && isValidId(roomId);
     }
 
     match /meetingRequests/{reqId} {
-      allow get: if isSignedIn() && isValidId(reqId);
-      allow list: if isSignedIn() && request.query.limit <= 40;
+      allow get: if isWorkerOrAdmin() && isValidId(reqId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 40;
 
-      allow create: if isVerified()
+      allow create: if isWorkerOrAdmin()
         && isValidId(reqId)
         && incoming().uid == request.auth.uid
         && incoming().roomId is string
@@ -706,38 +726,38 @@ service cloud.firestore {
         && incoming().status == 'pending';
 
       allow update: if isAdmin()
-        || (isVerified()
+        || (isWorkerOrAdmin()
             && isValidId(reqId)
             && existing().uid == request.auth.uid
             && incoming().uid == request.auth.uid
             && incoming().roomId == existing().roomId
             && incoming().status == 'pending');
 
-      allow delete: if isVerified()
+      allow delete: if isWorkerOrAdmin()
         && isValidId(reqId)
         && (existing().uid == request.auth.uid || isAdmin());
     }
 
     match /meetingParticipants/{docId} {
-      allow get: if isSignedIn() && isValidId(docId);
-      allow list: if isSignedIn() && request.query.limit <= 64;
+      allow get: if isWorkerOrAdmin() && isValidId(docId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 64;
 
-      allow create, update: if isVerified()
+      allow create, update: if isWorkerOrAdmin()
         && isValidId(docId)
         && incoming().uid == request.auth.uid
         && incoming().roomCode is string
         && incoming().roomCode.size() >= 2 && incoming().roomCode.size() <= 32;
 
-      allow delete: if isVerified()
+      allow delete: if isWorkerOrAdmin()
         && isValidId(docId)
         && (existing().uid == request.auth.uid || isAdmin());
     }
 
     match /meetingSignals/{signalId} {
-      allow get: if isSignedIn() && isValidId(signalId);
-      allow list: if isSignedIn() && request.query.limit <= 80;
+      allow get: if isWorkerOrAdmin() && isValidId(signalId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 80;
 
-      allow create: if isVerified()
+      allow create: if isWorkerOrAdmin()
         && isValidId(signalId)
         && incoming().fromUid == request.auth.uid
         && incoming().roomCode is string
@@ -745,16 +765,16 @@ service cloud.firestore {
 
       allow update: if false;
 
-      allow delete: if isVerified()
+      allow delete: if isWorkerOrAdmin()
         && isValidId(signalId)
         && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid || isAdmin());
     }
 
     match /meetingMessages/{messageId} {
-      allow get: if isSignedIn() && isValidId(messageId);
-      allow list: if isSignedIn() && request.query.limit <= 100;
+      allow get: if isWorkerOrAdmin() && isValidId(messageId);
+      allow list: if isWorkerOrAdmin() && request.query.limit <= 100;
 
-      allow create: if isVerified()
+      allow create: if isWorkerOrAdmin()
         && isValidId(messageId)
         && incoming().fromUid == request.auth.uid
         && incoming().roomCode is string
@@ -764,7 +784,7 @@ service cloud.firestore {
 
       allow update: if false;
 
-      allow delete: if isVerified()
+      allow delete: if isWorkerOrAdmin()
         && isValidId(messageId)
         && (existing().fromUid == request.auth.uid || isAdmin());
     }

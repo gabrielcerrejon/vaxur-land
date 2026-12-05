@@ -137,10 +137,15 @@ export const AVATAR_OPTIONS = Object.freeze({
     "#c8baa6", // nude / beige
     "#f4f5f7", // blanco
   ]),
+  // Body silhouette gender (subtle sculptural proportions)
+  bodyGenders: Object.freeze(["neutral", "male", "female"]),
 });
 
 export const AVATAR_LABELS = Object.freeze({
   none: "Ninguno",
+  neutral: "Neutro",
+  male: "Masculino",
+  female: "Femenino",
   // Hair / Headband
   headband: "Diadema",
   sleek_bun: "Moño",
@@ -258,6 +263,12 @@ const LEGACY_HAIR_MAP = {
   buns: "sleek_bun",
 };
 
+function clampBodyMetric(val, min, max, fallback = 1.0) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.round(Math.max(min, Math.min(max, n)) * 100) / 100;
+}
+
 export function sanitizeAppearance(raw) {
   const src = raw && typeof raw === "object" ? raw : {};
   return {
@@ -276,6 +287,9 @@ export function sanitizeAppearance(raw) {
     bottomStyle: sanitizeEnum(src.bottomStyle, AVATAR_OPTIONS.bottomStyles, 0, LEGACY_BOTTOM_MAP),
     bottomColor: sanitizeHex(src.bottomColor, AVATAR_OPTIONS.bottomColors, 0),
     shoeColor: sanitizeHex(src.shoeColor, AVATAR_OPTIONS.shoeColors, 0, { allowNone: true }),
+    bodyGender: sanitizeEnum(src.bodyGender, AVATAR_OPTIONS.bodyGenders, 0),
+    bodyHeight: clampBodyMetric(src.bodyHeight, 0.84, 1.16, 1.0),
+    bodyBuild: clampBodyMetric(src.bodyBuild, 0.82, 1.28, 1.0),
   };
 }
 
@@ -341,6 +355,9 @@ export function appearanceSignature(appearance) {
     a.bottomStyle,
     a.bottomColor,
     a.shoeColor,
+    a.bodyGender,
+    a.bodyHeight,
+    a.bodyBuild,
   ].join("|");
 }
 
@@ -1124,6 +1141,227 @@ function createLapelGeometry(H, side = 1, slim = false) {
   return geo;
 }
 
+function createSculptedTorsoGeometry(
+  width,
+  height,
+  depth,
+  { waistTaper = 0.90, chestFull = 1.05, gender = "neutral" } = {},
+) {
+  // Smooth organic contoured torso with rounded sloped shoulders & subtle male/female anatomical contours
+  const geo = new THREE.SphereGeometry(1, 36, 26);
+  const pos = geo.attributes.position;
+  const isMale = gender === "male";
+  const isFemale = gender === "female";
+  const shoulderScale = isMale ? 1.08 : isFemale ? 0.92 : 1.0;
+  const hipScale = isMale ? 0.93 : isFemale ? 1.1 : 1.0;
+  const effWaistTaper = isMale
+    ? Math.min(0.97, waistTaper + 0.045)
+    : isFemale
+      ? Math.max(0.72, waistTaper - 0.115)
+      : waistTaper;
+  const effChestFull = isMale ? chestFull * 1.03 : isFemale ? chestFull * 1.02 : chestFull;
+  const halfW = width * 0.5;
+  const halfD = depth * 0.5;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const u = Math.max(0, Math.min(1, (y + 1) * 0.5));
+    const rHoriz = Math.hypot(x, z);
+    const ux = rHoriz > 1e-6 ? x / rHoriz : 0;
+    const uz = rHoriz > 1e-6 ? z / rHoriz : 0;
+
+    // Smooth anatomical vertical profile
+    let envX = 1.0;
+    let envZ = 1.0;
+    let zShift = 0;
+
+    if (u < 0.14) {
+      // Smoothly rounded lower pelvis dome
+      const b = Math.sin((u / 0.14) * Math.PI * 0.5);
+      envX = 0.96 * hipScale * b;
+      envZ = 0.94 * (isFemale ? 1.04 : 1.0) * b;
+    } else if (u < 0.78) {
+      // Hip -> gentle waist taper -> full contoured 3D chest
+      const t = (u - 0.14) / 0.64; // 0 = hip, 0.45 = waist, 1.0 = upper chest
+      const hipBlend = Math.max(0, 1 - t * 2.1);
+      const upperBlend = Math.max(0, (t - 0.48) / 0.52);
+      const waistDip = Math.exp(-Math.pow((t - 0.42) / 0.27, 2));
+      const chestBulge = Math.exp(-Math.pow((t - 0.82) / 0.3, 2));
+      const widthBias = 1 + (hipScale - 1) * hipBlend + (shoulderScale - 1) * upperBlend;
+      envX = (0.97 - (1.0 - effWaistTaper) * waistDip + 0.05 * chestBulge) * widthBias;
+      envZ = 0.95 - (1.0 - effWaistTaper) * 0.62 * waistDip + (effChestFull - 0.95) * chestBulge;
+      // Subtle organic chest curve forward & slight natural lower-back contour
+      let frontCurve = 0.045 * chestBulge - 0.015 * waistDip;
+      if (isFemale && uz > 0.15) {
+        const bustPeak = Math.exp(-Math.pow((t - 0.74) / 0.22, 2));
+        const twinContour = 0.78 + 0.22 * Math.sin(Math.min(1, Math.abs(ux) * 1.8) * Math.PI);
+        frontCurve += 0.105 * bustPeak * Math.pow(uz, 1.15) * twinContour;
+      } else if (isMale && uz > 0.2) {
+        const pecPeak = Math.exp(-Math.pow((t - 0.8) / 0.22, 2));
+        frontCurve += 0.042 * pecPeak * uz;
+      }
+      zShift = frontCurve * depth;
+    } else {
+      // Rounded sloped shoulders -> trapezius -> sleek neck base (zero flat shelf!)
+      const s = (u - 0.78) / 0.22;
+      const domeX = Math.pow(Math.max(0, Math.cos(s * Math.PI * 0.5)), 0.72);
+      const domeZ = Math.pow(Math.max(0, Math.cos(s * Math.PI * 0.5)), 0.68);
+      envX = 1.01 * shoulderScale * domeX;
+      envZ = effChestFull * domeZ;
+      zShift = 0.03 * (1 - s) * depth;
+    }
+
+    // Soft superellipse cross-section (organic oval with crisp tailored stance)
+    const ang = Math.atan2(uz, ux);
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.9);
+    const sz = Math.sign(sa) * Math.pow(Math.abs(sa), 0.9);
+
+    const px = sx * halfW * envX;
+    const py = u * height;
+    const pz = sz * halfD * envZ + (rHoriz > 1e-4 ? zShift : 0);
+    pos.setXYZ(i, px, py, pz);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedPelvisGeometry(width, height, depth) {
+  const geo = new THREE.SphereGeometry(1, 32, 18);
+  const pos = geo.attributes.position;
+  const halfW = width * 0.5;
+  const halfD = depth * 0.5;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const u = Math.max(0, Math.min(1, (y + 1) * 0.5));
+    const rHoriz = Math.hypot(x, z);
+    const ux = rHoriz > 1e-6 ? x / rHoriz : 0;
+    const uz = rHoriz > 1e-6 ? z / rHoriz : 0;
+
+    let env = 1.0;
+    if (u < 0.25) {
+      env = Math.sin((u / 0.25) * Math.PI * 0.5);
+    } else if (u > 0.78) {
+      env = Math.cos(((u - 0.78) / 0.22) * Math.PI * 0.5);
+    }
+    const ang = Math.atan2(uz, ux);
+    const ca = Math.cos(ang);
+    const sa = Math.sin(ang);
+    const sx = Math.sign(ca) * Math.pow(Math.abs(ca), 0.88);
+    const sz = Math.sign(sa) * Math.pow(Math.abs(sa), 0.88);
+    pos.setXYZ(i, sx * halfW * env, u * height, sz * halfD * env);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedLimbSegment(length, rTopX, rTopZ, rBotX, rBotZ) {
+  // Smooth tapered oval capsule whose top hemisphere is centered at y = 0 (joint pivot)
+  // and whose bottom hemisphere is centered at y = -length (next joint pivot)
+  const geo = new THREE.SphereGeometry(1, 24, 22);
+  const pos = geo.attributes.position;
+  const topCapH = Math.max(rTopX, rTopZ) * 0.88;
+  const botCapH = Math.max(rBotX, rBotZ) * 0.72;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const rHoriz = Math.hypot(x, z);
+    const ux = rHoriz > 1e-6 ? x / rHoriz : 0;
+    const uz = rHoriz > 1e-6 ? z / rHoriz : 0;
+
+    let py = 0;
+    let rx = rTopX;
+    let rz = rTopZ;
+
+    if (y > 0.55) {
+      // Top spherical joint cap centered at y = 0
+      const capA = ((y - 0.55) / 0.45) * (Math.PI * 0.5);
+      const rad = Math.cos(capA);
+      py = Math.sin(capA) * topCapH;
+      rx = rTopX * rad;
+      rz = rTopZ * rad;
+    } else if (y < -0.55) {
+      // Bottom spherical joint cap centered at y = -length
+      const capA = ((-0.55 - y) / 0.45) * (Math.PI * 0.5);
+      const rad = Math.cos(capA);
+      py = -length - Math.sin(capA) * botCapH;
+      rx = rBotX * rad;
+      rz = rBotZ * rad;
+    } else {
+      // Smoothly tapered shaft between y = 0 and y = -length
+      const f = (0.55 - y) / 1.1; // 0 at top, 1 at bottom
+      const sf = f * f * (3 - 2 * f);
+      py = -f * length;
+      rx = rTopX + (rBotX - rTopX) * sf;
+      rz = rTopZ + (rBotZ - rTopZ) * sf;
+    }
+
+    pos.setXYZ(i, ux * rx, py, uz * rz);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function createSculptedShoeGeometry(H, { hasSkirt = false, isSole = false } = {}) {
+  // Sleek, rounded minimalist dress shoe/loafer resting with flat sole at y = 0
+  const shoeH = (hasSkirt ? 0.048 : 0.054) * H;
+  const shoeW = (hasSkirt ? 0.092 : 0.102) * H;
+  const shoeLen = (hasSkirt ? 0.156 : 0.168) * H;
+  const geo = new THREE.SphereGeometry(1, 28, 18);
+  const pos = geo.attributes.position;
+
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+
+    // tz: 0 at back heel, 1 at rounded front toe tip
+    const tz = Math.max(0, Math.min(1, (z + 1) * 0.5));
+    const rHoriz = Math.hypot(x, z);
+    const sxNorm = rHoriz > 1e-6 ? x / Math.max(0.001, Math.sqrt(Math.max(0, 1 - z * z))) : 0;
+    const clampedX = Math.max(-1, Math.min(1, Number.isFinite(sxNorm) ? sxNorm : 0));
+
+    // Sleek almond shoe last width profile (narrower heel, comfortable forefoot, rounded toe)
+    const heelToToeEnvelope = Math.sin(Math.pow(tz, 0.78) * Math.PI);
+    const forefootBoost = 0.88 + 0.18 * Math.exp(-Math.pow((tz - 0.62) / 0.28, 2));
+    const halfW = shoeW * 0.5 * heelToToeEnvelope * forefootBoost * (isSole ? 1.03 : 1.0);
+
+    // Instep height curve: fuller at ankle/heel, sleekly tapering toward rounded toe box
+    const instepCurve =
+      tz < 0.36
+        ? 0.96 + 0.06 * Math.sin((tz / 0.36) * Math.PI * 0.5)
+        : 0.48 + 0.54 * Math.pow(Math.max(0, Math.cos(((tz - 0.36) / 0.64) * Math.PI * 0.5)), 0.72);
+
+    let py;
+    if (isSole) {
+      // Crisp thin outsole hugging y = 0..0.009*H
+      const soleH = 0.0095 * H;
+      py = Math.max(0, ((y + 1) * 0.5) * soleH);
+    } else {
+      // Flat bottom sole transition + smooth domed leather upper
+      if (y < 0) {
+        py = (1 + y) * 0.14 * shoeH;
+      } else {
+        py = (0.14 + Math.pow(y, 0.82) * 0.86 * instepCurve) * shoeH;
+      }
+    }
+
+    const px = clampedX * halfW * Math.sqrt(Math.max(0, 1 - Math.max(0, y) * Math.max(0, y) * 0.58));
+    // Shift forward so ankle enters cleanly at back third of shoe
+    const pz = (tz - 0.33) * shoeLen;
+    pos.setXYZ(i, px, py, pz);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
 function createSkirtGeometry(H, { topW, botW, topD, botD, height }) {
   // Smooth superelliptical skirt lofted vertically so pencil & midi skirts drape naturally
   const radialSegs = 40;
@@ -1140,11 +1378,11 @@ function createSkirtGeometry(H, { topW, botW, topD, botD, height }) {
     const rz = (topD + (botD - topD) * u) * 0.5;
     const ang = Math.atan2(z, x);
     const rOrig = Math.hypot(x, z);
-    // Superellipse exponent 2.5 matches the softly squared figurine torso cross-section
+    // Superellipse exponent matches the contoured figurine torso cross-section
     const c = Math.cos(ang);
     const sn = Math.sin(ang);
-    const sx = Math.sign(c) * Math.pow(Math.abs(c), 0.82);
-    const sz = Math.sign(sn) * Math.pow(Math.abs(sn), 0.82);
+    const sx = Math.sign(c) * Math.pow(Math.abs(c), 0.88);
+    const sz = Math.sign(sn) * Math.pow(Math.abs(sn), 0.88);
     pos.setXYZ(i, sx * rx * rOrig, y, sz * rz * rOrig);
   }
   geo.computeVertexNormals();
@@ -1209,39 +1447,62 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   bodyPivot.name = "bodyPivot";
   root.add(bodyPivot);
 
-  // Torso spans y = 0.290*H (crotch) to y = 0.676*H (shoulder shelf)
+  // Torso spans y = 0.290*H (pelvis) to y = 0.676*H (sloped shoulders/neck base)
   const torsoPivot = new THREE.Group();
   torsoPivot.name = "torsoPivot";
   torsoPivot.position.set(0, 0.29 * H, 0);
   bodyPivot.add(torsoPivot);
 
-  // Head sits directly on shoulder plateau (y = 0.672*H to 1.000*H)
+  // Head sits naturally over the tapered neck & sloped shoulders (y = 0.680*H to 1.008*H)
   const headPivot = new THREE.Group();
   headPivot.name = "headPivot";
-  headPivot.position.set(0, 0.672 * H, 0);
+  headPivot.position.set(0, 0.68 * H, 0);
   bodyPivot.add(headPivot);
 
-  // Arms emerge smoothly tucked into upper rounded shoulders (x = ±0.132*H, y = 0.630*H)
+  // Arms emerge smoothly tucked into rounded deltoid shoulders
   const leftArm = new THREE.Group();
   leftArm.name = "leftArm";
-  leftArm.position.set(0.132 * H, 0.63 * H, 0);
+  leftArm.position.set(0.136 * H, 0.614 * H, 0);
   bodyPivot.add(leftArm);
 
   const rightArm = new THREE.Group();
   rightArm.name = "rightArm";
-  rightArm.position.set(-0.132 * H, 0.63 * H, 0);
+  rightArm.position.set(-0.136 * H, 0.614 * H, 0);
   bodyPivot.add(rightArm);
 
-  // Legs flow straight down from outer torso edges (outer x = ±0.152*H, center gap = 0.052*H)
+  // Articulated 2-segment legs: hip -> knee -> foot (total standing reach = 0.33*H to ground y = 0)
+  const THIGH_LEN = 0.165 * H;
+  const SHIN_LEN = 0.165 * H;
+
   const leftLeg = new THREE.Group();
   leftLeg.name = "leftLeg";
-  leftLeg.position.set(0.089 * H, 0.33 * H, 0);
+  leftLeg.position.set(0.076 * H, THIGH_LEN + SHIN_LEN, 0);
   bodyPivot.add(leftLeg);
+
+  const leftKnee = new THREE.Group();
+  leftKnee.name = "leftKnee";
+  leftKnee.position.set(0, -THIGH_LEN, 0);
+  leftLeg.add(leftKnee);
+
+  const leftFoot = new THREE.Group();
+  leftFoot.name = "leftFoot";
+  leftFoot.position.set(0, -SHIN_LEN, 0);
+  leftKnee.add(leftFoot);
 
   const rightLeg = new THREE.Group();
   rightLeg.name = "rightLeg";
-  rightLeg.position.set(-0.089 * H, 0.33 * H, 0);
+  rightLeg.position.set(-0.076 * H, THIGH_LEN + SHIN_LEN, 0);
   bodyPivot.add(rightLeg);
+
+  const rightKnee = new THREE.Group();
+  rightKnee.name = "rightKnee";
+  rightKnee.position.set(0, -THIGH_LEN, 0);
+  rightLeg.add(rightKnee);
+
+  const rightFoot = new THREE.Group();
+  rightFoot.name = "rightFoot";
+  rightFoot.position.set(0, -SHIN_LEN, 0);
+  rightKnee.add(rightFoot);
 
   let highlightRing = null;
   if (enableOutline) {
@@ -1272,15 +1533,26 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   let smoothBodyRx = 0;
   let smoothBodyRz = 0;
   let smoothHeadRz = 0;
+  let smoothHeadRy = 0;
+  let smoothHeadRxOffset = 0;
   let smoothTorsoRx = 0;
   let smoothLeftLegRx = 0;
   let smoothRightLegRx = 0;
+  let smoothLeftKneeRx = 0;
+  let smoothRightKneeRx = 0;
+  let smoothLeftFootRx = 0;
+  let smoothRightFootRx = 0;
   let smoothLeftArmRx = 0;
-  let smoothLeftArmRz = 0.17;
+  let smoothLeftArmRy = 0;
+  let smoothLeftArmRz = 0.14;
   let smoothRightArmRx = 0;
   let smoothRightArmRy = 0;
-  let smoothRightArmRz = -0.17;
+  let smoothRightArmRz = -0.14;
   let smoothVisualYaw = null;
+
+  let phoneProp = null;
+  let bookProp = null;
+  let coffeeProp = null;
 
   const partMeshes = [];
   let offlineMode = false;
@@ -1350,6 +1622,16 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     return attachPartMesh(pivot, m, x, y, z, false);
   }
 
+  function clearDirectChildMeshes(group) {
+    for (let i = group.children.length - 1; i >= 0; i--) {
+      const child = group.children[i];
+      if (child.isMesh) {
+        child.geometry?.dispose?.();
+        group.remove(child);
+      }
+    }
+  }
+
   function rebuildParts(cleanApp = currentAppearance) {
     outlineMeshes.length = 0;
     disposePartOfflineMaterials();
@@ -1357,11 +1639,31 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     disposeObjectGeometries(headPivot);
     disposeObjectGeometries(leftArm);
     disposeObjectGeometries(rightArm);
-    disposeObjectGeometries(leftLeg);
-    disposeObjectGeometries(rightLeg);
+    clearDirectChildMeshes(leftLeg);
+    clearDirectChildMeshes(leftKnee);
+    clearDirectChildMeshes(leftFoot);
+    clearDirectChildMeshes(rightLeg);
+    clearDirectChildMeshes(rightKnee);
+    clearDirectChildMeshes(rightFoot);
 
     const app = sanitizeAppearance(cleanApp);
     const limbCast = Boolean(castShadow);
+    const bodyGender = app.bodyGender || "neutral";
+    const bodyHeight = clampBodyMetric(app.bodyHeight, 0.84, 1.16, 1.0);
+    const bodyBuild = clampBodyMetric(app.bodyBuild, 0.82, 1.28, 1.0);
+    const bodyDepthScale = 0.34 + bodyBuild * 0.66;
+
+    // Apply user height & build to bodyPivot while counter-scaling headPivot so head stays a natural sphere!
+    bodyPivot.scale.set(bodyBuild, bodyHeight, bodyDepthScale);
+    const naturalHeadScale = Math.max(0.88, Math.min(1.12, 1.0 + (bodyHeight - 1.0) * 0.35 + (bodyBuild - 1.0) * 0.14));
+    headPivot.scale.set(
+      naturalHeadScale / bodyBuild,
+      naturalHeadScale / bodyHeight,
+      naturalHeadScale / bodyDepthScale,
+    );
+    const armOffsetX = (bodyGender === "male" ? 0.146 : bodyGender === "female" ? 0.128 : 0.136) * H;
+    leftArm.position.x = armOffsetX;
+    rightArm.position.x = -armOffsetX;
 
     const skinMat = getCorpMat(app.skin || "#f4f5f7", { roughness: 0.44, metalness: 0.02 });
     const whiteShirtMat = getCorpMat("#f8fafc", { roughness: 0.5, metalness: 0.02 });
@@ -1369,270 +1671,357 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     const metalSilverMat = getCorpMat("#d8dde6", { roughness: 0.24, metalness: 0.8 });
     const beltLeatherMat = getCorpMat("#16181d", { roughness: 0.38, metalness: 0.08 });
 
-    // =========================================================================
-    // A. BASE SCULPTURAL MINIMALIST FIGURINE (EXACT IMG_3475 PROPORTIONS)
-    // =========================================================================
-    const torsoW = 0.304 * H;
-    const torsoH = 0.386 * H;
-    const torsoD = 0.15 * H;
-    const torsoGeo = new RoundedBoxGeometry(torsoW, torsoH, torsoD, 8, 0.05 * H);
-    const torsoMesh = new THREE.Mesh(torsoGeo, skinMat);
-    torsoMesh.castShadow = Boolean(castShadow);
-    attachPartMesh(torsoPivot, torsoMesh, 0, torsoH * 0.5, 0, true);
-
-    const headGeo = new THREE.SphereGeometry(1, 36, 28);
-    headGeo.scale(0.168 * H, 0.164 * H, 0.165 * H);
-    headGeo.computeVertexNormals();
-    const headMesh = new THREE.Mesh(headGeo, skinMat);
-    headMesh.castShadow = Boolean(castShadow);
-    attachPartMesh(headPivot, headMesh, 0, 0.164 * H, 0, true);
-
-    const armLen = 0.322 * H;
-    const armRTop = 0.038 * H;
-    const armRBot = 0.046 * H;
-
-    const lArmMesh = new THREE.Mesh(createFigurineArmGeometry(armLen, armRTop, armRBot), skinMat);
-    lArmMesh.castShadow = limbCast;
-    attachPartMesh(leftArm, lArmMesh, 0.012 * H, 0.004 * H, 0, true);
-
-    const rArmMesh = new THREE.Mesh(createFigurineArmGeometry(armLen, armRTop, armRBot), skinMat);
-    rArmMesh.castShadow = limbCast;
-    attachPartMesh(rightArm, rArmMesh, -0.012 * H, 0.004 * H, 0, true);
-
-    const legW = 0.126 * H;
-    const legH = 0.405 * H;
-    const legD = 0.1496 * H;
-    const legCenterOffsetY = legH * 0.5 - 0.33 * H;
-
-    const lLegMesh = new THREE.Mesh(new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H), skinMat);
-    lLegMesh.castShadow = limbCast;
-    attachPartMesh(leftLeg, lLegMesh, 0, legCenterOffsetY, 0, true);
-
-    const rLegMesh = new THREE.Mesh(new RoundedBoxGeometry(legW, legH, legD, 8, 0.048 * H), skinMat);
-    rLegMesh.castShadow = limbCast;
-    attachPartMesh(rightLeg, rLegMesh, 0, legCenterOffsetY, 0, true);
-
-    // =========================================================================
-    // B. CORPORATE TOP GARMENTS (topStyle + topColor)
-    // =========================================================================
     const topStyle = app.topStyle || "none";
+    const bottomStyle = app.bottomStyle || "none";
+    const hasShoes = Boolean(app.shoeColor && app.shoeColor !== "none");
+    const hasSkirt = bottomStyle === "pencil_skirt" || bottomStyle === "midi_skirt";
+    const hasTrousers = bottomStyle === "trousers";
+
     const topMat = getCorpMat(app.topColor, {
       roughness: topStyle === "sweater" || topStyle === "turtleneck" ? 0.68 : topStyle === "blouse" ? 0.42 : 0.56,
       metalness: 0.03,
     });
-    let chestFrontZ = torsoD * 0.5;
+    const bottomMat = getCorpMat(app.bottomColor, { roughness: 0.58, metalness: 0.03 });
+
+    // =========================================================================
+    // A. SCULPTED CONTOURED BASE FIGURINE (NATURAL SHOULDERS, NECK, 3D TORSO)
+    // =========================================================================
+    const torsoW = 0.312 * H;
+    const torsoH = 0.394 * H;
+    const torsoD = 0.198 * H;
+
+    // Subtle sculpted neck bridging sloped shoulders smoothly into head
+    const neckGeo = new THREE.CylinderGeometry(0.052 * H, 0.064 * H, 0.058 * H, 24);
+    addDetail(torsoPivot, neckGeo, skinMat, 0, torsoH - 0.002 * H, 0);
+
+    // Only render bare-skin torso when wearing no top garment (prevents white bleed-through)
+    if (topStyle === "none") {
+      const torsoGeo = createSculptedTorsoGeometry(torsoW, torsoH, torsoD, {
+        waistTaper: 0.9,
+        chestFull: 1.05,
+        gender: bodyGender,
+      });
+      const torsoMesh = new THREE.Mesh(torsoGeo, skinMat);
+      torsoMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, torsoMesh, 0, 0, 0, true);
+    }
+
+    const headGeo = new THREE.SphereGeometry(1, 36, 28);
+    headGeo.scale(0.164 * H, 0.162 * H, 0.163 * H);
+    headGeo.computeVertexNormals();
+    const headMesh = new THREE.Mesh(headGeo, skinMat);
+    headMesh.castShadow = Boolean(castShadow);
+    attachPartMesh(headPivot, headMesh, 0, 0.162 * H, 0, true);
+
+    const armLen = 0.316 * H;
+    const armRTop = 0.043 * H;
+    const armRBot = 0.044 * H;
+
+    const lArmMesh = new THREE.Mesh(createFigurineArmGeometry(armLen, armRTop, armRBot), skinMat);
+    lArmMesh.castShadow = limbCast;
+    attachPartMesh(leftArm, lArmMesh, 0.012 * H, 0.006 * H, 0, true);
+
+    const rArmMesh = new THREE.Mesh(createFigurineArmGeometry(armLen, armRTop, armRBot), skinMat);
+    rArmMesh.castShadow = limbCast;
+    attachPartMesh(rightArm, rArmMesh, -0.012 * H, 0.006 * H, 0, true);
+
+    // Articulated 2-segment tapered legs (thigh + shin)
+    // When wearing trousers, use bottomMat directly on the legs so zero white skin can ever clip through!
+    const legMat = hasTrousers ? bottomMat : skinMat;
+    const thighRX = (hasTrousers ? 0.064 : 0.056) * H;
+    const thighRZ = (hasTrousers ? 0.072 : 0.062) * H;
+    const kneeRX = (hasTrousers ? 0.055 : 0.048) * H;
+    const kneeRZ = (hasTrousers ? 0.06 : 0.052) * H;
+    const ankleRX = (hasTrousers ? 0.047 : 0.041) * H;
+    const ankleRZ = (hasTrousers ? 0.051 : 0.044) * H;
+    const shinSegLen = hasShoes ? SHIN_LEN - 0.018 * H : SHIN_LEN - 0.014 * H;
+
+    const lThighMesh = new THREE.Mesh(
+      createSculptedLimbSegment(THIGH_LEN, thighRX, thighRZ, kneeRX, kneeRZ),
+      legMat,
+    );
+    lThighMesh.castShadow = limbCast;
+    attachPartMesh(leftLeg, lThighMesh, 0, 0, 0, true);
+
+    const rThighMesh = new THREE.Mesh(
+      createSculptedLimbSegment(THIGH_LEN, thighRX, thighRZ, kneeRX, kneeRZ),
+      legMat,
+    );
+    rThighMesh.castShadow = limbCast;
+    attachPartMesh(rightLeg, rThighMesh, 0, 0, 0, true);
+
+    const lShinMesh = new THREE.Mesh(
+      createSculptedLimbSegment(shinSegLen, kneeRX, kneeRZ, ankleRX, ankleRZ),
+      legMat,
+    );
+    lShinMesh.castShadow = limbCast;
+    attachPartMesh(leftKnee, lShinMesh, 0, 0, 0, true);
+
+    const rShinMesh = new THREE.Mesh(
+      createSculptedLimbSegment(shinSegLen, kneeRX, kneeRZ, ankleRX, ankleRZ),
+      legMat,
+    );
+    rShinMesh.castShadow = limbCast;
+    attachPartMesh(rightKnee, rShinMesh, 0, 0, 0, true);
+
+    // =========================================================================
+    // B. CORPORATE TOP GARMENTS (topStyle + topColor)
+    // =========================================================================
+    let chestFrontZ = torsoD * 0.545;
 
     const addSleeves = (mat, { coverFrac = 0.74, whiteCuff = false, cuffButtons = false } = {}) => {
-      const radialPad = 0.006 * H;
-      addDetail(leftArm, createFigurineSleeveGeometry(armLen, armRTop, armRBot, coverFrac, radialPad), mat, 0.012 * H, 0.004 * H, 0, { shadow: true });
-      addDetail(rightArm, createFigurineSleeveGeometry(armLen, armRTop, armRBot, coverFrac, radialPad), mat, -0.012 * H, 0.004 * H, 0, { shadow: true });
-      const cuffY = -armLen * coverFrac + 0.004 * H;
+      const radialPad = 0.0055 * H;
+      addDetail(leftArm, createFigurineSleeveGeometry(armLen, armRTop, armRBot, coverFrac, radialPad), mat, 0.012 * H, 0.006 * H, 0, { shadow: true });
+      addDetail(rightArm, createFigurineSleeveGeometry(armLen, armRTop, armRBot, coverFrac, radialPad), mat, -0.012 * H, 0.006 * H, 0, { shadow: true });
+      const cuffY = -armLen * coverFrac + 0.006 * H;
       if (whiteCuff) {
-        const cuffGeoL = new THREE.CylinderGeometry(0.0445 * H, 0.0455 * H, 0.024 * H, 20);
+        const cuffGeoL = new THREE.CylinderGeometry(0.0435 * H, 0.0445 * H, 0.022 * H, 20);
         cuffGeoL.scale(1, 1, 0.94);
-        addDetail(leftArm, cuffGeoL, whiteShirtMat, 0.012 * H, cuffY - 0.011 * H, 0);
-        const cuffGeoR = new THREE.CylinderGeometry(0.0445 * H, 0.0455 * H, 0.024 * H, 20);
+        addDetail(leftArm, cuffGeoL, whiteShirtMat, 0.012 * H, cuffY - 0.01 * H, 0);
+        const cuffGeoR = new THREE.CylinderGeometry(0.0435 * H, 0.0445 * H, 0.022 * H, 20);
         cuffGeoR.scale(1, 1, 0.94);
-        addDetail(rightArm, cuffGeoR, whiteShirtMat, -0.012 * H, cuffY - 0.011 * H, 0);
+        addDetail(rightArm, cuffGeoR, whiteShirtMat, -0.012 * H, cuffY - 0.01 * H, 0);
       }
       if (cuffButtons) {
-        const btnGeo = new THREE.SphereGeometry(0.006 * H, 10, 8);
-        addDetail(leftArm, btnGeo, darkButtonMat, 0.012 * H, cuffY + 0.018 * H, 0.047 * H);
-        addDetail(leftArm, btnGeo.clone(), darkButtonMat, 0.012 * H, cuffY + 0.034 * H, 0.047 * H);
-        addDetail(rightArm, btnGeo.clone(), darkButtonMat, -0.012 * H, cuffY + 0.018 * H, 0.047 * H);
-        addDetail(rightArm, btnGeo.clone(), darkButtonMat, -0.012 * H, cuffY + 0.034 * H, 0.047 * H);
+        const btnGeo = new THREE.SphereGeometry(0.0055 * H, 10, 8);
+        addDetail(leftArm, btnGeo, darkButtonMat, 0.012 * H, cuffY + 0.018 * H, 0.045 * H);
+        addDetail(leftArm, btnGeo.clone(), darkButtonMat, 0.012 * H, cuffY + 0.032 * H, 0.045 * H);
+        addDetail(rightArm, btnGeo.clone(), darkButtonMat, -0.012 * H, cuffY + 0.018 * H, 0.045 * H);
+        addDetail(rightArm, btnGeo.clone(), darkButtonMat, -0.012 * H, cuffY + 0.032 * H, 0.045 * H);
       }
     };
 
     const addShirtCollar = (collarMat) => {
-      // Crisp folded two-wing shirt collar hugging neckline (IMG_3477 / IMG_3478)
-      const bandGeo = new THREE.CylinderGeometry(0.072 * H, 0.08 * H, 0.03 * H, 24);
-      addDetail(torsoPivot, bandGeo, collarMat, 0, torsoH - 0.004 * H, 0);
-      const wingGeo = new RoundedBoxGeometry(0.056 * H, 0.032 * H, 0.014 * H, 3, 0.004 * H);
-      addDetail(torsoPivot, wingGeo, collarMat, 0.038 * H, torsoH - 0.014 * H, torsoD * 0.5 + 0.002 * H, { ry: 0.24, rz: -0.26 });
-      addDetail(torsoPivot, wingGeo.clone(), collarMat, -0.038 * H, torsoH - 0.014 * H, torsoD * 0.5 + 0.002 * H, { ry: -0.24, rz: 0.26 });
+      const bandGeo = new THREE.CylinderGeometry(0.064 * H, 0.078 * H, 0.034 * H, 24);
+      addDetail(torsoPivot, bandGeo, collarMat, 0, torsoH - 0.014 * H, 0.004 * H);
+      const wingGeo = new RoundedBoxGeometry(0.052 * H, 0.03 * H, 0.012 * H, 3, 0.004 * H);
+      addDetail(torsoPivot, wingGeo, collarMat, 0.034 * H, torsoH - 0.03 * H, chestFrontZ - 0.026 * H, { rx: -0.22, ry: 0.34, rz: -0.28 });
+      addDetail(torsoPivot, wingGeo.clone(), collarMat, -0.034 * H, torsoH - 0.03 * H, chestFrontZ - 0.026 * H, { rx: -0.22, ry: -0.34, rz: 0.28 });
     };
 
     if (topStyle === "suit" || topStyle === "blazer_fem") {
       const isFem = topStyle === "blazer_fem";
-      const jW = (isFem ? 0.314 : 0.318) * H;
-      const jH = (isFem ? 0.372 : 0.388) * H;
-      const jD = (isFem ? 0.162 : 0.165) * H;
-      chestFrontZ = jD * 0.5;
-      addDetail(torsoPivot, new RoundedBoxGeometry(jW, jH, jD, 6, 0.046 * H), topMat, 0, jH * 0.5 + (isFem ? 0.014 * H : 0), 0, { shadow: true });
+      const jW = (isFem ? 0.316 : 0.324) * H;
+      const jH = (isFem ? 0.382 : 0.396) * H;
+      const jD = (isFem ? 0.204 : 0.21) * H;
+      chestFrontZ = jD * 0.545;
+      const jacketMesh = new THREE.Mesh(
+        createSculptedTorsoGeometry(jW, jH, jD, {
+          waistTaper: isFem ? 0.84 : 0.9,
+          chestFull: isFem ? 1.07 : 1.06,
+          gender: bodyGender,
+        }),
+        topMat,
+      );
+      jacketMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, jacketMesh, 0, isFem ? 0.012 * H : 0, 0, true);
 
-      // Crisp white shirt/blouse V-opening on upper chest
+      // Crisp white shirt/blouse V-opening following upper chest contour
       const vShape = new THREE.Shape();
-      const vTopW = (isFem ? 0.068 : 0.062) * H;
-      const vDepth = (isFem ? 0.195 : 0.17) * H;
+      const vTopW = (isFem ? 0.062 : 0.056) * H;
+      const vDepth = (isFem ? 0.165 : 0.145) * H;
       vShape.moveTo(-vTopW, 0);
       vShape.lineTo(vTopW, 0);
       vShape.lineTo(0, -vDepth);
       vShape.closePath();
-      const vGeo = new THREE.ExtrudeGeometry(vShape, { depth: 0.006 * H, bevelEnabled: false });
-      addDetail(torsoPivot, vGeo, whiteShirtMat, 0, torsoH - 0.01 * H, chestFrontZ - 0.003 * H);
+      const vGeo = new THREE.ExtrudeGeometry(vShape, { depth: 0.01 * H, bevelEnabled: false });
+      addDetail(torsoPivot, vGeo, whiteShirtMat, 0, torsoH - 0.03 * H, chestFrontZ - 0.022 * H, { rx: -0.18 });
 
-      // Tailored V lapels
+      // Tailored V lapels seated cleanly on chest
       const lapelMat = getCorpMat(app.topColor, { roughness: 0.44, metalness: 0.05 });
-      addDetail(torsoPivot, createLapelGeometry(H, 1, isFem), lapelMat, 0, torsoH - 0.016 * H, chestFrontZ - 0.002 * H);
-      addDetail(torsoPivot, createLapelGeometry(H, -1, isFem), lapelMat, 0, torsoH - 0.016 * H, chestFrontZ - 0.002 * H);
+      addDetail(torsoPivot, createLapelGeometry(H, 1, isFem), lapelMat, 0, torsoH - 0.036 * H, chestFrontZ - 0.018 * H, { rx: -0.18 });
+      addDetail(torsoPivot, createLapelGeometry(H, -1, isFem), lapelMat, 0, torsoH - 0.036 * H, chestFrontZ - 0.018 * H, { rx: -0.18 });
 
       if (!isFem) {
         addShirtCollar(whiteShirtMat);
-        // Executive jacket buttons + sleek side flap pockets (IMG_3477)
-        const btnGeo = new THREE.CylinderGeometry(0.009 * H, 0.009 * H, 0.006 * H, 12);
-        btnGeo.rotateX(Math.PI * 0.5);
-        addDetail(torsoPivot, btnGeo, darkButtonMat, 0, 0.175 * H, chestFrontZ + 0.002 * H);
-        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, 0.115 * H, chestFrontZ + 0.002 * H);
-        const pocketGeo = new RoundedBoxGeometry(0.068 * H, 0.018 * H, 0.008 * H, 2, 0.003 * H);
-        addDetail(torsoPivot, pocketGeo, lapelMat, 0.082 * H, 0.112 * H, chestFrontZ + 0.001 * H);
-        addDetail(torsoPivot, pocketGeo.clone(), lapelMat, -0.082 * H, 0.112 * H, chestFrontZ + 0.001 * H);
-      } else {
-        // Single sleek waist button on tailored female blazer
         const btnGeo = new THREE.CylinderGeometry(0.0085 * H, 0.0085 * H, 0.006 * H, 12);
         btnGeo.rotateX(Math.PI * 0.5);
-        addDetail(torsoPivot, btnGeo, darkButtonMat, 0, 0.155 * H, chestFrontZ + 0.002 * H);
+        addDetail(torsoPivot, btnGeo, darkButtonMat, 0, 0.175 * H, chestFrontZ - 0.004 * H);
+        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, 0.118 * H, chestFrontZ - 0.008 * H);
+        const pocketGeo = new RoundedBoxGeometry(0.062 * H, 0.016 * H, 0.008 * H, 2, 0.003 * H);
+        addDetail(torsoPivot, pocketGeo, lapelMat, 0.08 * H, 0.116 * H, chestFrontZ - 0.016 * H, { ry: 0.24 });
+        addDetail(torsoPivot, pocketGeo.clone(), lapelMat, -0.08 * H, 0.116 * H, chestFrontZ - 0.016 * H, { ry: -0.24 });
+      } else {
+        const btnGeo = new THREE.CylinderGeometry(0.008 * H, 0.008 * H, 0.006 * H, 12);
+        btnGeo.rotateX(Math.PI * 0.5);
+        addDetail(torsoPivot, btnGeo, darkButtonMat, 0, 0.158 * H, chestFrontZ - 0.008 * H);
       }
       addSleeves(topMat, { coverFrac: isFem ? 0.71 : 0.74, whiteCuff: !isFem });
     } else if (topStyle === "shirt") {
-      const shW = 0.314 * H;
-      const shH = 0.382 * H;
-      const shD = 0.16 * H;
-      chestFrontZ = shD * 0.5;
-      addDetail(torsoPivot, new RoundedBoxGeometry(shW, shH, shD, 6, 0.046 * H), topMat, 0, shH * 0.5 + 0.003 * H, 0, { shadow: true });
+      const shW = 0.318 * H;
+      const shH = 0.392 * H;
+      const shD = 0.204 * H;
+      chestFrontZ = shD * 0.545;
+      const shirtMesh = new THREE.Mesh(
+        createSculptedTorsoGeometry(shW, shH, shD, { waistTaper: 0.89, chestFull: 1.05, gender: bodyGender }),
+        topMat,
+      );
+      shirtMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, shirtMesh, 0, 0.002 * H, 0, true);
       addShirtCollar(topMat);
-      // Center button placket + crisp dark buttons (IMG_3478)
-      const btnGeo = new THREE.CylinderGeometry(0.0075 * H, 0.0075 * H, 0.006 * H, 12);
+      const btnGeo = new THREE.CylinderGeometry(0.0072 * H, 0.0072 * H, 0.006 * H, 12);
       btnGeo.rotateX(Math.PI * 0.5);
-      for (const by of [0.295, 0.23, 0.165, 0.1]) {
-        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, by * H, chestFrontZ + 0.002 * H);
+      for (const [by, bzOff] of [
+        [0.295, -0.004],
+        [0.23, -0.002],
+        [0.165, -0.006],
+        [0.1, -0.01],
+      ]) {
+        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, by * H, chestFrontZ + bzOff * H);
       }
       addSleeves(topMat, { coverFrac: 0.74, cuffButtons: true });
     } else if (topStyle === "sweater") {
-      // Soft matte crewneck sweater matching IMG_3479
-      const swW = 0.32 * H;
-      const swH = 0.39 * H;
-      const swD = 0.166 * H;
-      chestFrontZ = swD * 0.5;
-      addDetail(torsoPivot, new RoundedBoxGeometry(swW, swH, swD, 8, 0.054 * H), topMat, 0, swH * 0.5, 0, { shadow: true });
-      // Soft crewneck collar ring
-      const neckGeo = new THREE.TorusGeometry(0.068 * H, 0.015 * H, 12, 28);
-      neckGeo.rotateX(Math.PI * 0.5);
-      addDetail(torsoPivot, neckGeo, topMat, 0, torsoH - 0.004 * H, 0);
+      const swW = 0.326 * H;
+      const swH = 0.398 * H;
+      const swD = 0.212 * H;
+      chestFrontZ = swD * 0.545;
+      const swMesh = new THREE.Mesh(
+        createSculptedTorsoGeometry(swW, swH, swD, { waistTaper: 0.92, chestFull: 1.06, gender: bodyGender }),
+        topMat,
+      );
+      swMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, swMesh, 0, 0, 0, true);
+      const swNeckGeo = new THREE.TorusGeometry(0.064 * H, 0.015 * H, 12, 28);
+      swNeckGeo.rotateX(Math.PI * 0.5);
+      addDetail(torsoPivot, swNeckGeo, topMat, 0, torsoH - 0.014 * H, 0.002 * H);
       addSleeves(topMat, { coverFrac: 0.74 });
     } else if (topStyle === "turtleneck") {
-      const tnW = 0.316 * H;
-      const tnH = 0.386 * H;
-      const tnD = 0.162 * H;
-      chestFrontZ = tnD * 0.5;
-      addDetail(torsoPivot, new RoundedBoxGeometry(tnW, tnH, tnD, 8, 0.05 * H), topMat, 0, tnH * 0.5, 0, { shadow: true });
-      // Sculpted architectural turtleneck collar
-      const tnCollar = new THREE.CylinderGeometry(0.072 * H, 0.078 * H, 0.048 * H, 28);
-      addDetail(torsoPivot, tnCollar, topMat, 0, torsoH + 0.004 * H, 0);
+      const tnW = 0.32 * H;
+      const tnH = 0.396 * H;
+      const tnD = 0.206 * H;
+      chestFrontZ = tnD * 0.545;
+      const tnMesh = new THREE.Mesh(
+        createSculptedTorsoGeometry(tnW, tnH, tnD, { waistTaper: 0.89, chestFull: 1.05, gender: bodyGender }),
+        topMat,
+      );
+      tnMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, tnMesh, 0, 0, 0, true);
+      const tnCollar = new THREE.CylinderGeometry(0.064 * H, 0.076 * H, 0.056 * H, 28);
+      addDetail(torsoPivot, tnCollar, topMat, 0, torsoH - 0.002 * H, 0);
       addSleeves(topMat, { coverFrac: 0.75 });
     } else if (topStyle === "vest") {
-      // Crisp white dress shirt base + tailored waistcoat overlay
-      const shW = 0.312 * H;
-      const shH = 0.382 * H;
-      const shD = 0.158 * H;
-      addDetail(torsoPivot, new RoundedBoxGeometry(shW, shH, shD, 6, 0.046 * H), whiteShirtMat, 0, shH * 0.5 + 0.003 * H, 0, { shadow: true });
+      const shW = 0.314 * H;
+      const shH = 0.392 * H;
+      const shD = 0.202 * H;
+      const baseShirtMesh = new THREE.Mesh(
+        createSculptedTorsoGeometry(shW, shH, shD, { waistTaper: 0.89, chestFull: 1.04, gender: bodyGender }),
+        whiteShirtMat,
+      );
+      baseShirtMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, baseShirtMesh, 0, 0.002 * H, 0, true);
       addShirtCollar(whiteShirtMat);
       addSleeves(whiteShirtMat, { coverFrac: 0.74, cuffButtons: true });
 
-      const vW = 0.318 * H;
-      const vH = 0.352 * H;
-      const vD = 0.166 * H;
-      chestFrontZ = vD * 0.5;
-      addDetail(torsoPivot, new RoundedBoxGeometry(vW, vH, vD, 6, 0.044 * H), topMat, 0, vH * 0.5 + 0.002 * H, 0, { shadow: true });
-      // White V-cutaway on upper chest
+      const vW = 0.324 * H;
+      const vH = 0.356 * H;
+      const vD = 0.212 * H;
+      chestFrontZ = vD * 0.545;
+      addDetail(
+        torsoPivot,
+        createSculptedTorsoGeometry(vW, vH, vD, { waistTaper: 0.89, chestFull: 1.05, gender: bodyGender }),
+        topMat,
+        0,
+        0.002 * H,
+        0,
+        { shadow: true },
+      );
       const vShape = new THREE.Shape();
-      vShape.moveTo(-0.072 * H, 0);
-      vShape.lineTo(0.072 * H, 0);
-      vShape.lineTo(0, -0.15 * H);
+      vShape.moveTo(-0.064 * H, 0);
+      vShape.lineTo(0.064 * H, 0);
+      vShape.lineTo(0, -0.132 * H);
       vShape.closePath();
-      const vGeo = new THREE.ExtrudeGeometry(vShape, { depth: 0.007 * H, bevelEnabled: false });
-      addDetail(torsoPivot, vGeo, whiteShirtMat, 0, 0.352 * H, chestFrontZ - 0.004 * H);
-      const btnGeo = new THREE.CylinderGeometry(0.008 * H, 0.008 * H, 0.006 * H, 12);
+      const vGeo = new THREE.ExtrudeGeometry(vShape, { depth: 0.01 * H, bevelEnabled: false });
+      addDetail(torsoPivot, vGeo, whiteShirtMat, 0, 0.342 * H, chestFrontZ - 0.022 * H, { rx: -0.18 });
+      const btnGeo = new THREE.CylinderGeometry(0.0075 * H, 0.0075 * H, 0.006 * H, 12);
       btnGeo.rotateX(Math.PI * 0.5);
       for (const by of [0.185, 0.13, 0.075]) {
-        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, by * H, chestFrontZ + 0.002 * H);
+        addDetail(torsoPivot, btnGeo.clone(), darkButtonMat, 0, by * H, chestFrontZ - 0.006 * H);
       }
     } else if (topStyle === "blouse") {
-      const blW = 0.314 * H;
-      const blH = 0.382 * H;
-      const blD = 0.16 * H;
-      chestFrontZ = blD * 0.5;
-      addDetail(torsoPivot, new RoundedBoxGeometry(blW, blH, blD, 8, 0.05 * H), topMat, 0, blH * 0.5 + 0.002 * H, 0, { shadow: true });
-      // Soft executive boat-neck trim
-      const trimGeo = new THREE.TorusGeometry(0.076 * H, 0.011 * H, 10, 26);
+      const blW = 0.316 * H;
+      const blH = 0.392 * H;
+      const blD = 0.204 * H;
+      chestFrontZ = blD * 0.545;
+      const blMesh = new THREE.Mesh(
+        createSculptedTorsoGeometry(blW, blH, blD, { waistTaper: 0.85, chestFull: 1.07, gender: bodyGender }),
+        topMat,
+      );
+      blMesh.castShadow = Boolean(castShadow);
+      attachPartMesh(torsoPivot, blMesh, 0, 0.002 * H, 0, true);
+      const trimGeo = new THREE.TorusGeometry(0.07 * H, 0.011 * H, 10, 26);
       trimGeo.rotateX(Math.PI * 0.5);
-      trimGeo.scale(1.15, 1, 0.85);
-      addDetail(torsoPivot, trimGeo, topMat, 0, torsoH - 0.012 * H, 0.008 * H);
+      trimGeo.scale(1.12, 1, 0.88);
+      addDetail(torsoPivot, trimGeo, topMat, 0, torsoH - 0.02 * H, 0.006 * H);
       addSleeves(topMat, { coverFrac: 0.7 });
     }
 
     // =========================================================================
     // C. CORPORATE BOTTOMS (bottomStyle + bottomColor)
     // =========================================================================
-    const bottomStyle = app.bottomStyle || "none";
-    const bottomMat = getCorpMat(app.bottomColor, { roughness: 0.58, metalness: 0.03 });
-    const hasSkirt = bottomStyle === "pencil_skirt" || bottomStyle === "midi_skirt";
+    if (hasTrousers) {
+      // Sculpted lower pelvis trouser block seamlessly wrapping hip joints (zero white clipping!)
+      const hipW = (bodyGender === "female" ? 0.348 : bodyGender === "male" ? 0.312 : 0.326) * H;
+      const hipH = 0.13 * H;
+      const hipD = (bodyGender === "female" ? 0.224 : 0.214) * H;
+      addDetail(
+        torsoPivot,
+        createSculptedPelvisGeometry(hipW, hipH, hipD),
+        bottomMat,
+        0,
+        -0.024 * H,
+        0,
+        { shadow: true },
+      );
 
-    if (bottomStyle === "trousers") {
-      // Lower pelvis trouser block + tailored legs
-      const hipW = 0.318 * H;
-      const hipH = 0.095 * H;
-      const hipD = 0.164 * H;
-      addDetail(torsoPivot, new RoundedBoxGeometry(hipW, hipH, hipD, 6, 0.03 * H), bottomMat, 0, hipH * 0.5 - 0.008 * H, 0, { shadow: true });
-
-      const hasShoes = Boolean(app.shoeColor && app.shoeColor !== "none");
-      const tLegW = 0.134 * H;
-      const tLegH = (hasShoes ? 0.365 : 0.402) * H;
-      const tLegD = 0.16 * H;
-      const tLegY = tLegH * 0.5 - (hasShoes ? 0.3 : 0.33) * H;
-      addDetail(leftLeg, new RoundedBoxGeometry(tLegW, tLegH, tLegD, 6, 0.044 * H), bottomMat, 0, tLegY, 0, { shadow: true });
-      addDetail(rightLeg, new RoundedBoxGeometry(tLegW, tLegH, tLegD, 6, 0.044 * H), bottomMat, 0, tLegY, 0, { shadow: true });
-
-      // Sleek black leather belt + brushed silver buckle (visible when wearing shirt/none/blouse, IMG_3478)
+      // Sleek black leather belt + brushed silver buckle when shirt/turtleneck/blouse/none
       if (topStyle === "shirt" || topStyle === "none" || topStyle === "blouse" || topStyle === "turtleneck") {
-        const beltGeo = new RoundedBoxGeometry(0.324 * H, 0.03 * H, 0.17 * H, 4, 0.012 * H);
-        addDetail(torsoPivot, beltGeo, beltLeatherMat, 0, 0.072 * H, 0);
-        const buckleGeo = new RoundedBoxGeometry(0.056 * H, 0.036 * H, 0.014 * H, 3, 0.005 * H);
-        addDetail(torsoPivot, buckleGeo, metalSilverMat, 0, 0.072 * H, 0.086 * H);
+        const beltGeo = createSculptedPelvisGeometry(0.33 * H, 0.036 * H, 0.218 * H);
+        addDetail(torsoPivot, beltGeo, beltLeatherMat, 0, 0.062 * H, 0);
+        const buckleGeo = new RoundedBoxGeometry(0.05 * H, 0.03 * H, 0.014 * H, 3, 0.005 * H);
+        addDetail(torsoPivot, buckleGeo, metalSilverMat, 0, 0.08 * H, 0.106 * H);
       }
     } else if (bottomStyle === "pencil_skirt") {
       const skH = 0.23 * H;
-      const skGeo = new RoundedBoxGeometry(0.324 * H, skH, 0.17 * H, 6, 0.046 * H);
-      addDetail(torsoPivot, skGeo, bottomMat, 0, 0.08 * H - skH * 0.5, 0, { shadow: true });
-      // Thin minimal waist trim
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.328 * H, 0.024 * H, 0.174 * H, 4, 0.01 * H), beltLeatherMat, 0, 0.074 * H, 0);
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.034 * H, 0.026 * H, 0.012 * H, 2, 0.004 * H), metalSilverMat, 0, 0.074 * H, 0.088 * H);
+      const skGeo = createSkirtGeometry(H, {
+        topW: 0.324 * H,
+        botW: 0.304 * H,
+        topD: 0.212 * H,
+        botD: 0.196 * H,
+        height: skH,
+      });
+      addDetail(torsoPivot, skGeo, bottomMat, 0, 0.095 * H - skH * 0.5, 0, { shadow: true });
+      addDetail(torsoPivot, createSculptedPelvisGeometry(0.328 * H, 0.03 * H, 0.216 * H), beltLeatherMat, 0, 0.076 * H, 0);
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.034 * H, 0.024 * H, 0.012 * H, 2, 0.004 * H), metalSilverMat, 0, 0.091 * H, 0.107 * H);
     } else if (bottomStyle === "midi_skirt") {
       const skH = 0.265 * H;
       const skGeo = createSkirtGeometry(H, {
-        topW: 0.332 * H,
-        botW: 0.382 * H,
-        topD: 0.174 * H,
-        botD: 0.214 * H,
+        topW: 0.328 * H,
+        botW: 0.388 * H,
+        topD: 0.214 * H,
+        botD: 0.252 * H,
         height: skH,
       });
-      addDetail(torsoPivot, skGeo, bottomMat, 0, 0.08 * H - skH * 0.5, 0, { shadow: true });
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.334 * H, 0.024 * H, 0.176 * H, 4, 0.01 * H), beltLeatherMat, 0, 0.074 * H, 0);
+      addDetail(torsoPivot, skGeo, bottomMat, 0, 0.095 * H - skH * 0.5, 0, { shadow: true });
+      addDetail(torsoPivot, createSculptedPelvisGeometry(0.332 * H, 0.03 * H, 0.218 * H), beltLeatherMat, 0, 0.076 * H, 0);
     }
 
     // =========================================================================
-    // D. POLISHED FORMAL SHOES (shoeColor !== "none")
+    // D. SLEEK SCULPTED SHOES OR ORGANIC FEET (attached to leftFoot / rightFoot)
     // =========================================================================
-    if (app.shoeColor && app.shoeColor !== "none") {
-      const shoeMat = getCorpMat(app.shoeColor, { roughness: 0.2, metalness: 0.1 });
-      const shoeH = hasSkirt ? 0.056 * H : 0.068 * H;
-      const shoeW = hasSkirt ? 0.128 * H : 0.136 * H;
-      const shoeD = hasSkirt ? 0.182 * H : 0.194 * H;
-      const shoeY = -0.33 * H + shoeH * 0.5;
-      const shoeZ = 0.022 * H;
+    if (hasShoes) {
+      const shoeMat = getCorpMat(app.shoeColor, { roughness: 0.22, metalness: 0.1 });
+      const soleMat = getCorpMat("#14161a", { roughness: 0.62, metalness: 0.04 });
 
-      addDetail(leftLeg, new RoundedBoxGeometry(shoeW, shoeH, shoeD, 6, 0.026 * H), shoeMat, 0, shoeY, shoeZ, { shadow: true });
-      addDetail(rightLeg, new RoundedBoxGeometry(shoeW, shoeH, shoeD, 6, 0.026 * H), shoeMat, 0, shoeY, shoeZ, { shadow: true });
+      addDetail(leftFoot, createSculptedShoeGeometry(H, { hasSkirt }), shoeMat, 0, 0, 0, { shadow: true });
+      addDetail(leftFoot, createSculptedShoeGeometry(H, { hasSkirt, isSole: true }), soleMat, 0, 0, 0);
+
+      addDetail(rightFoot, createSculptedShoeGeometry(H, { hasSkirt }), shoeMat, 0, 0, 0, { shadow: true });
+      addDetail(rightFoot, createSculptedShoeGeometry(H, { hasSkirt, isSole: true }), soleMat, 0, 0, 0);
+    } else {
+      // Soft rounded barefoot figurine foot resting flat at y = 0
+      const footMat = hasTrousers ? skinMat : skinMat;
+      addDetail(leftFoot, createSculptedShoeGeometry(H, { hasSkirt: true }), footMat, 0, 0, 0, { shadow: true });
+      addDetail(rightFoot, createSculptedShoeGeometry(H, { hasSkirt: true }), footMat, 0, 0, 0, { shadow: true });
     }
 
     // =========================================================================
@@ -1645,14 +2034,13 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     });
 
     if (acc === "tie") {
-      // Exact sculpted corporate tie (IMG_3476 / IMG_3477 / IMG_3478)
-      const tieZ = chestFrontZ + 0.002 * H;
-      const knotY = torsoH - 0.028 * H;
-      addDetail(torsoPivot, createTieKnotGeometry(H), accMat, 0, knotY, tieZ, { shadow: true });
-      addDetail(torsoPivot, createCorporateTieGeometry(H), accMat, 0, knotY - 0.012 * H, tieZ - 0.001 * H, { shadow: true });
+      const tieZ = chestFrontZ - 0.016 * H;
+      const knotY = torsoH - 0.036 * H;
+      addDetail(torsoPivot, createTieKnotGeometry(H), accMat, 0, knotY, tieZ, { rx: -0.14, shadow: true });
+      addDetail(torsoPivot, createCorporateTieGeometry(H), accMat, 0, knotY - 0.012 * H, tieZ + 0.008 * H, { rx: -0.05, shadow: true });
     } else if (acc === "bowtie") {
-      const bowZ = chestFrontZ + 0.008 * H;
-      const bowY = torsoH - 0.024 * H;
+      const bowZ = chestFrontZ - 0.012 * H;
+      const bowY = torsoH - 0.032 * H;
       const wingShape = new THREE.Shape();
       wingShape.moveTo(0, 0.008 * H);
       wingShape.lineTo(0.052 * H, 0.026 * H);
@@ -1660,20 +2048,17 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       wingShape.lineTo(0, -0.008 * H);
       wingShape.closePath();
       const wingGeo = new THREE.ExtrudeGeometry(wingShape, { depth: 0.012 * H, bevelEnabled: true, bevelThickness: 0.004 * H, bevelSize: 0.003 * H, bevelSegments: 2 });
-      addDetail(torsoPivot, wingGeo, accMat, 0.004 * H, bowY, bowZ, { ry: -0.14 });
+      addDetail(torsoPivot, wingGeo, accMat, 0.004 * H, bowY, bowZ, { rx: -0.14, ry: -0.14 });
       const wingGeoL = wingGeo.clone();
       wingGeoL.scale(-1, 1, 1);
-      addDetail(torsoPivot, wingGeoL, accMat, -0.004 * H, bowY, bowZ, { ry: 0.14 });
+      addDetail(torsoPivot, wingGeoL, accMat, -0.004 * H, bowY, bowZ, { rx: -0.14, ry: 0.14 });
       addDetail(torsoPivot, new RoundedBoxGeometry(0.024 * H, 0.024 * H, 0.022 * H, 3, 0.006 * H), accMat, 0, bowY, bowZ + 0.004 * H);
     } else if (acc === "silk_scarf") {
-      // Draped executive silk neck scarf with graceful asymmetric chest tail (female corporate)
-      const neckRing = new THREE.TorusGeometry(0.08 * H, 0.018 * H, 12, 28);
+      const neckRing = new THREE.TorusGeometry(0.072 * H, 0.017 * H, 12, 28);
       neckRing.rotateX(Math.PI * 0.5);
-      neckRing.scale(1.12, 1, 0.9);
-      addDetail(torsoPivot, neckRing, accMat, 0, torsoH - 0.01 * H, 0.004 * H, { shadow: true });
-      // Soft side knot
-      addDetail(torsoPivot, new THREE.SphereGeometry(0.024 * H, 14, 12), accMat, 0.044 * H, torsoH - 0.028 * H, chestFrontZ + 0.008 * H);
-      // Two softly beveled flowing silk tails
+      neckRing.scale(1.08, 1, 0.92);
+      addDetail(torsoPivot, neckRing, accMat, 0, torsoH - 0.018 * H, 0.004 * H, { shadow: true });
+      addDetail(torsoPivot, new THREE.SphereGeometry(0.022 * H, 14, 12), accMat, 0.04 * H, torsoH - 0.036 * H, chestFrontZ - 0.014 * H);
       const tailShape = new THREE.Shape();
       tailShape.moveTo(-0.018 * H, 0);
       tailShape.lineTo(0.018 * H, 0);
@@ -1682,31 +2067,27 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       tailShape.lineTo(-0.024 * H, -0.125 * H);
       tailShape.closePath();
       const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.007 * H, bevelEnabled: true, bevelThickness: 0.003 * H, bevelSize: 0.003 * H, bevelSegments: 2 });
-      addDetail(torsoPivot, tailGeo, accMat, 0.048 * H, torsoH - 0.036 * H, chestFrontZ + 0.004 * H, { rz: -0.1 });
-      addDetail(torsoPivot, tailGeo.clone(), accMat, 0.03 * H, torsoH - 0.04 * H, chestFrontZ + 0.009 * H, { rz: 0.16 });
+      addDetail(torsoPivot, tailGeo, accMat, 0.044 * H, torsoH - 0.042 * H, chestFrontZ - 0.012 * H, { rx: -0.08, rz: -0.1 });
+      addDetail(torsoPivot, tailGeo.clone(), accMat, 0.026 * H, torsoH - 0.046 * H, chestFrontZ - 0.007 * H, { rx: -0.08, rz: 0.16 });
     } else if (acc === "pearls") {
-      // Classic executive pearl necklace draping around collar
       const pearlCount = 15;
-      const pearlGeo = new THREE.SphereGeometry(0.0125 * H, 12, 10);
+      const pearlGeo = new THREE.SphereGeometry(0.012 * H, 12, 10);
       for (let i = 0; i < pearlCount; i++) {
         const theta = (i / pearlCount) * Math.PI * 2;
-        const px = Math.sin(theta) * 0.088 * H;
-        const pz = Math.cos(theta) * (chestFrontZ + 0.008 * H);
+        const px = Math.sin(theta) * 0.082 * H;
+        const pz = Math.cos(theta) * (chestFrontZ - 0.018 * H);
         const frontDip = Math.max(0, Math.cos(theta));
-        const py = torsoH - 0.008 * H - frontDip * 0.042 * H;
+        const py = torsoH - 0.02 * H - frontDip * 0.04 * H;
         addDetail(torsoPivot, i === 0 ? pearlGeo : pearlGeo.clone(), accMat, px, py, pz);
       }
     } else if (acc === "lanyard") {
-      // Corporate VAXUR HQ ID badge & lanyard strap
-      const strapL = new RoundedBoxGeometry(0.014 * H, 0.18 * H, 0.006 * H, 2, 0.002 * H);
-      addDetail(torsoPivot, strapL, accMat, 0.036 * H, torsoH - 0.095 * H, chestFrontZ + 0.004 * H, { rz: -0.34 });
-      addDetail(torsoPivot, strapL.clone(), accMat, -0.036 * H, torsoH - 0.095 * H, chestFrontZ + 0.004 * H, { rz: 0.34 });
-      // Metallic clip
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.016 * H, 0.018 * H, 0.01 * H, 2, 0.003 * H), metalSilverMat, 0, torsoH - 0.182 * H, chestFrontZ + 0.006 * H);
-      // Sleek white ID badge card with colored header strip
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.068 * H, 0.086 * H, 0.008 * H, 2, 0.003 * H), whiteShirtMat, 0, torsoH - 0.23 * H, chestFrontZ + 0.006 * H, { shadow: true });
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.068 * H, 0.018 * H, 0.0095 * H, 2, 0.002 * H), accMat, 0, torsoH - 0.197 * H, chestFrontZ + 0.0065 * H);
-      addDetail(torsoPivot, new RoundedBoxGeometry(0.024 * H, 0.026 * H, 0.0095 * H, 2, 0.002 * H), darkButtonMat, -0.014 * H, torsoH - 0.232 * H, chestFrontZ + 0.0065 * H);
+      const strapL = new RoundedBoxGeometry(0.014 * H, 0.175 * H, 0.006 * H, 2, 0.002 * H);
+      addDetail(torsoPivot, strapL, accMat, 0.036 * H, torsoH - 0.1 * H, chestFrontZ - 0.008 * H, { rx: -0.12, rz: -0.34 });
+      addDetail(torsoPivot, strapL.clone(), accMat, -0.036 * H, torsoH - 0.1 * H, chestFrontZ - 0.008 * H, { rx: -0.12, rz: 0.34 });
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.016 * H, 0.018 * H, 0.01 * H, 2, 0.003 * H), metalSilverMat, 0, torsoH - 0.184 * H, chestFrontZ + 0.001 * H);
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.068 * H, 0.086 * H, 0.008 * H, 2, 0.003 * H), whiteShirtMat, 0, torsoH - 0.232 * H, chestFrontZ + 0.001 * H, { shadow: true });
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.068 * H, 0.018 * H, 0.0095 * H, 2, 0.002 * H), accMat, 0, torsoH - 0.199 * H, chestFrontZ + 0.0015 * H);
+      addDetail(torsoPivot, new RoundedBoxGeometry(0.024 * H, 0.026 * H, 0.0095 * H, 2, 0.002 * H), darkButtonMat, -0.014 * H, torsoH - 0.234 * H, chestFrontZ + 0.0015 * H);
     } else if (acc === "briefcase") {
       // Executive hard-shell leather briefcase carried cleanly in right hand
       const bx = -0.024 * H;
@@ -1875,6 +2256,82 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
         addDetail(headPivot, new THREE.CylinderGeometry(0.005 * H, 0.007 * H, 0.018 * H, 10), hatMat, -0.024 * H, hcY + 0.19 * H, -0.012 * H, { rz: 0.16 });
       }
     }
+
+    // =========================================================================
+    // E. INTERACTIVE ACTIVITY PROPS (Smartphone, Open Book, Coffee Cup)
+    // =========================================================================
+    const handY = -0.295 * H;
+    const phoneBodyMat = getCorpMat("#111318", { roughness: 0.3, metalness: 0.48 });
+    const phoneScreenMat = new THREE.MeshStandardMaterial({
+      color: 0xdcfce7,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+      metalness: 0.05,
+    });
+    phoneProp = new THREE.Group();
+    phoneProp.name = "activityPhoneProp";
+    const pChassis = new THREE.Mesh(
+      new RoundedBoxGeometry(0.056 * H, 0.104 * H, 0.01 * H, 2, 0.003 * H),
+      phoneBodyMat,
+    );
+    const pScreen = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.048 * H, 0.092 * H),
+      phoneScreenMat,
+    );
+    pScreen.position.set(0, 0, -0.0056 * H);
+    pScreen.rotation.y = Math.PI;
+    phoneProp.add(pChassis, pScreen);
+    phoneProp.position.set(0.022 * H, handY - 0.01 * H, 0.052 * H);
+    phoneProp.rotation.set(-0.42, 0.24, 0.08);
+    phoneProp.visible = false;
+    rightArm.add(phoneProp);
+
+    const bookCoverMat = getCorpMat("#1e3a5f", { roughness: 0.62, metalness: 0.04 });
+    const bookPageMat = getCorpMat("#f6f1e4", { roughness: 0.88, metalness: 0.0 });
+    bookProp = new THREE.Group();
+    bookProp.name = "activityBookProp";
+    const coverL = new THREE.Mesh(new THREE.BoxGeometry(0.115 * H, 0.01 * H, 0.155 * H), bookCoverMat);
+    coverL.position.set(-0.056 * H, 0, 0);
+    coverL.rotation.z = -0.26;
+    const coverR = new THREE.Mesh(new THREE.BoxGeometry(0.115 * H, 0.01 * H, 0.155 * H), bookCoverMat);
+    coverR.position.set(0.056 * H, 0, 0);
+    coverR.rotation.z = 0.26;
+    const pageL = new THREE.Mesh(new THREE.BoxGeometry(0.105 * H, 0.012 * H, 0.145 * H), bookPageMat);
+    pageL.position.set(-0.053 * H, 0.008 * H, 0);
+    pageL.rotation.z = -0.24;
+    const pageR = new THREE.Mesh(new THREE.BoxGeometry(0.105 * H, 0.012 * H, 0.145 * H), bookPageMat);
+    pageR.position.set(0.053 * H, 0.008 * H, 0);
+    pageR.rotation.z = 0.24;
+    bookProp.add(coverL, coverR, pageL, pageR);
+    bookProp.position.set(0, 0.155 * H, 0.245 * H);
+    bookProp.rotation.set(0.42, 0, 0);
+    bookProp.visible = false;
+    torsoPivot.add(bookProp);
+
+    const cupCeramicMat = getCorpMat("#f8fafc", { roughness: 0.35, metalness: 0.05 });
+    const cupSleeveMat = getCorpMat("#059669", { roughness: 0.72, metalness: 0.02 });
+    const cupLidMat = getCorpMat("#18181b", { roughness: 0.45, metalness: 0.08 });
+    coffeeProp = new THREE.Group();
+    coffeeProp.name = "activityCoffeeProp";
+    const cupBody = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032 * H, 0.024 * H, 0.095 * H, 14),
+      cupCeramicMat,
+    );
+    const cupSleeve = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0315 * H, 0.028 * H, 0.042 * H, 14),
+      cupSleeveMat,
+    );
+    const cupLid = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.0345 * H, 0.0335 * H, 0.014 * H, 14),
+      cupLidMat,
+    );
+    cupLid.position.y = 0.052 * H;
+    coffeeProp.add(cupBody, cupSleeve, cupLid);
+    coffeeProp.position.set(0.006 * H, handY - 0.01 * H, 0.044 * H);
+    coffeeProp.rotation.set(0.88, 0, 0);
+    coffeeProp.visible = false;
+    rightArm.add(coffeeProp);
   }
 
   function setOffline(isOff) {
@@ -1976,7 +2433,23 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       headPivot.rotation.x = 0;
     }
 
-    const isSeated = anim === "sit" || anim === "ride";
+    const isSeated =
+      anim === "sit" ||
+      anim === "ride" ||
+      anim === "sit_phone" ||
+      anim === "sit_read" ||
+      anim === "sit_sky" ||
+      anim === "sit_work" ||
+      anim === "sit_coffee" ||
+      anim === "sit_admire" ||
+      anim === "sit_talk";
+    const isPhone = anim === "phone" || anim === "sit_phone";
+    const isReading = anim === "read" || anim === "sit_read";
+    const isSkyGaze = anim === "sky" || anim === "sit_sky";
+    const isWorking = anim === "work" || anim === "sit_work";
+    const isCoffee = anim === "coffee" || anim === "sit_coffee";
+    const isAdmiring = anim === "admire" || anim === "sit_admire";
+    const isTalking = anim === "talk" || anim === "sit_talk";
     const isGrabbed = !isSeated && anim === "grabbed";
     const isCrouching = !isSeated && !isGrabbed && anim === "crouch";
     const isJumping = !isSeated && !isGrabbed && (anim === "jump" || jumpY > 0.03);
@@ -1998,20 +2471,31 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     let goalBodyRx = 0;
     let goalBodyRz = 0;
     let goalHeadRz = 0;
+    let goalHeadRy = 0;
+    let goalHeadRxOffset = 0;
     let goalTorsoRx = 0;
     let goalLLegRx = 0;
     let goalRLegRx = 0;
+    let goalLKneeRx = 0;
+    let goalRKneeRx = 0;
+    let goalLFootRx = 0;
+    let goalRFootRx = 0;
     let goalLArmRx = 0;
-    let goalLArmRz = 0.17;
+    let goalLArmRy = 0;
+    let goalLArmRz = 0.14;
     let goalRArmRx = 0;
     let goalRArmRy = 0;
-    let goalRArmRz = -0.17;
+    let goalRArmRz = -0.14;
 
     if (isSeated) {
-      // Legs bent forward (-1.35 rad swings -Y limb toward +Z), hips lowered neatly onto seat
-      goalBodyLift = -1.15 * s;
-      goalLLegRx = -1.35;
-      goalRLegRx = -1.35;
+      // Natural seated pose: thighs horizontal forward (-1.42 rad), shins hanging straight down (+1.38 rad)
+      goalBodyLift = -0.135 * H;
+      goalLLegRx = -1.42;
+      goalRLegRx = -1.42;
+      goalLKneeRx = 1.38;
+      goalRKneeRx = 1.38;
+      goalLFootRx = 0.04;
+      goalRFootRx = 0.04;
       goalLArmRx = -0.42;
       goalRArmRx = -0.42;
       goalLArmRz = 0.14;
@@ -2025,7 +2509,6 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       const rotY = root.rotation.y;
       const cY = Math.cos(rotY);
       const sY = Math.sin(rotY);
-      // Transform world drag vector into character-local axes (+X right, +Z forward)
       const localDriveX = driveX * cY - driveZ * sY;
       const localDriveZ = driveX * sY + driveZ * cY;
       const dragSpeed = Math.hypot(numVx, numVz);
@@ -2049,8 +2532,10 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       const kickFreq = 13.5 + Math.min(14, dragSpeed * 0.65);
       const kickWave = Math.sin(t * kickFreq);
       const kickAmp = 0.48 + Math.min(0.45, shakeIntensity * 0.28);
-      goalLLegRx = 0.26 + kickWave * kickAmp;
-      goalRLegRx = 0.26 - kickWave * kickAmp;
+      goalLLegRx = 0.22 + kickWave * kickAmp;
+      goalRLegRx = 0.22 - kickWave * kickAmp;
+      goalLKneeRx = 0.32 + Math.max(0, kickWave) * 0.45;
+      goalRKneeRx = 0.32 + Math.max(0, -kickWave) * 0.45;
 
       const flailWave = Math.sin(t * (kickFreq * 1.15) + 0.85);
       const flailAmp = 0.34 + Math.min(0.42, shakeIntensity * 0.26);
@@ -2062,7 +2547,9 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
       goalBodyLift = 0.02;
       goalTorsoRx = 0.06;
       goalLLegRx = -0.58;
-      goalRLegRx = 0.34;
+      goalRLegRx = 0.22;
+      goalLKneeRx = 0.72;
+      goalRKneeRx = 0.44;
       if (fpMode) {
         goalLArmRx = -1.08;
         goalRArmRx = -1.08;
@@ -2075,43 +2562,140 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
         goalRArmRz = -0.26;
       }
     } else if (isCrouching) {
-      // Compact stealth crouch pose (lowered body, leaned torso, bent knees/stride)
-      const sWave = moveFactor > 0.04 ? Math.sin(gaitPhase * 0.9) * 0.36 * Math.min(1, moveFactor) : 0;
-      goalBodyLift = fpMode ? -0.18 : -2.25 * s;
-      goalTorsoRx = 0.32;
-      goalLLegRx = -0.52 + sWave;
-      goalRLegRx = -0.52 - sWave;
-      goalLArmRx = -0.24 - sWave * 0.65;
-      goalRArmRx = -0.24 + sWave * 0.65;
+      // Ground-locked anatomical crouch: real knee bend + exact vertical compensation so shoes stay planted on y = 0
+      const stride = moveFactor > 0.04 ? Math.sin(gaitPhase * 0.9) * 0.24 * Math.min(1, moveFactor) : 0;
+      const baseHip = -0.76;
+      const baseKnee = 1.3;
+      const standingReach = THIGH_LEN + SHIN_LEN;
+      const crouchedReach = THIGH_LEN * Math.cos(baseHip) + SHIN_LEN * Math.cos(baseHip + baseKnee);
+      goalBodyLift = fpMode ? -0.18 : crouchedReach - standingReach;
+      goalTorsoRx = 0.22;
+      goalHeadRxOffset = -0.16;
+      goalLLegRx = baseHip + stride;
+      goalRLegRx = baseHip - stride;
+      goalLKneeRx = Math.max(0.2, baseKnee - stride * 0.55);
+      goalRKneeRx = Math.max(0.2, baseKnee + stride * 0.55);
+      goalLFootRx = -(goalLLegRx + goalLKneeRx) * 0.85;
+      goalRFootRx = -(goalRLegRx + goalRKneeRx) * 0.85;
+      goalLArmRx = -0.22 - stride * 0.65;
+      goalRArmRx = -0.22 + stride * 0.65;
       goalLArmRz = 0.16;
       goalRArmRz = -0.16;
     } else if (moveFactor > 0.04) {
-      const strideAmp = (isSprinting ? 0.86 : 0.64) * Math.min(1.15, moveFactor);
+      const strideAmp = (isSprinting ? 0.8 : 0.58) * Math.min(1.15, moveFactor);
       const sWave = Math.sin(gaitPhase);
+      const cWave = Math.cos(gaitPhase);
       goalLLegRx = sWave * strideAmp;
       goalRLegRx = -sWave * strideAmp;
+      // Natural backward knee bend during leg recovery/lift phase
+      const kneeAmp = (isSprinting ? 0.58 : 0.36) * Math.min(1.1, moveFactor);
+      goalLKneeRx = Math.max(0.04, (0.5 - 0.5 * cWave) * kneeAmp + Math.max(0, sWave) * 0.18);
+      goalRKneeRx = Math.max(0.04, (0.5 + 0.5 * cWave) * kneeAmp + Math.max(0, -sWave) * 0.18);
 
-      const armSwing = -sWave * strideAmp * (isSprinting ? 0.96 : 0.82);
+      const armSwing = -sWave * strideAmp * (isSprinting ? 0.92 : 0.78);
       const fpForwardBias = fpMode && isSprinting ? -0.44 : fpMode ? -0.14 : 0;
       goalLArmRx = armSwing + fpForwardBias;
       goalRArmRx = -armSwing + fpForwardBias;
-      goalLArmRz = 0.15;
-      goalRArmRz = -0.15;
-      goalTorsoRx = isSprinting ? 0.09 : 0.03 * moveFactor;
-      goalBodyLift = fpMode ? 0 : Math.abs(Math.cos(gaitPhase)) * 0.055 * Math.min(1, moveFactor);
+      goalLArmRz = 0.14;
+      goalRArmRz = -0.14;
+      goalTorsoRx = isSprinting ? 0.08 : 0.03 * moveFactor;
+      goalBodyLift = fpMode ? 0 : Math.abs(cWave) * 0.038 * Math.min(1, moveFactor);
     } else {
       const breathe = Math.sin(t * 2.1);
-      goalBodyLift = fpMode ? 0 : breathe * 0.008;
-      goalLArmRz = 0.17 + breathe * 0.015;
-      goalRArmRz = -0.17 - breathe * 0.015;
-      goalLArmRx = Math.sin(t * 1.4) * 0.025;
-      goalRArmRx = -Math.sin(t * 1.4) * 0.025;
+      goalBodyLift = fpMode ? 0 : breathe * 0.006;
+      goalLArmRz = 0.14 + breathe * 0.012;
+      goalRArmRz = -0.14 - breathe * 0.012;
+      goalLArmRx = Math.sin(t * 1.4) * 0.022;
+      goalRArmRx = -Math.sin(t * 1.4) * 0.022;
     }
+
+    // Upper-body interactive activity overlays (work both standing and seated!)
+    if (!isGrabbed && !isWaving && !isJumping && moveFactor <= 0.12) {
+      if (isPhone) {
+        const tap = Math.sin(t * 7.5) * 0.035;
+        goalHeadRxOffset = 0.34 + Math.sin(t * 1.4) * 0.025;
+        goalTorsoRx = Math.max(goalTorsoRx, 0.04);
+        goalRArmRx = -1.08 + tap;
+        goalRArmRy = 0.24;
+        goalRArmRz = 0.16;
+        goalLArmRx = -0.82 - tap * 0.6;
+        goalLArmRy = -0.28;
+        goalLArmRz = -0.12;
+      } else if (isReading) {
+        const readSway = Math.sin(t * 1.15);
+        goalHeadRxOffset = 0.34 + Math.cos(t * 0.9) * 0.02;
+        goalHeadRy = readSway * 0.12;
+        goalTorsoRx = Math.max(goalTorsoRx, 0.05);
+        goalLArmRx = -0.86 + readSway * 0.02;
+        goalLArmRy = -0.22;
+        goalLArmRz = -0.1;
+        goalRArmRx = -0.86 - readSway * 0.02;
+        goalRArmRy = 0.22;
+        goalRArmRz = 0.1;
+      } else if (isSkyGaze) {
+        goalHeadRxOffset = -0.44 + Math.sin(t * 0.85) * 0.06;
+        goalHeadRy = Math.sin(t * 0.48) * 0.36;
+        goalHeadRz = Math.sin(t * 0.48) * 0.06;
+        goalTorsoRx = -0.05;
+        if (!isSeated) {
+          goalLArmRx = 0.16;
+          goalRArmRx = 0.16;
+          goalLArmRz = 0.2;
+          goalRArmRz = -0.2;
+        }
+      } else if (isWorking) {
+        const typeL = Math.sin(t * 13.5) * 0.07;
+        const typeR = Math.sin(t * 13.5 + 2.2) * 0.07;
+        goalTorsoRx = 0.08;
+        goalHeadRxOffset = 0.16 + Math.sin(t * 1.3) * 0.04;
+        goalHeadRy = Math.sin(t * 0.7) * 0.14;
+        goalLArmRx = -0.96 + typeL;
+        goalLArmRy = -0.14;
+        goalLArmRz = 0.04;
+        goalRArmRx = -0.96 + typeR;
+        goalRArmRy = 0.14;
+        goalRArmRz = -0.04;
+      } else if (isCoffee) {
+        const sipWave = Math.max(0, Math.sin(t * 0.65 - 0.8));
+        const sip = sipWave * sipWave;
+        goalRArmRx = -0.78 - sip * 0.56;
+        goalRArmRy = 0.18 + sip * 0.12;
+        goalRArmRz = 0.06;
+        goalHeadRxOffset = -sip * 0.14;
+        goalHeadRy = Math.sin(t * 0.45) * 0.18 * (1 - sip);
+      } else if (isAdmiring) {
+        // Looking up gently at campus architecture & scanning facade
+        goalHeadRxOffset = -0.26 + Math.sin(t * 0.7) * 0.04;
+        goalHeadRy = Math.sin(t * 0.55) * 0.28;
+        goalTorsoRx = -0.03;
+        if (!isSeated) {
+          goalLArmRx = 0.08;
+          goalRArmRx = -0.24;
+          goalLArmRz = 0.16;
+          goalRArmRz = -0.14;
+        }
+      } else if (isTalking) {
+        // Expressive friendly conversational gestures & subtle nodding
+        const talkBeat = Math.sin(t * 4.4);
+        const talkBeat2 = Math.cos(t * 3.1);
+        goalHeadRxOffset = Math.sin(t * 2.8) * 0.07;
+        goalHeadRy = talkBeat2 * 0.11;
+        goalRArmRx = -0.58 + talkBeat * 0.24;
+        goalRArmRy = 0.18;
+        goalRArmRz = -0.12 - talkBeat * 0.09;
+        goalLArmRx = -0.44 - talkBeat2 * 0.18;
+        goalLArmRy = -0.14;
+        goalLArmRz = 0.12 + talkBeat2 * 0.07;
+      }
+    }
+
+    if (phoneProp) phoneProp.visible = Boolean(isPhone && !isWaving && !isGrabbed && moveFactor <= 0.12);
+    if (bookProp) bookProp.visible = Boolean(isReading && !isWaving && !isGrabbed && moveFactor <= 0.12);
+    if (coffeeProp) coffeeProp.visible = Boolean(isCoffee && !isWaving && !isGrabbed && moveFactor <= 0.12);
 
     if (isWaving) {
       const waveOsc = Math.sin(t * 11.5);
       if (fpMode) {
-        // Bring waving hand clearly into lower-right first-person view and wag side-to-side
         const pitchFollow = Math.max(-0.45, Math.min(0.45, Number(pitch) || 0)) * 0.65;
         goalRArmRx = -1.92 - pitchFollow + Math.cos(t * 11.5) * 0.06;
         goalRArmRy = 0.28 + waveOsc * 0.22;
@@ -2127,10 +2711,17 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     smoothBodyRx += (goalBodyRx - smoothBodyRx) * blend;
     smoothBodyRz += (goalBodyRz - smoothBodyRz) * blend;
     smoothHeadRz += (goalHeadRz - smoothHeadRz) * blend;
+    smoothHeadRy += (goalHeadRy - smoothHeadRy) * blend;
+    smoothHeadRxOffset += (goalHeadRxOffset - smoothHeadRxOffset) * blend;
     smoothTorsoRx += (goalTorsoRx - smoothTorsoRx) * blend;
     smoothLeftLegRx += (goalLLegRx - smoothLeftLegRx) * blend;
     smoothRightLegRx += (goalRLegRx - smoothRightLegRx) * blend;
+    smoothLeftKneeRx += (goalLKneeRx - smoothLeftKneeRx) * blend;
+    smoothRightKneeRx += (goalRKneeRx - smoothRightKneeRx) * blend;
+    smoothLeftFootRx += (goalLFootRx - smoothLeftFootRx) * blend;
+    smoothRightFootRx += (goalRFootRx - smoothRightFootRx) * blend;
     smoothLeftArmRx += (goalLArmRx - smoothLeftArmRx) * blend;
+    smoothLeftArmRy += (goalLArmRy - smoothLeftArmRy) * blend;
     smoothLeftArmRz += (goalLArmRz - smoothLeftArmRz) * blend;
     smoothRightArmRx += (goalRArmRx - smoothRightArmRx) * blend;
     smoothRightArmRy += (goalRArmRy - smoothRightArmRy) * blend;
@@ -2139,10 +2730,19 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     bodyPivot.rotation.x = fpMode ? 0 : smoothBodyRx;
     bodyPivot.rotation.z = fpMode ? 0 : smoothBodyRz;
     headPivot.rotation.z = fpMode ? 0 : smoothHeadRz;
+    headPivot.rotation.y = fpMode ? 0 : smoothHeadRy;
+    if (!fpMode) {
+      headPivot.rotation.x =
+        Math.max(-0.62, Math.min(0.62, -(Number(pitch) || 0) * 0.65 + smoothHeadRxOffset));
+    }
     torsoPivot.rotation.x = smoothTorsoRx;
     leftLeg.rotation.x = smoothLeftLegRx;
     rightLeg.rotation.x = smoothRightLegRx;
-    leftArm.rotation.set(smoothLeftArmRx, 0, smoothLeftArmRz);
+    leftKnee.rotation.x = smoothLeftKneeRx;
+    rightKnee.rotation.x = smoothRightKneeRx;
+    leftFoot.rotation.x = smoothLeftFootRx;
+    rightFoot.rotation.x = smoothRightFootRx;
+    leftArm.rotation.set(smoothLeftArmRx, smoothLeftArmRy, smoothLeftArmRz);
     rightArm.rotation.set(smoothRightArmRx, smoothRightArmRy, smoothRightArmRz);
 
     const legZ = fpMode ? 0.05 * (s / 0.145) : 0;
@@ -2208,6 +2808,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     leftLeg,
     rightLeg,
     getAppearance: () => ({ ...currentAppearance }),
+    getHeadTopY: () => H * (Number(currentAppearance?.bodyHeight) || 1.0) * 1.04,
     setAppearance,
     setFirstPersonMode,
     setOffline,
