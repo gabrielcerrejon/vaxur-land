@@ -4,7 +4,7 @@
 //   - Vaxur Innova  (Física de Ondas, Matemáticas & Geometría IA, Acelerador Cuántico)
 //   - Vaxur Numbers (Radar Bursátil IA, Probabilidades & Apuestas, Motor Big Data Predictivo)
 
-const PILLAR_META = {
+export const PILLAR_META = {
   "c-vaxur-studio": {
     name: "Vaxur Studio",
     num: "01",

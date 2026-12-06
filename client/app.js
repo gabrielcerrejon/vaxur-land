@@ -8,8 +8,10 @@ import { createWorkspaceUI } from "./workspace_ui.js";
 import { createAdminPanelController } from "./admin_panel.js";
 import { createVaxurMeetingRoomController, MEETING_HALL_ID } from "./meeting_room.js";
 import { createLinearStationController, LINEAR_STATION_ID } from "./linear_station.js";
+import { createVaxurHubController } from "./vaxur_hub.js";
 import {
   CAMPUS_SECTIONS,
+  getAllCampusConfigs,
   getCampusSectionConfig,
   startCampusConfigSync,
   subscribeCampusConfig,
@@ -91,6 +93,9 @@ const camWalkBtn = document.getElementById("cam-walk-btn");
 const recenterBtn = document.getElementById("recenter-btn");
 const recenterCompass = document.getElementById("recenter-compass");
 const adminBtn = document.getElementById("admin-btn");
+const hubShellEl = document.getElementById("vaxur-hub-shell");
+const hudHubBtn = document.getElementById("hud-hub-btn");
+const hudMenuHubBtn = document.getElementById("hud-menu-hub-btn");
 const adminViewEl = document.getElementById("vaxur-admin-view");
 const zoneBarEl = document.getElementById("vaxur-zone-bar");
 const zoneLoaderEl = document.getElementById("vaxur-zone-loader");
@@ -340,6 +345,7 @@ let stationController = null;
 let adminPanel = null;
 let meetingRoom = null;
 let linearStation = null;
+let vaxurHub = null;
 let mpClient = null;
 let voiceManager = null;
 let workspaceUI = null;
@@ -569,28 +575,33 @@ let pendingWorldEntry = null;
 function completeAuthenticatedWorldEntry(entry) {
   if (!entry || !entry.user || !entry.profile) return;
   const { user, profile, error } = entry;
-  const isMeetInvitePath = Boolean(window.location.pathname?.startsWith("/meet"));
+  const path = String(window.location.pathname || "/");
+  const isMeetInvitePath = Boolean(path.startsWith("/meet"));
   if (!hasCompletedOnboarding(user.uid) && !isMeetInvitePath) {
     onboardingTour.startOnboardingForProfile(user, profile);
   } else {
     onboardingTour.enterDirectlyAsReturningUser(user, profile);
-    if (chatWrapEl) chatWrapEl.hidden = isMeetInvitePath;
-    if (!playedWorldEntryIntro && !isMeetInvitePath) {
-      playedWorldEntryIntro = true;
-      engine?.startIntroAnimation?.();
-    }
     if (!initialRouteHydrated) {
       initialRouteHydrated = true;
-      if (window.location.pathname && window.location.pathname !== "/") {
-        applyRouteFromLocation(window.location.pathname, window.location.search);
+      if (path && path !== "/") {
+        applyRouteFromLocation(path, window.location.search);
+      } else {
+        vaxurHub?.open?.({ view: "home", pushUrl: false });
       }
+    } else if (!isMeetInvitePath && !vaxurHub?.isOpen?.() && path === "/") {
+      vaxurHub?.open?.({ view: "home", pushUrl: false });
+    }
+    if (chatWrapEl) {
+      chatWrapEl.hidden =
+        isMeetInvitePath ||
+        Boolean(vaxurHub?.isOpen?.()) ||
+        Boolean(linearStation?.isOpen?.()) ||
+        Boolean(adminPanel?.isOpen?.());
     }
     if (error) {
       showToast("Conectado con Google · sincronización Firestore pendiente", 3600);
     } else if (isCurrentUserAdmin() && activeServerConfig.maintenanceMode) {
       showToast("Modo mantenimiento ACTIVO · Acceso exclusivo de administrador", 4000);
-    } else if (!isMeetInvitePath) {
-      showToast(`Bienvenido de nuevo, ${(profile.appearance?.name || profile.displayName || "").split(/\s+/)[0]}`, 3000);
     }
   }
 }
@@ -925,9 +936,10 @@ function resetWalkJoystick() {
 
 function syncWalkJoystickVisibility() {
   syncResponsiveViewportFlags();
-  const isMobile = !isOgCapture && isMobileWalkViewport();
+  const hubOpen = Boolean(vaxurHub?.isOpen?.());
+  const isMobile = !isOgCapture && !hubOpen && isMobileWalkViewport();
   const showWalkMobile = isMobile && currentCamMode === "walk";
-  const insideRoom = !isOgCapture && Boolean(engine?.isInsideBuilding?.());
+  const insideRoom = !isOgCapture && !hubOpen && Boolean(engine?.isInsideBuilding?.());
   const hasExitPrompt = insideRoom && activeInteractionPrompt?.kind === "exit_building";
   const showExitBtn = insideRoom && !hasExitPrompt;
 
@@ -1344,6 +1356,7 @@ characterBuilder = createCharacterBuilderController({
         currentProfile = await saveUserProfile(currentProfile, profilePatch);
         characterBuilder?.setProfile?.(currentProfile);
         syncProfileButtonUI(currentProfile);
+        vaxurHub?.notifyExternalStateChange?.();
         showToast("Perfil guardado en tu cuenta de Google", 2600);
       } catch {
         showToast("Perfil guardado localmente (revisa conexión a Firebase)", 3400);
@@ -1410,6 +1423,7 @@ voiceManager = createOfficeVoiceManager({
   getPeerProximity: (peerId) => engine?.getRemotePeerProximity?.(peerId) || null,
   onStateChange: (snapshot) => {
     workspaceUI?.handleVoiceSnapshot?.(snapshot);
+    vaxurHub?.handleVoiceSnapshot?.(snapshot);
   },
   onPeerVoiceState: (peerId, state) => {
     engine?.setRemotePlayerVoiceState?.(peerId, state);
@@ -1428,6 +1442,7 @@ function syncPlayerPhoneState() {
     Boolean(hudMenuDropdown && !hudMenuDropdown.hidden) ||
     Boolean(npcDialogEl && !npcDialogEl.hidden) ||
     Boolean(selectedRemotePeer) ||
+    document.body?.dataset?.hubOpen === "1" ||
     document.body?.dataset?.stationOpen === "1" ||
     document.body?.dataset?.adminOpen === "1" ||
     document.body?.dataset?.linearOpen === "1" ||
@@ -1849,11 +1864,13 @@ workspaceUI = createWorkspaceUI({
   },
   onFriendsStateChange() {
     if (selectedRemotePeer) renderPlayerInteractionCard();
+    vaxurHub?.notifyExternalStateChange?.();
   },
   onDirectoryChange() {
     evaluateServerAccessGate({ logBlock: true });
     updateOnlinePill(computeTrueOnlineCount());
     adminPanel?.refresh?.();
+    vaxurHub?.notifyExternalStateChange?.();
     if (selectedRemotePeer) renderPlayerInteractionCard();
   },
   onToast(msg) {
@@ -2034,12 +2051,14 @@ linearStation = createLinearStationController({
   },
   onDataLoaded() {
     workspaceUI?.refreshDeskPanel?.();
+    vaxurHub?.notifyExternalStateChange?.();
   },
   onOpenChange(isOpen) {
     syncPlayerPhoneState();
     if (chatWrapEl) {
       chatWrapEl.hidden =
         isOpen ||
+        Boolean(vaxurHub?.isOpen?.()) ||
         Boolean(meetingRoom?.isOpen?.()) ||
         isOgCapture ||
         !currentUser ||
@@ -2058,6 +2077,7 @@ meetingRoom = createVaxurMeetingRoomController({
     if (chatWrapEl) {
       chatWrapEl.hidden =
         isOpen ||
+        Boolean(vaxurHub?.isOpen?.()) ||
         Boolean(linearStation?.isOpen?.()) ||
         isOgCapture ||
         !currentUser ||
@@ -2070,6 +2090,128 @@ meetingRoom = createVaxurMeetingRoomController({
   showToast: (msg, ms = 3000) => showToast(msg, ms),
 });
 
+function enterVirtualWorldFromHub({ officeId = null } = {}) {
+  if (isOgCapture || serverGateReason) return;
+  vaxurHub?.close?.({ pushUrl: false });
+  hoverCard.hidden = true;
+  if (chatWrapEl && currentUser) {
+    chatWrapEl.hidden =
+      Boolean(meetingRoom?.isOpen?.()) ||
+      Boolean(linearStation?.isOpen?.()) ||
+      Boolean(adminPanel?.isOpen?.());
+  }
+  syncWalkJoystickVisibility();
+  if (officeId && VAXUR_PILLAR_IDS.has(officeId)) {
+    if (!isCurrentUserWorkerOrAdmin()) {
+      denyVisitorAccess(OFFICE_NAMES[officeId] || "esta sede");
+      pushCampusRoute("/world");
+      return;
+    }
+    playedWorldEntryIntro = true;
+    void navigateToCampusZone(officeId, { pushUrl: true });
+    return;
+  }
+  pushCampusRoute("/world");
+  if (!playedWorldEntryIntro) {
+    playedWorldEntryIntro = true;
+    engine?.startIntroAnimation?.();
+  }
+}
+
+function openVaxurHubFromWorld({ view = "home", spaceId = null, pushUrl = true } = {}) {
+  if (isOgCapture || serverGateReason) return;
+  setHudMenuOpen(false);
+  hoverCard.hidden = true;
+  resetWalkJoystick();
+  closePlayerInteractionCard();
+  closeNpcDialog();
+  engine?.releaseWalkPointerLock?.();
+  stationController?.close?.({ silentRoute: true });
+  adminPanel?.close?.({ pushUrl: false });
+  linearStation?.close?.({ pushUrl: false });
+  meetingRoom?.close?.({ pushUrl: false });
+  vaxurHub?.open?.({ view, spaceId, pushUrl });
+}
+
+vaxurHub = createVaxurHubController({
+  rootEl: hubShellEl,
+  getUser: () => currentUser,
+  getProfile: () => currentProfile,
+  getRoleLabel: () => {
+    const r = getUserRole(currentUser, currentProfile, userRolesMap);
+    return r === "admin" ? "ADMIN" : r === "worker" ? "WORKER" : "VISITANTE";
+  },
+  isAuthorizedFn: () => isCurrentUserWorkerOrAdmin(),
+  isAdminFn: () => isCurrentUserAdmin(),
+  getDirectoryProfiles: () => workspaceUI?.getDirectoryProfiles?.() || [],
+  getOnlineCount: () => computeTrueOnlineCount(),
+  getCampusConfigs: () => getAllCampusConfigs(),
+  getGitHubOverview: () => linearStation?.getOverview?.() || null,
+  refreshGitHubOverview: (opts) => linearStation?.refreshData?.(opts),
+  voiceManager,
+  onEnterWorld({ officeId } = {}) {
+    enterVirtualWorldFromHub({ officeId });
+  },
+  onOpenProfile() {
+    if (isOgCapture) return;
+    characterBuilder?.open?.(engine?.getLocalAppearance?.(), currentProfile);
+  },
+  onOpenTeamDrawer() {
+    if (isOgCapture) return;
+    workspaceUI?.openFriendsDrawer?.();
+  },
+  onOpenDirectChat(uid, name) {
+    if (!uid || isOgCapture) return;
+    workspaceUI?.openDirectChatWith?.(uid, name);
+  },
+  onOpenMeetingHall({ code = "" } = {}) {
+    openMeetingHall({ code, pushUrl: true });
+  },
+  onOpenStationConsole(officeId, stationId) {
+    if (!officeId || !stationId) return;
+    stationController?.open?.(officeId, stationId);
+  },
+  onOpenOrbitalGithub() {
+    openLinearStation({ pushUrl: true });
+  },
+  onOpenAdmin() {
+    if (!isCurrentUserAdmin()) {
+      showToast("Acceso reservado a administradores de VAXUR HQ", 2800);
+      return;
+    }
+    adminPanel?.open?.({ tab: "users", pushUrl: true });
+  },
+  onRouteChange(path) {
+    if (adminPanel?.isOpen?.() || meetingRoom?.isOpen?.() || linearStation?.isOpen?.()) return;
+    pushCampusRoute(path || "/");
+  },
+  onOpenChange(isOpen) {
+    syncPlayerPhoneState();
+    syncWalkJoystickVisibility();
+    if (chatWrapEl) {
+      chatWrapEl.hidden =
+        isOpen ||
+        Boolean(meetingRoom?.isOpen?.()) ||
+        Boolean(linearStation?.isOpen?.()) ||
+        Boolean(adminPanel?.isOpen?.()) ||
+        isOgCapture ||
+        !currentUser ||
+        Boolean(serverGateReason);
+    }
+  },
+  showToast: (msg, ms = 3000) => showToast(msg, ms),
+});
+
+hudHubBtn?.addEventListener("click", () => {
+  hudHubBtn.blur();
+  openVaxurHubFromWorld({ view: "home", pushUrl: true });
+});
+
+hudMenuHubBtn?.addEventListener("click", () => {
+  hudMenuHubBtn.blur();
+  openVaxurHubFromWorld({ view: "home", pushUrl: true });
+});
+
 startCampusConfigSync();
 subscribeCampusConfig((_all, changedOfficeId) => {
   if (changedOfficeId) {
@@ -2079,6 +2221,7 @@ subscribeCampusConfig((_all, changedOfficeId) => {
   if (activeRoom) {
     renderActiveZoneBar(activeRoom);
   }
+  vaxurHub?.notifyExternalStateChange?.();
 });
 
 startServerConfigSync();
@@ -2140,14 +2283,6 @@ function applyRouteFromLocation(
 
     adminPanel?.close?.({ pushUrl: false });
 
-    if (parts[0] === "github" || parts[0] === "linear") {
-      meetingRoom?.close?.({ pushUrl: false });
-      openLinearStation({ pushUrl: false });
-      return;
-    }
-
-    linearStation?.close?.({ pushUrl: false });
-
     if (parts[0] === "meet") {
       let directToken = "";
       try {
@@ -2161,10 +2296,52 @@ function applyRouteFromLocation(
 
     meetingRoom?.close?.({ pushUrl: false });
 
-    if (parts.length === 0) {
+    if (parts.length === 0 || parts[0] === "hub") {
+      stationController?.close?.({ silentRoute: true });
+      linearStation?.close?.({ pushUrl: false });
+      vaxurHub?.open?.({ view: "home", pushUrl: false });
+      return;
+    }
+
+    if (parts[0] === "salas") {
+      stationController?.close?.({ silentRoute: true });
+      linearStation?.close?.({ pushUrl: false });
+      vaxurHub?.open?.({ view: "spaces", pushUrl: false });
+      return;
+    }
+
+    if (parts[0] === "tareas") {
+      stationController?.close?.({ silentRoute: true });
+      linearStation?.close?.({ pushUrl: false });
+      vaxurHub?.open?.({ view: "tasks", pushUrl: false });
+      return;
+    }
+
+    if (parts[0] === "github") {
+      stationController?.close?.({ silentRoute: true });
+      linearStation?.close?.({ pushUrl: false });
+      vaxurHub?.open?.({ view: "github", pushUrl: false });
+      return;
+    }
+
+    if (parts[0] === "linear") {
+      stationController?.close?.({ silentRoute: true });
+      linearStation?.close?.({ pushUrl: false });
+      vaxurHub?.open?.({ view: "linear", pushUrl: false });
+      return;
+    }
+
+    linearStation?.close?.({ pushUrl: false });
+    vaxurHub?.close?.({ pushUrl: false });
+
+    if (parts[0] === "world") {
       stationController?.close?.({ silentRoute: true });
       if (engine?.isInsideBuilding?.()) {
         void navigateToCampusZone(null, { pushUrl: false });
+      }
+      if (!playedWorldEntryIntro) {
+        playedWorldEntryIntro = true;
+        engine?.startIntroAnimation?.();
       }
       return;
     }
@@ -2630,6 +2807,7 @@ window.addEventListener("keydown", (e) => {
   if (activeTag === "INPUT" || activeTag === "TEXTAREA" || activeTag === "SELECT") return;
   if (
     document.body?.dataset?.loginGate === "1" ||
+    document.body?.dataset?.hubOpen === "1" ||
     document.body?.dataset?.serverGate === "1" ||
     document.body?.dataset?.stationOpen === "1" ||
     document.body?.dataset?.adminOpen === "1" ||
@@ -2672,11 +2850,13 @@ onboardingTour = createOnboardingAndTourController({
         characterBuilder?.setProfile?.(currentProfile);
         syncProfileButtonUI(currentProfile);
         mpClient?.setAuthUser?.(currentUser, currentProfile);
+        vaxurHub?.notifyExternalStateChange?.();
         return currentProfile;
       } catch {
         currentProfile = { ...currentProfile, ...patch };
         characterBuilder?.setProfile?.(currentProfile);
         syncProfileButtonUI(currentProfile);
+        vaxurHub?.notifyExternalStateChange?.();
         return currentProfile;
       }
     }
@@ -2708,15 +2888,14 @@ onboardingTour = createOnboardingAndTourController({
       closePlayerInteractionCard();
     }
     if (chatWrapEl) {
-      chatWrapEl.hidden = isOgCapture || !currentUser || gateActive || tourActive;
+      chatWrapEl.hidden =
+        isOgCapture || !currentUser || gateActive || tourActive || Boolean(vaxurHub?.isOpen?.());
     }
   },
   onFinishTour() {
-    if (chatWrapEl && currentUser && !isOgCapture) {
-      chatWrapEl.hidden = false;
+    if (!isOgCapture && currentUser) {
+      vaxurHub?.open?.({ view: "home", pushUrl: false });
     }
-    playedWorldEntryIntro = true;
-    engine?.startIntroAnimation?.();
     if (currentProfile) {
       const firstName = (currentProfile.appearance?.name || currentProfile.displayName || "").split(/\s+/)[0];
       showToast(firstName ? `Bienvenido a VAXUR HQ, ${firstName}` : "Bienvenido a VAXUR HQ", 3200);
@@ -2779,6 +2958,7 @@ if (isOgCapture) {
       meetingRoom?.close?.({ pushUrl: false });
       linearStation?.close?.({ pushUrl: false });
       linearStation?.clearCache?.();
+      vaxurHub?.setAuthenticatedUser?.(null);
       mpClient?.setTrafficGateBlocked?.(false);
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
@@ -2825,6 +3005,7 @@ if (isOgCapture) {
       if (selectedRemotePeer) renderPlayerInteractionCard();
       adminPanel?.refresh?.();
       meetingRoom?.refresh?.();
+      vaxurHub?.notifyExternalStateChange?.();
     });
 
     syncAdminTelemetrySubscriptions();
@@ -2836,6 +3017,7 @@ if (isOgCapture) {
     characterBuilder?.setProfile?.(profile);
     syncProfileButtonUI(profile);
     workspaceUI?.setAuthenticatedUser?.(profile);
+    vaxurHub?.setAuthenticatedUser?.(user);
     mpClient?.setServerControlPolicy?.(activeServerConfig);
     evaluateServerAccessGate({ logBlock: true });
     mpClient?.setAuthUser?.(user, profile);
@@ -3299,6 +3481,7 @@ if (!isOgCapture) {
 let leaveAlreadyRecorded = false;
 function markOfflineOnLeave() {
   void workspaceUI?.finalizeActiveSession?.();
+  void vaxurHub?.finalizeActiveTimer?.({ silent: true });
   voiceManager?.dispose?.();
   if (currentProfile) {
     const roomNow = engine?.getCurrentRoomId?.() || "";

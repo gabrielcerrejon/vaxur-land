@@ -102,6 +102,22 @@
           </svg>
           <span>Recentrar</span>
         </button>
+        <span class="cam-group-sep" aria-hidden="true"></span>
+        <button
+          type="button"
+          id="hud-hub-btn"
+          class="cam-mode-btn cam-hub-btn"
+          aria-label="Volver al Hub de VAXUR HQ"
+          title="Volver al Hub principal (Salas, Tareas, GitHub y Linear)"
+        >
+          <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <rect x="3.5" y="3.5" width="7" height="7" rx="1" />
+            <rect x="13.5" y="3.5" width="7" height="7" rx="1" />
+            <rect x="3.5" y="13.5" width="7" height="7" rx="1" />
+            <rect x="13.5" y="13.5" width="7" height="7" rx="1" />
+          </svg>
+          <span>Hub</span>
+        </button>
       </div>
 
       <div id="hud-menu-wrap" class="hud-menu-wrap">
@@ -113,7 +129,7 @@
           aria-expanded="false"
           aria-controls="hud-menu-dropdown"
           aria-label="Abrir menú de VAXUR HQ"
-          title="Menú: Perfil, Equipo y Administración"
+          title="Menú: Hub, Perfil, Equipo y Administración"
         >
           <svg class="hud-hamburger-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
             <line x1="3.5" y1="6.5" x2="20.5" y2="6.5" />
@@ -124,6 +140,23 @@
         </button>
 
         <div id="hud-menu-dropdown" class="hud-menu-dropdown" role="menu" aria-label="Menú principal" hidden>
+          <button
+            type="button"
+            id="hud-menu-hub-btn"
+            class="hud-menu-item"
+            role="menuitem"
+            aria-label="Abrir VAXUR Hub"
+            title="Ir al Hub principal"
+          >
+            <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3.5" y="3.5" width="7" height="7" rx="1" />
+              <rect x="13.5" y="3.5" width="7" height="7" rx="1" />
+              <rect x="3.5" y="13.5" width="7" height="7" rx="1" />
+              <rect x="13.5" y="13.5" width="7" height="7" rx="1" />
+            </svg>
+            <span class="hud-menu-label">Menú Hub</span>
+          </button>
+
           <button
             type="button"
             id="avatar-btn"
@@ -253,6 +286,9 @@
     <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR HQ"></dialog>
 
     <div id="vaxur-station-modal" class="vx-station-modal" hidden></div>
+
+    <!-- VAXUR HQ Primary Web Hub (Initial Menu, Spaces/Forum, Tasks, GitHub, Linear) -->
+    <section id="vaxur-hub-shell" class="vx-hub-shell" aria-label="VAXUR HQ Hub" hidden></section>
 
     <!-- Dedicated Non-Game Web Admin Panel (/admin, /admin/users, /admin/campus) -->
     <section id="vaxur-admin-view" class="vx-admin-view" aria-label="Panel de Administración VAXUR HQ" hidden></section>

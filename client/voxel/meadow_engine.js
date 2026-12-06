@@ -9039,6 +9039,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   function isKeyboardBlockedByUi(e) {
     if (e.metaKey || e.ctrlKey || e.altKey) return true;
     if (document.body?.dataset?.loginGate === "1") return true;
+    if (document.body?.dataset?.hubOpen === "1") return true;
     if (document.body?.dataset?.serverGate === "1" || document.body?.dataset?.meetOpen === "1") return true;
     if (document.body?.dataset?.tourActive === "1") return true;
     if (document.body?.dataset?.stationOpen === "1") return true;
