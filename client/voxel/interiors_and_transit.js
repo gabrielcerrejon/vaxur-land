@@ -2486,8 +2486,35 @@ export function createInteriorAndTransitSystem({
     return activeRoom && Array.isArray(activeRoom.npcs) ? activeRoom.npcs : [];
   }
 
+  function getActiveRoomGroup() {
+    return activeRoom ? activeRoom.group : null;
+  }
+
   function getActiveRoomDestinations() {
     return activeRoom && Array.isArray(activeRoom.rooms) ? activeRoom.rooms : [];
+  }
+
+  function findOutdoorBenchAt(wx, wz, maxRadius = 2.8) {
+    const props = getWorld?.()?.props || [];
+    let best = null;
+    let bestD = maxRadius;
+    for (const pr of props) {
+      if (pr.kind !== "bench" && pr.kind !== "bus_stop") continue;
+      const d = Math.hypot((pr.x || 0) - wx, (pr.z || 0) - wz);
+      if (d < bestD) {
+        bestD = d;
+        const label = pr.label ? `Sentarse en ${pr.label}` : "Sentarse en banco";
+        best = {
+          kind: "sit",
+          id: pr.id || `prop-${pr.kind}`,
+          label,
+          keyHint: "E",
+          _inside: false,
+          execute: () => sitAt(buildOutdoorPropSeatTarget(pr)),
+        };
+      }
+    }
+    return best;
   }
 
   return {
@@ -2503,6 +2530,7 @@ export function createInteriorAndTransitSystem({
     triggerActiveRoomPulse,
     setActiveRoomCutaway,
     getActiveRoomNpcs,
+    getActiveRoomGroup,
     getActiveRoomDestinations,
     invalidateRoom,
 
@@ -2519,6 +2547,7 @@ export function createInteriorAndTransitSystem({
     isSitting,
     getSeatPose,
     handleMovementWake,
+    findOutdoorBenchAt,
 
     // D. Contextual Interaction Scanner + Lifecycle
     findBestInteractionTarget,

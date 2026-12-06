@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import url from "node:url";
 import type {
   RouteStop,
   VoxelBlueprint,
@@ -9,6 +12,31 @@ import type {
 } from "./types";
 import { getIslandInlandMargin } from "./town_planner";
 import { getCreationFootprintRadius, normalizeAndGroundBlueprint } from "./voxel_dsl";
+
+let cachedOrbitalSeedCreations: WorldCreation[] | null = null;
+function loadBundledOrbitalCreations(): WorldCreation[] {
+  if (cachedOrbitalSeedCreations) return cachedOrbitalSeedCreations;
+  const currentDir = path.dirname(url.fileURLToPath(import.meta.url));
+  const candidates = [
+    path.join(currentDir, "vaxur_orbital_creations.json"),
+    path.resolve(process.cwd(), "src", "vaxur_orbital_creations.json"),
+  ];
+  for (const p of candidates) {
+    try {
+      if (fs.existsSync(p)) {
+        const parsed = JSON.parse(fs.readFileSync(p, "utf8"));
+        if (Array.isArray(parsed)) {
+          cachedOrbitalSeedCreations = parsed as WorldCreation[];
+          return cachedOrbitalSeedCreations;
+        }
+      }
+    } catch {
+      // ignore and fall through
+    }
+  }
+  cachedOrbitalSeedCreations = [];
+  return cachedOrbitalSeedCreations;
+}
 
 export const VAXUR_FOUNTAIN_ID = "c-vaxur-central-fountain";
 export const VAXUR_STUDIO_ID = "c-vaxur-studio";
@@ -971,6 +999,18 @@ export function applyVaxurLandTransformation(state: {
     }
   }
 
+  // 2c. Guarantee the orbital GitHub Station spaceship (c-mvsrthgc-5fc49b) and Campus Shuttle (comp-3227ab04)
+  //     always exist even when the legacy live_world_seed.json archive is absent.
+  const orbitalSeeds = loadBundledOrbitalCreations();
+  for (const seedObj of orbitalSeeds) {
+    if (!seedObj || !seedObj.id) continue;
+    const exists = state.creations.some((c) => c.id === seedObj.id);
+    if (!exists) {
+      state.creations.push(structuredClone(seedObj));
+      changed = true;
+    }
+  }
+
   // 3. Structured Concentric Radial Masterplan for ALL 28 curated outer landmarks:
   //    - Orbital Shuttle cruises the smooth circular orbital road (r = 110m).
   //    - Ring A (r = 128m): 12 Tech/Cloud/AI/Aerospace landmarks evenly spaced every 30° (offset 15°).
@@ -1025,6 +1065,17 @@ export function applyVaxurLandTransformation(state: {
       continue;
     }
 
+    if (c.id === "c-mvsrthgc-5fc49b") {
+      const linearName = "Estación GitHub";
+      const linearDesc =
+        "Estación orbital GitHub · Repositorios, issues, PRs y commits reales del equipo (solo Workers y Admins).";
+      if (c.name !== linearName || c.description !== linearDesc) {
+        c.name = linearName;
+        c.description = linearDesc;
+        changed = true;
+      }
+    }
+
     const slot = radialSlotById.get(c.id);
     const angleRad = slot
       ? (slot.angleDeg * Math.PI) / 180
@@ -1057,17 +1108,6 @@ export function applyVaxurLandTransformation(state: {
         changed = true;
       }
       continue;
-    }
-
-    if (c.id === "c-mvsrthgc-5fc49b") {
-      const linearName = "Estación GitHub";
-      const linearDesc =
-        "Estación orbital GitHub · Repositorios, issues, PRs y commits reales del equipo (solo Workers y Admins).";
-      if (c.name !== linearName || c.description !== linearDesc) {
-        c.name = linearName;
-        c.description = linearDesc;
-        changed = true;
-      }
     }
 
     if (

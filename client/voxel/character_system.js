@@ -2756,22 +2756,26 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
   }
 
   let speechBubble = null;
-  function showSpeechBubble(text) {
+  function showSpeechBubble(text, durationSec) {
     if (!speechBubble) {
       speechBubble = createSpeechBubbleSprite();
       if (speechBubble) {
-        speechBubble.position.set(0, computeNameplateHeight(currentAppearance, s) + 0.34, 0);
+        speechBubble.position.set(0, computeNameplateHeight(currentAppearance, s) + 0.42, 0);
         root.add(speechBubble);
       }
     }
     if (speechBubble) {
-      speechBubble.position.set(0, computeNameplateHeight(currentAppearance, s) + 0.34, 0);
-      speechBubble.userData.showText(text);
+      speechBubble.position.set(0, computeNameplateHeight(currentAppearance, s) + 0.42, 0);
+      speechBubble.userData.showText(text, durationSec);
     }
   }
 
   function stepSpeechBubble(dt = 0.016) {
     speechBubble?.userData?.step?.(dt);
+  }
+
+  function updateSpeechBubbleScale(activeCam, viewPxH, baseY) {
+    speechBubble?.userData?.updateScaleForCamera?.(activeCam, viewPxH, baseY);
   }
 
   function dispose() {
@@ -2816,6 +2820,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     setRemotePeerId,
     showSpeechBubble,
     stepSpeechBubble,
+    updateSpeechBubbleScale,
     applyPose,
     dispose,
   };
@@ -2864,39 +2869,40 @@ function createNameplateSprite(rawName, rawRole = "") {
     return null;
   }
   const canvas = document.createElement("canvas");
-  canvas.width = 200;
-  canvas.height = 56;
+  canvas.width = 240;
+  canvas.height = 68;
   const ctx = canvas.getContext("2d");
-  const labelFont = "600 25px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif";
-  const roleFont = "700 21px ui-monospace, SFMono-Regular, Menlo, monospace";
+  const labelFont = "600 30px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', 'Inter', sans-serif";
+  const roleFont = "700 24px ui-monospace, 'SF Mono', Menlo, monospace";
 
   let tex = null;
   const mat = new THREE.SpriteMaterial({
     transparent: true,
     opacity: 0,
-    depthTest: true,
+    toneMapped: false,
+    depthTest: false,
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
   sprite.center.set(0.5, 0.0);
   sprite.visible = false;
+  sprite.renderOrder = 26;
   sprite.raycast = () => {};
 
   let currentVoice = { speaking: false, muted: false };
   let currentRole = formatPeerRoleTag(rawRole);
   let currentOffline = false;
-  let baseScaleX = 0.8;
-  let baseScaleY = 0.23;
+  let baseScaleX = 0.96;
+  let baseScaleY = 0.28;
   let currentProximityAlpha = 0;
 
   function applyProximityVisual(alpha, baseY) {
     const clamped = Math.max(0, Math.min(1, Number(alpha) || 0));
     currentProximityAlpha = clamped;
-    // Smoothstep curve for a subtle, progressive reveal as you walk closer
     const eased = clamped * clamped * (3 - 2 * clamped);
     mat.opacity = eased;
     sprite.visible = eased > 0.015;
-    const scaleMul = 0.88 + 0.12 * eased;
+    const scaleMul = 0.9 + 0.1 * eased;
     sprite.scale.set(baseScaleX * scaleMul, baseScaleY * scaleMul, 1);
     if (typeof baseY === "number" && Number.isFinite(baseY)) {
       sprite.position.y = baseY - (1 - eased) * 0.14;
@@ -2912,80 +2918,73 @@ function createNameplateSprite(rawName, rawRole = "") {
 
     ctx.font = labelFont;
     const textWidth = Math.ceil(ctx.measureText(label).width);
-    const sepText = " • ";
+    const sepText = " · ";
     const sepW = Math.ceil(ctx.measureText(sepText).width);
     ctx.font = roleFont;
     const roleW = Math.ceil(ctx.measureText(roleTag).width);
 
-    const dotSpace = 22;
-    const padX = 20;
-    const pillW = Math.min(460, Math.max(120, textWidth + sepW + roleW + dotSpace + padX * 2));
-    const pillH = 48;
-    const nextW = Math.ceil(pillW + 6);
-    const nextH = pillH + 6;
+    const dotSpace = 24;
+    const padX = 22;
+    const pillW = Math.min(540, Math.max(140, textWidth + sepW + roleW + dotSpace + padX * 2));
+    const pillH = 56;
+    const nextW = Math.ceil(pillW + 10);
+    const nextH = pillH + 10;
     const dimsChanged = canvas.width !== nextW || canvas.height !== nextH || !tex;
 
     if (canvas.width !== nextW) canvas.width = nextW;
     if (canvas.height !== nextH) canvas.height = nextH;
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    const pillX = 3;
-    const pillY = 3;
+    const pillX = 5;
+    const pillY = 5;
 
-    drawRoundedPill(ctx, pillX, pillY, pillW, pillH, pillH * 0.5);
-    ctx.fillStyle = isOff
-      ? "rgba(15, 23, 34, 0.72)"
-      : isSpeaking
-        ? "rgba(8, 30, 22, 0.92)"
-        : "rgba(15, 21, 24, 0.86)";
+    drawRoundedPill(ctx, pillX, pillY, pillW, pillH, 6);
+    ctx.fillStyle = isOff ? "rgba(245, 245, 243, 0.92)" : "rgba(255, 255, 255, 0.96)";
     ctx.fill();
-    ctx.lineWidth = isSpeaking ? 3 : 1.6;
+    ctx.lineWidth = isSpeaking ? 3.2 : 2;
     ctx.strokeStyle = isOff
-      ? "rgba(148, 163, 184, 0.45)"
+      ? "rgba(113, 113, 122, 0.45)"
       : isSpeaking
-        ? "#10b981"
-        : "rgba(255, 255, 255, 0.22)";
+        ? "#0b0b0c"
+        : "rgba(11, 11, 12, 0.24)";
     ctx.stroke();
 
     const dotX = pillX + padX + 5;
     const dotY = pillY + pillH * 0.5;
     if (isOff) {
       ctx.beginPath();
-      ctx.arc(dotX, dotY, 6.2, 0, Math.PI * 2);
-      ctx.lineWidth = 2.2;
-      ctx.strokeStyle = "#94a3b8";
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(dotX - 4.4, dotY - 4.4);
-      ctx.lineTo(dotX + 4.4, dotY + 4.4);
+      ctx.arc(dotX, dotY, 6.5, 0, Math.PI * 2);
+      ctx.lineWidth = 2.4;
+      ctx.strokeStyle = "#71717a";
       ctx.stroke();
     } else {
       ctx.beginPath();
-      ctx.arc(dotX, dotY, isSpeaking ? 6.5 : 5.0, 0, Math.PI * 2);
-      ctx.fillStyle = isSpeaking ? "#34d399" : isMuted ? "#ef4444" : "#10b981";
+      ctx.arc(dotX, dotY, isSpeaking ? 7 : 5.5, 0, Math.PI * 2);
+      ctx.fillStyle = isSpeaking ? "#16a34a" : isMuted ? "#dc2626" : "#16a34a";
       ctx.fill();
     }
 
-    let cx = dotX + 15;
+    let cx = dotX + 16;
     ctx.textBaseline = "middle";
     ctx.textAlign = "left";
     ctx.font = labelFont;
-    ctx.fillStyle = isOff ? "rgba(226, 232, 240, 0.84)" : "#ffffff";
+    ctx.fillStyle = isOff ? "#52525b" : "#0b0b0c";
     ctx.fillText(label, cx, dotY + 1);
     cx += textWidth;
 
-    ctx.fillStyle = "rgba(203, 213, 225, 0.55)";
+    ctx.fillStyle = "#a1a1aa";
     ctx.fillText(sepText, cx, dotY + 1);
     cx += sepW;
 
     ctx.font = roleFont;
-    ctx.fillStyle = isOff ? "#94a3b8" : "#34d399";
+    ctx.fillStyle = isOff ? "#71717a" : "#52525b";
     ctx.fillText(roleTag, cx, dotY + 1);
 
     if (dimsChanged) {
       if (tex) tex.dispose();
       tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
       mat.map = tex;
@@ -2994,7 +2993,7 @@ function createNameplateSprite(rawName, rawRole = "") {
       tex.needsUpdate = true;
     }
 
-    baseScaleY = 0.23;
+    baseScaleY = 0.28;
     baseScaleX = baseScaleY * (canvas.width / canvas.height);
     applyProximityVisual(currentProximityAlpha);
   }
@@ -3101,48 +3100,54 @@ export function createSpeechBubbleSprite() {
     return null;
   }
   const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 96;
+  canvas.width = 320;
+  canvas.height = 120;
   const ctx = canvas.getContext("2d");
-  const font = "600 24px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', sans-serif";
+  const font = "600 32px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', 'Inter', sans-serif";
 
   let tex = null;
   const mat = new THREE.SpriteMaterial({
     transparent: true,
-    depthTest: true,
+    toneMapped: false,
+    depthTest: false,
     depthWrite: false,
     opacity: 0,
   });
   const sprite = new THREE.Sprite(mat);
   sprite.center.set(0.5, 0.0);
   sprite.visible = false;
+  sprite.renderOrder = 36;
   sprite.raycast = () => {};
 
   let remainingSec = 0;
-  const TOTAL_SEC = 6.5;
+  let lineCount = 1;
+  let bubbleAspect = 2.6;
+  const DEFAULT_SEC = 5.5;
+  const tmpWorldPos = new THREE.Vector3();
 
-  function showText(rawText) {
+  function showText(rawText, durationSec) {
     const clean = String(rawText ?? "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
     if (!clean) return;
 
     ctx.font = font;
-    const maxTextW = 360;
+    const maxTextW = 500;
     const lines = wrapSpeechLines(ctx, clean, maxTextW, 3);
     if (!lines.length) return;
+    lineCount = lines.length;
 
     let widest = 0;
     for (const ln of lines) {
       widest = Math.max(widest, Math.ceil(ctx.measureText(ln).width));
     }
 
-    const padX = 24;
-    const padY = 16;
-    const lineH = 30;
-    const tailH = 14;
-    const bubbleW = Math.max(96, Math.min(maxTextW + padX * 2, widest + padX * 2));
+    const padX = 28;
+    const padY = 18;
+    const lineH = 42;
+    const tailH = 16;
+    const bubbleW = Math.max(140, Math.min(maxTextW + padX * 2, widest + padX * 2));
     const bubbleH = lines.length * lineH + padY * 2;
-    const nextW = bubbleW + 12;
-    const nextH = bubbleH + tailH + 12;
+    const nextW = bubbleW + 24;
+    const nextH = bubbleH + tailH + 24;
     const dimsChanged = canvas.width !== nextW || canvas.height !== nextH || !tex;
 
     if (canvas.width !== nextW) canvas.width = nextW;
@@ -3150,30 +3155,38 @@ export function createSpeechBubbleSprite() {
 
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-    const bx = 6;
-    const by = 6;
-    const r = 18;
+    const bx = 12;
+    const by = 10;
+    const r = 6;
     const cx = bx + bubbleW * 0.5;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(11, 11, 12, 0.18)";
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 4;
 
     ctx.beginPath();
     ctx.moveTo(bx + r, by);
     ctx.arcTo(bx + bubbleW, by, bx + bubbleW, by + bubbleH, r);
     ctx.arcTo(bx + bubbleW, by + bubbleH, bx, by + bubbleH, r);
-    ctx.lineTo(cx + 10, by + bubbleH);
+    ctx.lineTo(cx + 12, by + bubbleH);
     ctx.lineTo(cx, by + bubbleH + tailH);
-    ctx.lineTo(cx - 10, by + bubbleH);
+    ctx.lineTo(cx - 12, by + bubbleH);
     ctx.arcTo(bx, by + bubbleH, bx, by, r);
     ctx.arcTo(bx, by, bx + bubbleW, by, r);
     ctx.closePath();
 
-    ctx.fillStyle = "rgba(10, 18, 15, 0.94)";
+    ctx.fillStyle = "rgba(255, 255, 255, 0.98)";
     ctx.fill();
+    ctx.restore();
+
     ctx.lineWidth = 3;
-    ctx.strokeStyle = "#00e599";
+    ctx.strokeStyle = "#0b0b0c";
     ctx.stroke();
 
     ctx.font = font;
-    ctx.fillStyle = "#f4fbf8";
+    ctx.fillStyle = "#0b0b0c";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (let i = 0; i < lines.length; i++) {
@@ -3184,6 +3197,7 @@ export function createSpeechBubbleSprite() {
       if (tex) tex.dispose();
       tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = false;
       tex.minFilter = THREE.LinearFilter;
       tex.magFilter = THREE.LinearFilter;
       mat.map = tex;
@@ -3192,12 +3206,35 @@ export function createSpeechBubbleSprite() {
       tex.needsUpdate = true;
     }
 
-    const worldH = 0.145 * (canvas.height / 44);
-    const worldW = worldH * (canvas.width / canvas.height);
-    sprite.scale.set(worldW, worldH, 1);
-    remainingSec = TOTAL_SEC;
+    bubbleAspect = canvas.width / Math.max(1, canvas.height);
+    const defaultWorldH = 0.24 * (canvas.height / 70);
+    sprite.scale.set(defaultWorldH * bubbleAspect, defaultWorldH, 1);
+    remainingSec = typeof durationSec === "number" && durationSec > 0 ? durationSec : DEFAULT_SEC;
     mat.opacity = 1;
     sprite.visible = true;
+  }
+
+  function updateScaleForCamera(activeCam, viewPxH = 720, baseY = null) {
+    if (!sprite.visible || !activeCam) return;
+    if (typeof baseY === "number" && Number.isFinite(baseY)) {
+      sprite.position.y = baseY;
+    }
+    const safePxH = Math.max(340, Number(viewPxH) || 720);
+    // Target crisp screen-pixel height proportional to number of wrapped lines
+    const targetPxH = 26 + lineCount * 20;
+    let worldH = 0.56;
+    if (activeCam.isOrthographicCamera) {
+      const frustumH = Math.max(1, activeCam.top - activeCam.bottom);
+      const viewWorldH = frustumH / Math.max(0.25, activeCam.zoom || 1);
+      worldH = Math.max(0.55, Math.min(2.6, (targetPxH / safePxH) * viewWorldH));
+    } else {
+      sprite.getWorldPosition(tmpWorldPos);
+      const dist = Math.max(1.0, activeCam.position.distanceTo(tmpWorldPos));
+      const tanHalf = Math.tan(THREE.MathUtils.degToRad((activeCam.fov || 62) * 0.5));
+      const viewWorldH = 2 * dist * tanHalf;
+      worldH = Math.max(0.32, Math.min(1.65, (targetPxH / safePxH) * viewWorldH));
+    }
+    sprite.scale.set(worldH * bubbleAspect, worldH, 1);
   }
 
   function step(dt = 0.016) {
@@ -3206,14 +3243,16 @@ export function createSpeechBubbleSprite() {
     if (remainingSec <= 0) {
       sprite.visible = false;
       mat.opacity = 0;
-    } else if (remainingSec < 0.85) {
-      mat.opacity = Math.max(0, remainingSec / 0.85);
+    } else if (remainingSec < 0.75) {
+      mat.opacity = Math.max(0, remainingSec / 0.75);
     } else {
       mat.opacity = 1;
     }
   }
 
+  sprite.userData.isSpeechBubble = true;
   sprite.userData.showText = showText;
+  sprite.userData.updateScaleForCamera = updateScaleForCamera;
   sprite.userData.step = step;
   sprite.userData.dispose = () => {
     if (tex) {

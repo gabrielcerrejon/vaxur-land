@@ -491,9 +491,9 @@ function addElevatedBuildingBanner(
   { y = 15.2, scaleW = 14.5, accent = "#10b981" } = {},
 ) {
   const cleanTitle = normalizePixelText(title);
-  const charCount = Math.max(4, cleanTitle.length);
+  const charCount = Math.max(5, cleanTitle.length);
   // Fit cleanly to desired span while keeping chunky legible pixel size & real 3D thickness
-  const pixelSize = Math.max(0.11, Math.min(0.28, scaleW / (charCount * 6.1)));
+  const pixelSize = Math.max(0.11, Math.min(0.3, scaleW / (charCount * 6.1)));
   const depth = Math.max(0.26, pixelSize * 2.15);
   const accentHex = new THREE.Color(accent || "#10b981").getHex();
 
@@ -929,9 +929,9 @@ function buildCorporateStudioHQ() {
   addBox(group, 9.6, 0.24, 6.6, 0, 12.15, -0.3, M.darkSteel, true, true);
 
   // Large high-visibility elevated building title
-  addElevatedBuildingBanner(group, "VAXUR STUDIO", "DISEÑO · PRODUCTO · ARQUITECTURA", {
+  addElevatedBuildingBanner(group, "STUDIO", "DISEÑO · PRODUCTO · ARQUITECTURA", {
     y: 15.6,
-    scaleW: 15.2,
+    scaleW: 11.4,
     scaleH: 3.4,
     accent: "#10b981",
   });
@@ -994,9 +994,9 @@ function buildCorporateAiHub() {
   addBox(group, 4.0, 0.08, 0.28, 0, 0.7, 9.65, M.emeraldBright, false, false);
 
   // Large high-visibility elevated building title
-  addElevatedBuildingBanner(group, "VAXUR AI", "AGENTES · MODELOS · NEURAL LAB", {
+  addElevatedBuildingBanner(group, "AI", "AGENTES · MODELOS · NEURAL LAB", {
     y: 16.4,
-    scaleW: 14.8,
+    scaleW: 9.8,
     scaleH: 3.4,
     accent: "#00e599",
   });
@@ -1054,9 +1054,9 @@ function buildCorporateInnovaHQ() {
   addBox(group, 4.0, 0.08, 0.28, 0, 0.7, 6.4, M.emeraldBright, false, false);
 
   // Large high-visibility elevated building title
-  addElevatedBuildingBanner(group, "VAXUR INNOVA", "I+D · FÍSICA · INGENIERÍA AVANZADA", {
+  addElevatedBuildingBanner(group, "INNOVA", "I+D · FÍSICA · INGENIERÍA AVANZADA", {
     y: 14.8,
-    scaleW: 15.2,
+    scaleW: 11.4,
     scaleH: 3.4,
     accent: "#10b981",
   });
@@ -1135,9 +1135,9 @@ function buildCorporateNumbersHQ() {
   addBox(group, 4.2, 0.08, 0.28, 0, 0.7, 7.6, M.emeraldBright, false, false);
 
   // Large high-visibility elevated building title well above twin wings (never clipped!)
-  addElevatedBuildingBanner(group, "VAXUR NUMBERS", "QUANT · BIG DATA · ANALÍTICA", {
+  addElevatedBuildingBanner(group, "NUMBERS", "QUANT · BIG DATA · ANALÍTICA", {
     y: 15.6,
-    scaleW: 15.6,
+    scaleW: 12.6,
     scaleH: 3.4,
     accent: "#00e599",
   });
@@ -1426,9 +1426,9 @@ function buildCorporateMeetingHall() {
   group.add(haloRing);
 
   // Huge elevated pixel title sign visible across the entire campus
-  addElevatedBuildingBanner(group, "VAXUR MEET", "SALA DE REUNIONES · MÁX. 8 PERSONAS", {
+  addElevatedBuildingBanner(group, "MEET", "SALA DE REUNIONES · MÁX. 8 PERSONAS", {
     y: 18.2,
-    scaleW: 17.6,
+    scaleW: 11.4,
     scaleH: 3.8,
     accent: "#10b981",
   });

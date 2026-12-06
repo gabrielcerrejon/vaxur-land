@@ -1,0 +1,1073 @@
+[
+  {
+    "id": "comp-3227ab04",
+    "name": "Orbital & Cloud Campus Shuttle",
+    "description": "Crew shuttle ferrying engineers between the northern rocket launchpad and datacentre campus.",
+    "category": "vehicle",
+    "scaleClass": "medium",
+    "createdAt": 1792986260495,
+    "x": 0,
+    "z": -112.5,
+    "yaw": 0,
+    "blueprint": {
+      "version": 1,
+      "name": "Orbital & Cloud Campus Shuttle",
+      "description": "Crew shuttle ferrying engineers between the northern rocket launchpad and datacentre campus.",
+      "category": "vehicle",
+      "scaleClass": "medium",
+      "palette": {
+        "skyBody": "#54a2de",
+        "creamTop": "#faf4e6",
+        "trimDark": "#262b34",
+        "glass": "#bfe9f7",
+        "solar": "#2b4d7e",
+        "tire": "#20232a",
+        "chrome": "#dce5ef",
+        "headlight": "#fff2ba",
+        "taillight": "#ff4d42"
+      },
+      "ops": [
+        {
+          "op": "roundedBox",
+          "x0": -5,
+          "y0": 1,
+          "z0": -10,
+          "x1": 5,
+          "y1": 10,
+          "z1": 10,
+          "radius": 2,
+          "color": "skyBody"
+        },
+        {
+          "op": "roundedBox",
+          "x0": -5,
+          "y0": 6,
+          "z0": -9,
+          "x1": 5,
+          "y1": 11,
+          "z1": 9,
+          "radius": 1.6,
+          "color": "creamTop"
+        },
+        {
+          "op": "box",
+          "x0": -3,
+          "y0": 11,
+          "z0": -6,
+          "x1": 3,
+          "y1": 12,
+          "z1": 6,
+          "color": "solar"
+        },
+        {
+          "op": "box",
+          "x0": -4,
+          "y0": 5,
+          "z0": 9,
+          "x1": 4,
+          "y1": 9,
+          "z1": 10,
+          "color": "glass"
+        },
+        {
+          "op": "box",
+          "x0": -5,
+          "y0": 5,
+          "z0": -7,
+          "x1": 5,
+          "y1": 9,
+          "z1": 7,
+          "color": "glass"
+        },
+        {
+          "op": "clear",
+          "x0": 3,
+          "y0": -1,
+          "z0": 4,
+          "x1": 7,
+          "y1": 5,
+          "z1": 10,
+          "mirrorX": true
+        },
+        {
+          "op": "clear",
+          "x0": 3,
+          "y0": -1,
+          "z0": -10,
+          "x1": 7,
+          "y1": 5,
+          "z1": -4,
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": 3,
+          "y0": 3,
+          "z0": 9,
+          "x1": 4,
+          "y1": 5,
+          "z1": 11,
+          "color": "headlight",
+          "emit": 1.3,
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": 3,
+          "y0": 3,
+          "z0": -11,
+          "x1": 4,
+          "y1": 5,
+          "z1": -9,
+          "color": "taillight",
+          "emit": 1.1,
+          "mirrorX": true
+        }
+      ],
+      "parts": [
+        {
+          "name": "front-axle",
+          "kind": "wheel",
+          "speed": 1,
+          "pivot": [
+            0,
+            1.5,
+            7
+          ],
+          "ops": [
+            {
+              "op": "cylinder",
+              "axis": "x",
+              "x0": 4,
+              "x1": 6,
+              "cy": 0,
+              "cz": 0,
+              "radius": 2.3,
+              "color": "tire",
+              "mirrorX": true
+            },
+            {
+              "op": "cylinder",
+              "axis": "x",
+              "x0": 5,
+              "x1": 6,
+              "cy": 0,
+              "cz": 0,
+              "radius": 1.1,
+              "color": "chrome",
+              "mirrorX": true
+            }
+          ]
+        },
+        {
+          "name": "rear-axle",
+          "kind": "wheel",
+          "speed": 1,
+          "pivot": [
+            0,
+            1.5,
+            -7
+          ],
+          "ops": [
+            {
+              "op": "cylinder",
+              "axis": "x",
+              "x0": 4,
+              "x1": 6,
+              "cy": 0,
+              "cz": 0,
+              "radius": 2.3,
+              "color": "tire",
+              "mirrorX": true
+            },
+            {
+              "op": "cylinder",
+              "axis": "x",
+              "x0": 5,
+              "x1": 6,
+              "cy": 0,
+              "cz": 0,
+              "radius": 1.1,
+              "color": "chrome",
+              "mirrorX": true
+            }
+          ]
+        }
+      ],
+      "stats": {
+        "voxels": 1988,
+        "footprintX": 12,
+        "footprintZ": 22,
+        "maxY": 12
+      }
+    },
+    "behavior": {
+      "type": "vehicle_route",
+      "loopMode": "pingpong",
+      "speed": 6.4,
+      "waypoints": [
+        [
+          0,
+          -112.5
+        ],
+        [
+          0,
+          -97.8
+        ],
+        [
+          0,
+          -78
+        ],
+        [
+          0,
+          -60
+        ],
+        [
+          -13,
+          -60
+        ],
+        [
+          -18,
+          -55
+        ],
+        [
+          -18,
+          -31.5
+        ],
+        [
+          -18,
+          -23.1
+        ]
+      ],
+      "stops": [
+        {
+          "id": "stop-spaceport-pad",
+          "name": "Interstellar Rocket Launchpad",
+          "x": 0,
+          "z": -112.5,
+          "dwellSec": 1.9,
+          "nearCreationId": "c-mvoi4jxh-b16cfb"
+        },
+        {
+          "id": "stop-wiki-archive",
+          "name": "Wikipedia Print Archive",
+          "x": 0,
+          "z": -78,
+          "dwellSec": 1.8,
+          "nearCreationId": "c-mvoiz95f-8d5336"
+        },
+        {
+          "id": "stop-orrery-pavilion",
+          "name": "Clockwork Orrery Pavilion",
+          "x": 0,
+          "z": -60,
+          "dwellSec": 1.9,
+          "nearCreationId": "c-mvpv9mx2-537e85"
+        }
+      ],
+      "statusLine": "Shuttle linking the rocket launchpad and north tech campus"
+    },
+    "integratedLevel": 2,
+    "isCompanion": true,
+    "companionOfId": "c-mvoi4jxh-b16cfb"
+  },
+  {
+    "id": "c-mvsrthgc-5fc49b",
+    "name": "Orbital Cloud Datacentre",
+    "description": "Hyperscale server facility propelled into low-Earth orbit to process global cloud data in the vacuum of space.",
+    "creatorPrompt": "Build an orbital data centre - it will look just like a regular hyperscale cloud data centre, but with rocket propulsion to enable it to orbit around the earth.",
+    "category": "aircraft",
+    "scaleClass": "colossal",
+    "x": -44.1,
+    "z": -140.4,
+    "yaw": 0,
+    "blueprint": {
+      "version": 1,
+      "name": "Orbital Cloud Datacentre",
+      "description": "Hyperscale server facility propelled into low-Earth orbit to process global cloud data in the vacuum of space.",
+      "category": "aircraft",
+      "scaleClass": "colossal",
+      "palette": {
+        "cladding": "#d8e0e8",
+        "claddingDark": "#94a3b8",
+        "frame": "#334155",
+        "charcoal": "#1e293b",
+        "nozzle": "#0f172a",
+        "cloudBlue": "#0284c7",
+        "cyanGlow": "#38bdf8",
+        "serverGreen": "#4ade80",
+        "solarBlue": "#1d4ed8",
+        "goldFoil": "#f59e0b",
+        "thrusterOrange": "#f97316",
+        "plasmaCore": "#fef08a",
+        "pipeGrey": "#64748b",
+        "beaconRed": "#ef4444"
+      },
+      "ops": [
+        {
+          "op": "box",
+          "x0": -16,
+          "y0": 11,
+          "z0": -12,
+          "x1": 16,
+          "y1": 14,
+          "z1": 12,
+          "color": "charcoal"
+        },
+        {
+          "op": "box",
+          "x0": -18,
+          "y0": 12,
+          "z0": -10,
+          "x1": 18,
+          "y1": 14,
+          "z1": 10,
+          "color": "frame"
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 10,
+          "y0": 7,
+          "y1": 11,
+          "cz": 6,
+          "radius": 3.5,
+          "color": "frame",
+          "mirrorX": true
+        },
+        {
+          "op": "cone",
+          "cx": 10,
+          "y0": 4,
+          "y1": 8,
+          "cz": 6,
+          "rBottom": 4.5,
+          "rTop": 2.5,
+          "color": "nozzle",
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 10,
+          "y0": 4,
+          "y1": 5,
+          "cz": 6,
+          "radius": 2.8,
+          "color": "thrusterOrange",
+          "emit": 1.6,
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 10,
+          "y0": 7,
+          "y1": 11,
+          "cz": -6,
+          "radius": 3.5,
+          "color": "frame",
+          "mirrorX": true
+        },
+        {
+          "op": "cone",
+          "cx": 10,
+          "y0": 4,
+          "y1": 8,
+          "cz": -6,
+          "rBottom": 4.5,
+          "rTop": 2.5,
+          "color": "nozzle",
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 10,
+          "y0": 4,
+          "y1": 5,
+          "cz": -6,
+          "radius": 2.8,
+          "color": "thrusterOrange",
+          "emit": 1.6,
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 0,
+          "y0": 7,
+          "y1": 11,
+          "cz": 0,
+          "radius": 4.5,
+          "color": "frame"
+        },
+        {
+          "op": "cone",
+          "cx": 0,
+          "y0": 4,
+          "y1": 8,
+          "cz": 0,
+          "rBottom": 5.5,
+          "rTop": 3.2,
+          "color": "nozzle"
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 0,
+          "y0": 4,
+          "y1": 5,
+          "cz": 0,
+          "radius": 3.8,
+          "color": "plasmaCore",
+          "emit": 1.8
+        },
+        {
+          "op": "cylinder",
+          "axis": "x",
+          "x0": -14,
+          "x1": 14,
+          "cy": 10,
+          "cz": 0,
+          "radius": 2.2,
+          "color": "goldFoil"
+        },
+        {
+          "op": "cylinder",
+          "axis": "z",
+          "cx": 5,
+          "cy": 10,
+          "z0": -11,
+          "z1": 11,
+          "radius": 1.8,
+          "color": "pipeGrey",
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": -15,
+          "y0": 14,
+          "z0": -11,
+          "x1": 15,
+          "y1": 28,
+          "z1": 11,
+          "color": "cladding"
+        },
+        {
+          "op": "box",
+          "x0": -16,
+          "y0": 16,
+          "z0": -9,
+          "x1": 16,
+          "y1": 26,
+          "z1": -5,
+          "color": "claddingDark"
+        },
+        {
+          "op": "box",
+          "x0": -16,
+          "y0": 16,
+          "z0": -2,
+          "x1": 16,
+          "y1": 26,
+          "z1": 2,
+          "color": "claddingDark"
+        },
+        {
+          "op": "box",
+          "x0": -16,
+          "y0": 16,
+          "z0": 5,
+          "x1": 16,
+          "y1": 26,
+          "z1": 9,
+          "color": "claddingDark"
+        },
+        {
+          "op": "box",
+          "x0": -16,
+          "y0": 27,
+          "z0": -12,
+          "x1": 16,
+          "y1": 29,
+          "z1": 12,
+          "color": "cloudBlue"
+        },
+        {
+          "op": "box",
+          "x0": -15,
+          "y0": 26,
+          "z0": 11,
+          "x1": 15,
+          "y1": 27,
+          "z1": 12,
+          "color": "cyanGlow",
+          "emit": 1.2
+        },
+        {
+          "op": "box",
+          "x0": -15,
+          "y0": 26,
+          "z0": -12,
+          "x1": 15,
+          "y1": 27,
+          "z1": -11,
+          "color": "cyanGlow",
+          "emit": 1.2
+        },
+        {
+          "op": "box",
+          "x0": -11,
+          "y0": 16,
+          "z0": 10,
+          "x1": 11,
+          "y1": 24,
+          "z1": 12,
+          "color": "charcoal"
+        },
+        {
+          "op": "box",
+          "x0": 2,
+          "y0": 17,
+          "z0": 11,
+          "x1": 4,
+          "y1": 23,
+          "z1": 12,
+          "color": "serverGreen",
+          "emit": 1.1,
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": 6,
+          "y0": 17,
+          "z0": 11,
+          "x1": 8,
+          "y1": 23,
+          "z1": 12,
+          "color": "cyanGlow",
+          "emit": 1.1,
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": -1,
+          "y0": 17,
+          "z0": 11,
+          "x1": 1,
+          "y1": 23,
+          "z1": 12,
+          "color": "cyanGlow",
+          "emit": 1.1
+        },
+        {
+          "op": "box",
+          "x0": -4,
+          "y0": 14,
+          "z0": 11,
+          "x1": 4,
+          "y1": 17,
+          "z1": 14,
+          "color": "frame"
+        },
+        {
+          "op": "arch",
+          "cx": 0,
+          "y0": 14,
+          "cz": 14,
+          "halfSpan": 2,
+          "height": 3,
+          "depth": 1,
+          "axis": "z",
+          "color": "cloudBlue"
+        },
+        {
+          "op": "box",
+          "x0": -1,
+          "y0": 14,
+          "z0": 13,
+          "x1": 1,
+          "y1": 16,
+          "z1": 14,
+          "color": "cyanGlow",
+          "emit": 1
+        },
+        {
+          "op": "cylinder",
+          "axis": "z",
+          "cx": 9,
+          "cy": 21,
+          "z0": -16,
+          "z1": -11,
+          "radius": 3.5,
+          "color": "nozzle",
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "z",
+          "cx": 9,
+          "cy": 21,
+          "z0": -17,
+          "z1": -15,
+          "radius": 2.3,
+          "color": "thrusterOrange",
+          "emit": 1.7,
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "z",
+          "cx": 0,
+          "cy": 21,
+          "z0": -17,
+          "z1": -11,
+          "radius": 4.2,
+          "color": "nozzle"
+        },
+        {
+          "op": "cylinder",
+          "axis": "z",
+          "cx": 0,
+          "cy": 21,
+          "z0": -18,
+          "z1": -16,
+          "radius": 2.9,
+          "color": "plasmaCore",
+          "emit": 1.8
+        },
+        {
+          "op": "box",
+          "x0": 15,
+          "y0": 19,
+          "z0": -2,
+          "x1": 19,
+          "y1": 22,
+          "z1": 2,
+          "color": "frame",
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 21,
+          "y0": 11,
+          "y1": 29,
+          "cz": 0,
+          "radius": 3.2,
+          "color": "cladding",
+          "mirrorX": true
+        },
+        {
+          "op": "ring",
+          "axis": "y",
+          "cx": 21,
+          "y0": 16,
+          "y1": 18,
+          "cz": 0,
+          "outerR": 3.5,
+          "innerR": 2.8,
+          "color": "cloudBlue",
+          "mirrorX": true
+        },
+        {
+          "op": "ring",
+          "axis": "y",
+          "cx": 21,
+          "y0": 23,
+          "y1": 25,
+          "cz": 0,
+          "outerR": 3.5,
+          "innerR": 2.8,
+          "color": "goldFoil",
+          "mirrorX": true
+        },
+        {
+          "op": "cone",
+          "cx": 21,
+          "y0": 29,
+          "y1": 36,
+          "cz": 0,
+          "rBottom": 3.2,
+          "rTop": 0.6,
+          "color": "charcoal",
+          "mirrorX": true
+        },
+        {
+          "op": "cone",
+          "cx": 21,
+          "y0": 5,
+          "y1": 11,
+          "cz": 0,
+          "rBottom": 4.2,
+          "rTop": 2.5,
+          "color": "nozzle",
+          "mirrorX": true
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 21,
+          "y0": 4,
+          "y1": 6,
+          "cz": 0,
+          "radius": 2.8,
+          "color": "thrusterOrange",
+          "emit": 1.7,
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": -13,
+          "y0": 29,
+          "z0": -9,
+          "x1": -3,
+          "y1": 33,
+          "z1": -2,
+          "color": "pipeGrey"
+        },
+        {
+          "op": "box",
+          "x0": -12,
+          "y0": 33,
+          "z0": -8,
+          "x1": -4,
+          "y1": 34,
+          "z1": -3,
+          "color": "charcoal"
+        },
+        {
+          "op": "box",
+          "x0": 3,
+          "y0": 29,
+          "z0": -9,
+          "x1": 13,
+          "y1": 33,
+          "z1": -2,
+          "color": "pipeGrey"
+        },
+        {
+          "op": "box",
+          "x0": 4,
+          "y0": 33,
+          "z0": -8,
+          "x1": 12,
+          "y1": 34,
+          "z1": -3,
+          "color": "charcoal"
+        },
+        {
+          "op": "box",
+          "x0": -12,
+          "y0": 29,
+          "z0": 2,
+          "x1": -5,
+          "y1": 32,
+          "z1": 8,
+          "color": "goldFoil"
+        },
+        {
+          "op": "box",
+          "x0": -11,
+          "y0": 32,
+          "z0": 3,
+          "x1": -6,
+          "y1": 34,
+          "z1": 7,
+          "color": "solarBlue"
+        },
+        {
+          "op": "cylinder",
+          "axis": "y",
+          "cx": 8,
+          "y0": 29,
+          "y1": 35,
+          "cz": 5,
+          "radius": 2.5,
+          "color": "frame"
+        },
+        {
+          "op": "box",
+          "x0": 15,
+          "y0": 28,
+          "z0": 11,
+          "x1": 16,
+          "y1": 30,
+          "z1": 12,
+          "color": "beaconRed",
+          "emit": 1.6,
+          "mirrorX": true
+        },
+        {
+          "op": "box",
+          "x0": 15,
+          "y0": 28,
+          "z0": -12,
+          "x1": 16,
+          "y1": 30,
+          "z1": -11,
+          "color": "beaconRed",
+          "emit": 1.6,
+          "mirrorX": true
+        }
+      ],
+      "parts": [
+        {
+          "name": "exhaust-plumes",
+          "kind": "bob",
+          "speed": 3.5,
+          "amp": 0.6,
+          "phase": 0,
+          "pivot": [
+            0,
+            0,
+            0
+          ],
+          "ops": [
+            {
+              "op": "cone",
+              "cx": 10,
+              "y0": 0,
+              "y1": 2,
+              "cz": 6,
+              "rBottom": 1.2,
+              "rTop": 1.2,
+              "color": "plasmaCore",
+              "emit": 1.8,
+              "mirrorX": true
+            },
+            {
+              "op": "cone",
+              "cx": 10,
+              "y0": 0,
+              "y1": 2,
+              "cz": -6,
+              "rBottom": 1.2,
+              "rTop": 1.2,
+              "color": "plasmaCore",
+              "emit": 1.8,
+              "mirrorX": true
+            },
+            {
+              "op": "cone",
+              "cx": 0,
+              "y0": 0,
+              "y1": 2,
+              "cz": 0,
+              "rBottom": 1.5,
+              "rTop": 1.5,
+              "color": "plasmaCore",
+              "emit": 1.8
+            },
+            {
+              "op": "cone",
+              "cx": 21,
+              "y0": 0,
+              "y1": 2,
+              "cz": 0,
+              "rBottom": 1.2,
+              "rTop": 1.2,
+              "color": "plasmaCore",
+              "emit": 1.8,
+              "mirrorX": true
+            }
+          ]
+        },
+        {
+          "name": "orbital-telemetry-dish",
+          "kind": "spinY",
+          "speed": 1.2,
+          "amp": 0.3,
+          "phase": 0,
+          "pivot": [
+            8,
+            37,
+            5
+          ],
+          "ops": [
+            {
+              "op": "box",
+              "x0": -1,
+              "y0": 0,
+              "z0": -1,
+              "x1": 1,
+              "y1": 3,
+              "z1": 1,
+              "color": "pipeGrey"
+            },
+            {
+              "op": "cone",
+              "cx": 0,
+              "y0": 2,
+              "y1": 5,
+              "cz": 0,
+              "rBottom": 1.5,
+              "rTop": 1.5,
+              "color": "cladding"
+            },
+            {
+              "op": "box",
+              "x0": -1,
+              "y0": 5,
+              "z0": -1,
+              "x1": 1,
+              "y1": 8,
+              "z1": 1,
+              "color": "cyanGlow",
+              "emit": 1.6
+            }
+          ]
+        },
+        {
+          "name": "chiller-radiator-fan-left",
+          "kind": "spinY",
+          "speed": 2.8,
+          "amp": 0.2,
+          "phase": 0,
+          "pivot": [
+            -8,
+            36,
+            -5.5
+          ],
+          "ops": [
+            {
+              "op": "box",
+              "x0": -3,
+              "y0": 0,
+              "z0": -1,
+              "x1": 3,
+              "y1": 1,
+              "z1": 1,
+              "color": "cyanGlow",
+              "emit": 1.1
+            },
+            {
+              "op": "box",
+              "x0": -1,
+              "y0": 0,
+              "z0": -2,
+              "x1": 1,
+              "y1": 1,
+              "z1": 2,
+              "color": "cloudBlue"
+            }
+          ]
+        },
+        {
+          "name": "chiller-radiator-fan-right",
+          "kind": "spinY",
+          "speed": 2.8,
+          "amp": 0.2,
+          "phase": 1.57,
+          "pivot": [
+            8,
+            36,
+            -5.5
+          ],
+          "ops": [
+            {
+              "op": "box",
+              "x0": -3,
+              "y0": 0,
+              "z0": -1,
+              "x1": 3,
+              "y1": 1,
+              "z1": 1,
+              "color": "cyanGlow",
+              "emit": 1.1
+            },
+            {
+              "op": "box",
+              "x0": -1,
+              "y0": 0,
+              "z0": -2,
+              "x1": 1,
+              "y1": 1,
+              "z1": 2,
+              "color": "cloudBlue"
+            }
+          ]
+        }
+      ],
+      "liveFeed": {
+        "kind": "iss",
+        "place": "Low Earth Orbit",
+        "lat": -33.869,
+        "lon": 151.209
+      },
+      "criticReview": {
+        "approved": true,
+        "score": 9,
+        "attempts": 2,
+        "summary": "The 3D model excellently captures an orbital hyperscale cloud data centre, featuring a recognizable industrial server facility with glowing server racks, rooftop chillers, and telemetry dishes, flanked by twin side rocket boosters, bottom v",
+        "reviewedAt": 1793231640732
+      },
+      "stats": {
+        "voxels": 18934,
+        "footprintX": 50,
+        "footprintZ": 33,
+        "maxY": 45
+      }
+    },
+    "liveFeed": {
+      "kind": "iss",
+      "place": "Low Earth Orbit",
+      "lat": -33.869,
+      "lon": 151.209
+    },
+    "behavior": {
+      "type": "fly_circle",
+      "speed": 7.6,
+      "altitude": 29,
+      "centerX": 15,
+      "centerZ": 0,
+      "radius": 55,
+      "waypoints": [
+        [
+          -44.1,
+          29,
+          -135
+        ],
+        [
+          0,
+          30,
+          -126
+        ],
+        [
+          48.3,
+          29,
+          -135
+        ],
+        [
+          101.2,
+          28,
+          -17.5
+        ],
+        [
+          67.5,
+          30,
+          128.6
+        ],
+        [
+          42.8,
+          27,
+          14.9
+        ],
+        [
+          -30.5,
+          28,
+          -31
+        ],
+        [
+          -78.2,
+          29,
+          -94.7
+        ]
+      ],
+      "statusLine": "Syncing orbital cloud telemetry between the Space Elevator, spaceport, and datacentres"
+    },
+    "integratedLevel": 2,
+    "createdAt": 1793231640732
+  }
+]

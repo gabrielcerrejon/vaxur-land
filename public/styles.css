@@ -14403,4 +14403,314 @@ body[data-in-interior="1"] .vx-chat-wrap {
   }
 }
 
+/* ==========================================================================
+   MOBILE & INTERIOR HUD VISIBILITY POLISH (PAN JOYSTICK + ZERO OVERLAPS)
+   ========================================================================== */
+
+/* Crisp architectural white frame for top-right menu button (never transparent floating bars) */
+.hud-menu-btn,
+body[data-in-interior="1"] .hud-menu-btn {
+  background: var(--mb-bg-hud) !important;
+  border: 1px solid var(--mb-border-strong) !important;
+  border-radius: 2px !important;
+  color: var(--mb-ink) !important;
+  margin-left: 0 !important;
+}
+
+.hud-menu-btn .hud-hamburger-svg,
+body[data-in-interior="1"] .hud-menu-btn .hud-hamburger-svg {
+  width: 20px !important;
+  height: 20px !important;
+  filter: none !important;
+}
+
+.hud-menu-btn:hover,
+body[data-in-interior="1"] .hud-menu-btn:hover,
+.hud-menu-btn.is-open,
+body[data-in-interior="1"] .hud-menu-btn.is-open {
+  background: var(--mb-surface-hover) !important;
+  border-color: var(--mb-ink) !important;
+  color: var(--mb-ink-bright) !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* Compact, crisp architectural interact prompt (zero bloated padding) */
+.interact-prompt,
+body[data-in-interior="1"] .interact-prompt {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  min-height: 38px !important;
+  padding: 7px 14px 7px 9px !important;
+  gap: 9px !important;
+  font-size: 0.86rem !important;
+  line-height: 1.2 !important;
+}
+
+.interact-prompt[hidden],
+body[data-in-interior="1"] .interact-prompt[hidden] {
+  display: none !important;
+}
+
+/* Ensure bottom-left joystick stays cleanly interactive in BOTH Pan and Walk on mobile */
+.walk-joystick[hidden] {
+  display: none !important;
+}
+
+/* Mobile Portrait (<= 768px): Strict non-overlapping row grid */
+@media (max-width: 768px) {
+  /* Row 1: Pan | Walk | Compass (left) + Menu (right) */
+  .cam-controls {
+    top: max(10px, env(safe-area-inset-top, 10px)) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    height: 36px !important;
+    justify-content: space-between !important;
+    gap: 6px !important;
+  }
+
+  .hud-menu-btn,
+  body[data-in-interior="1"] .hud-menu-btn {
+    width: 36px !important;
+    min-width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+  }
+
+  /* Row 2 Left: Chat (exterior & interior) — NEVER hidden under Pan/Walk toolbar! */
+  .vx-chat-wrap,
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    bottom: auto !important;
+    width: auto !important;
+    max-width: calc(100vw - 20px) !important;
+    z-index: 30 !important;
+  }
+
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    right: auto !important;
+    width: auto !important;
+    max-width: calc(52vw - 14px) !important;
+    height: 34px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  .vx-chat-wrap.is-collapsed .vx-chat-head {
+    padding: 0 6px 0 10px !important;
+    height: 100% !important;
+    gap: 7px !important;
+    max-width: 100% !important;
+  }
+
+  .vx-chat-wrap.is-collapsed .vx-chat-channel {
+    font-size: 0.68rem !important;
+    letter-spacing: 0.06em !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+  }
+
+  /* Row 2 Right (Interior): Compact Voice Dock aligned cleanly opposite Chat */
+  .vx-voice-dock.is-collapsed,
+  body[data-in-interior="1"] .vx-voice-dock.is-collapsed {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 44px) !important;
+    left: auto !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    bottom: auto !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    width: auto !important;
+    height: 34px !important;
+    max-width: calc(48vw - 12px) !important;
+    padding: 3px 5px 3px 8px !important;
+    gap: 4px !important;
+    overflow: hidden !important;
+    z-index: 29 !important;
+  }
+
+  .vx-voice-dock:not(.is-collapsed),
+  body[data-in-interior="1"] .vx-voice-dock:not(.is-collapsed) {
+    top: calc(max(10px, env(safe-area-inset-top, 10px)) + 84px) !important;
+    left: max(10px, env(safe-area-inset-left, 10px)) !important;
+    right: max(10px, env(safe-area-inset-right, 10px)) !important;
+    bottom: auto !important;
+    width: auto !important;
+    max-width: none !important;
+    z-index: 34 !important;
+  }
+
+  /* Bottom-Left Joystick (always available on mobile in Pan AND Walk) */
+  .walk-joystick {
+    width: 90px !important;
+    height: 90px !important;
+    left: max(14px, env(safe-area-inset-left, 14px)) !important;
+    bottom: max(20px, calc(env(safe-area-inset-bottom, 0px) + 14px)) !important;
+    z-index: 28 !important;
+  }
+
+  /* Bottom-Right Action Pad: re-enable Exit Room button in portrait (since zone-bar is hidden inside offices) */
+  .mobile-action-pad {
+    right: max(14px, env(safe-area-inset-right, 14px)) !important;
+    bottom: max(22px, calc(env(safe-area-inset-bottom, 0px) + 16px)) !important;
+    z-index: 28 !important;
+  }
+
+  #mobile-exit-room-btn {
+    display: inline-flex !important;
+    height: 36px !important;
+    padding: 0 12px !important;
+    font-size: 0.78rem !important;
+    font-weight: 500 !important;
+  }
+
+  #mobile-exit-room-btn[hidden] {
+    display: none !important;
+  }
+
+  /* Bottom-Center Interact Prompt: sits cleanly above joystick & bottom controls */
+  .interact-prompt,
+  body[data-in-interior="1"] .interact-prompt,
+  body[data-walk-mobile="1"] .interact-prompt,
+  body[data-mobile-joystick="1"] .interact-prompt {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: max(122px, calc(env(safe-area-inset-bottom, 0px) + 118px)) !important;
+    min-height: 36px !important;
+    padding: 7px 14px 7px 9px !important;
+    font-size: 0.82rem !important;
+    max-width: calc(100vw - 24px) !important;
+    white-space: nowrap !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    z-index: 31 !important;
+  }
+
+  body[data-mobile-joystick="1"] .weave-toast {
+    bottom: max(168px, calc(env(safe-area-inset-bottom, 0px) + 164px)) !important;
+  }
+}
+
+/* Mobile Landscape (max-height: 540px): Safe-area clearance & clean corner anchors */
+@media (max-height: 540px) and (orientation: landscape), (max-height: 460px) {
+  .cam-controls {
+    top: max(8px, env(safe-area-inset-top, 8px)) !important;
+    right: max(12px, env(safe-area-inset-right, 12px)) !important;
+    left: auto !important;
+    height: 34px !important;
+    gap: 5px !important;
+  }
+
+  .cam-mode-group,
+  body[data-in-interior="1"] .cam-mode-group {
+    height: 34px !important;
+  }
+
+  .cam-mode-btn,
+  body[data-in-interior="1"] .cam-mode-btn {
+    height: 28px !important;
+    min-height: 28px !important;
+    padding: 0 9px !important;
+    font-size: 0.74rem !important;
+  }
+
+  .hud-menu-btn,
+  body[data-in-interior="1"] .hud-menu-btn {
+    width: 34px !important;
+    min-width: 34px !important;
+    height: 34px !important;
+    min-height: 34px !important;
+  }
+
+  /* Top-Left Chat respects Dynamic Island safe-area-inset-left in landscape */
+  .vx-chat-wrap,
+  body[data-in-interior="1"] .vx-chat-wrap,
+  body[data-walk-mobile="1"] .vx-chat-wrap,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap {
+    top: max(8px, env(safe-area-inset-top, 8px)) !important;
+    left: max(14px, env(safe-area-inset-left, 14px)) !important;
+    right: auto !important;
+    width: min(300px, 42vw) !important;
+    z-index: 30 !important;
+  }
+
+  .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"] .vx-chat-wrap.is-collapsed,
+  body[data-walk-mobile="1"] .vx-chat-wrap.is-collapsed,
+  body[data-in-interior="1"][data-walk-mobile="1"] .vx-chat-wrap.is-collapsed {
+    width: auto !important;
+    height: 34px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+  }
+
+  /* Top-Right Voice Dock tucked neatly below top-right toolbar */
+  .vx-voice-dock.is-collapsed,
+  body[data-in-interior="1"] .vx-voice-dock.is-collapsed {
+    top: calc(max(8px, env(safe-area-inset-top, 8px)) + 40px) !important;
+    right: max(12px, env(safe-area-inset-right, 12px)) !important;
+    left: auto !important;
+    bottom: auto !important;
+    display: inline-flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    width: auto !important;
+    height: 32px !important;
+    padding: 3px 5px 3px 8px !important;
+    overflow: hidden !important;
+    z-index: 29 !important;
+  }
+
+  /* Bottom-Left Joystick (safe from Dynamic Island & rounded corners) */
+  .walk-joystick {
+    width: 82px !important;
+    height: 82px !important;
+    left: max(16px, env(safe-area-inset-left, 16px)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom, 12px)) !important;
+    z-index: 28 !important;
+  }
+
+  /* Bottom-Right Exit Room & Actions */
+  .mobile-action-pad {
+    right: max(14px, env(safe-area-inset-right, 14px)) !important;
+    bottom: max(12px, env(safe-area-inset-bottom, 12px)) !important;
+    z-index: 28 !important;
+  }
+
+  #mobile-exit-room-btn {
+    display: inline-flex !important;
+    height: 34px !important;
+    padding: 0 11px !important;
+    font-size: 0.76rem !important;
+  }
+
+  #mobile-exit-room-btn[hidden] {
+    display: none !important;
+  }
+
+  /* Bottom-Center Interact Prompt: crisp compact bar */
+  .interact-prompt,
+  body[data-in-interior="1"] .interact-prompt,
+  body[data-walk-mobile="1"] .interact-prompt,
+  body[data-mobile-joystick="1"] .interact-prompt {
+    left: 50% !important;
+    transform: translateX(-50%) !important;
+    bottom: max(12px, env(safe-area-inset-bottom, 12px)) !important;
+    min-height: 34px !important;
+    padding: 6px 13px 6px 8px !important;
+    font-size: 0.8rem !important;
+    z-index: 31 !important;
+  }
+}
+
+
 

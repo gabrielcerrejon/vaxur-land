@@ -366,28 +366,45 @@ function makeNpcNameplateSprite(name, { seated = false } = {}) {
   const cleanName = String(name || "Guía").trim();
   const c = document.createElement("canvas");
   const ctx = c.getContext("2d");
-  const font = "500 42px 'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+  const font = "600 44px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', 'Inter', sans-serif";
   ctx.font = font;
   const tw = Math.ceil(ctx.measureText(cleanName).width);
-  c.width = Math.max(160, tw + 64);
-  c.height = 96;
+  const padX = 28;
+  const boxW = Math.max(120, tw + padX * 2);
+  const boxH = 74;
+  c.width = boxW + 16;
+  c.height = boxH + 16;
 
   ctx.clearRect(0, 0, c.width, c.height);
+  const bx = 8;
+  const by = 8;
+  const r = 6;
+
+  ctx.save();
+  ctx.shadowColor = "rgba(11, 11, 12, 0.16)";
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetX = 0;
+  ctx.shadowOffsetY = 3;
+  ctx.beginPath();
+  ctx.moveTo(bx + r, by);
+  ctx.arcTo(bx + boxW, by, bx + boxW, by + boxH, r);
+  ctx.arcTo(bx + boxW, by + boxH, bx, by + boxH, r);
+  ctx.arcTo(bx, by + boxH, bx, by, r);
+  ctx.arcTo(bx, by, bx + boxW, by, r);
+  ctx.closePath();
+  ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+  ctx.fill();
+  ctx.restore();
+
+  ctx.lineWidth = 2.6;
+  ctx.strokeStyle = "rgba(11, 11, 12, 0.28)";
+  ctx.stroke();
+
   ctx.font = font;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.lineJoin = "round";
-  // Soft refined white halo so dark slate text stays crisp against light architectural walls
-  ctx.shadowColor = "rgba(255, 255, 255, 0.96)";
-  ctx.shadowBlur = 10;
-  ctx.shadowOffsetX = 0;
-  ctx.shadowOffsetY = 0;
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.88)";
-  ctx.strokeText(cleanName, c.width * 0.5, c.height * 0.52);
-  ctx.shadowBlur = 4;
-  ctx.fillStyle = "#1e293b";
-  ctx.fillText(cleanName, c.width * 0.5, c.height * 0.52);
+  ctx.fillStyle = "#0b0b0c";
+  ctx.fillText(cleanName, bx + boxW * 0.5, by + boxH * 0.52);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -398,17 +415,16 @@ function makeNpcNameplateSprite(name, { seated = false } = {}) {
     map: tex,
     transparent: true,
     toneMapped: false,
-    depthTest: true,
+    depthTest: false,
     depthWrite: false,
   });
   const sprite = new THREE.Sprite(mat);
   const aspect = c.width / c.height;
-  const baseH = 0.24;
+  const baseH = 0.28;
   sprite.center.set(0.5, 0);
   sprite.scale.set(baseH * aspect, baseH, 1);
-  // Avatar head top reaches ~2.19m (standing); bottom-anchored at 2.50m keeps text cleanly above every head!
-  sprite.position.set(0, seated ? 2.16 : 2.50, 0);
-  sprite.renderOrder = 22;
+  sprite.position.set(0, seated ? 2.18 : 2.52, 0);
+  sprite.renderOrder = 26;
   sprite.userData.isFloatingNameLabel = true;
   sprite.userData.labelAspect = aspect;
   return { sprite, tex, mat };
@@ -727,12 +743,20 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
   addBox(wallGroups.south, 15.4, WALL_H, WALL_T, 10.3, WALL_H * 0.5, HALF_Z, M.plaster);
   addBox(wallGroups.south, 5.2, 1.4, WALL_T, 0, WALL_H - 0.7, HALF_Z, M.plaster);
   // Glass entrance portal frames
+  const exitInteraction = {
+    id: `${id}-exit-door`,
+    kind: "exit_building",
+    label: "Salir de la oficina",
+    keyHint: "E",
+  };
   addBox(wallGroups.south, 0.14, 3.8, 0.36, -2.55, 1.9, HALF_Z, M.mullion);
   addBox(wallGroups.south, 0.14, 3.8, 0.36, 2.55, 1.9, HALF_Z, M.mullion);
   addBox(wallGroups.south, 5.2, 0.14, 0.36, 0, 3.8, HALF_Z, M.mullion);
-  addBox(wallGroups.south, 4.9, 3.65, 0.06, 0, 1.88, HALF_Z, M.glass);
+  const entranceDoorGlass = addBox(wallGroups.south, 4.9, 3.65, 0.06, 0, 1.88, HALF_Z, M.glass);
+  entranceDoorGlass.userData.interiorInteraction = exitInteraction;
   // Welcome entrance doormat
-  addBox(floorGroup, 4.4, 0.025, 1.65, 0, 0.014, HALF_Z - 1.15, M.mullion);
+  const doormat = addBox(floorGroup, 4.4, 0.025, 1.65, 0, 0.014, HALF_Z - 1.15, M.mullion);
+  doormat.userData.interiorInteraction = exitInteraction;
 
   // West & East outer walls with sunlit window bays
   addBox(wallGroups.west, WALL_T, WALL_H, HALF_Z * 2, -HALF_X, WALL_H * 0.5, 0, M.plaster);
@@ -922,7 +946,7 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
         const standX = x + rightX * lx + fwdX * 0.84;
         const standZ = z + rightZ * lx + fwdZ * 0.84;
         const seatId = `${sitConfig.idPrefix || "sofa"}-${idx + 1}`;
-        hotspots.push({
+        const seatHotspot = {
           id: seatId,
           kind: "sit",
           x: sx,
@@ -940,7 +964,11 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
             standX,
             standZ,
           },
-        });
+        };
+        hotspots.push(seatHotspot);
+        if (idx === 0) {
+          sg.userData.interiorInteraction = seatHotspot;
+        }
       });
     }
   }
@@ -971,8 +999,9 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     addBox(cg, 0.06, 0.22, 0.38, 0.27, 0.62, -0.02, M.mullion);
     parent.add(cg);
 
+    let seatHotspot = null;
     if (sitSpec) {
-      hotspots.push({
+      seatHotspot = {
         id: sitSpec.id,
         kind: "sit",
         x,
@@ -998,8 +1027,11 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
           assignedUid: sitSpec.assignedUid || null,
           assignedName: sitSpec.assignedName || null,
         },
-      });
+      };
+      hotspots.push(seatHotspot);
+      cg.userData.interiorInteraction = seatHotspot;
     }
+    return seatHotspot;
   }
 
   function addWorkDesk(x, z, facingYaw, slot, deskTitle, assignedName, assignedUid) {
@@ -1054,7 +1086,7 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     const sitYaw = facingYaw; // avatar faces -localZ (toward monitor)
 
     const deskLabel = assignedName ? `${deskTitle} (${assignedName})` : deskTitle;
-    addChair(decorGroup, chairX, chairZ, facingYaw + Math.PI, {
+    const deskHotspot = addChair(decorGroup, chairX, chairZ, facingYaw + Math.PI, {
       id: `desk-slot-${slot}`,
       label: `Sentarse en PC · ${deskLabel}`,
       sitYaw,
@@ -1065,16 +1097,21 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
       assignedUid,
       assignedName,
     });
+    if (deskHotspot) {
+      dg.userData.interiorInteraction = deskHotspot;
+    }
   }
 
   // ── 6. Furnish RECEPCIÓN (z ∈ [+9.6, +16.6]) ────────────────────────────
   // Sculptural Reception Counter at (0, 11.45)
-  addBox(decorGroup, 5.4, 1.08, 1.05, 0, 0.54, 11.45, M.whiteMatte, { collide: true, pad: 0.08 });
-  addBox(decorGroup, 5.56, 0.1, 1.18, 0, 1.12, 11.45, M.oak);
-  addBox(decorGroup, 5.1, 0.08, 0.08, 0, 0.14, 11.98, M.accent);
+  const receptionCounterGroup = new THREE.Group();
+  decorGroup.add(receptionCounterGroup);
+  addBox(receptionCounterGroup, 5.4, 1.08, 1.05, 0, 0.54, 11.45, M.whiteMatte, { collide: true, pad: 0.08 });
+  addBox(receptionCounterGroup, 5.56, 0.1, 1.18, 0, 1.12, 11.45, M.oak);
+  addBox(receptionCounterGroup, 5.1, 0.08, 0.08, 0, 0.14, 11.98, M.accent);
   // Reception slim display
-  addBox(decorGroup, 0.68, 0.42, 0.04, 1.4, 1.44, 11.3, M.mullion);
-  addBox(decorGroup, 0.62, 0.36, 0.02, 1.4, 1.44, 11.27, M.monitorScreen);
+  addBox(receptionCounterGroup, 0.68, 0.42, 0.04, 1.4, 1.44, 11.3, M.mullion);
+  addBox(receptionCounterGroup, 0.62, 0.36, 0.02, 1.4, 1.44, 11.27, M.monitorScreen);
 
   // Reception West Lounge (generous walkway spacing + all sofas sittable!)
   addBox(floorGroup, 6.2, 0.02, 4.9, -11.4, 0.015, 13.35, M.rug);
@@ -1137,6 +1174,14 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
   }
 
   // Sala 1 & Sala 2 Wall Display Whiteboards + Corner Plants
+  const stationScreenInteraction = {
+    id: `${id}-station-screen`,
+    kind: "station_panel",
+    buildingId: id,
+    stationId: null,
+    label: `Abrir panel de ${profile.name}`,
+    keyHint: "E",
+  };
   const screenTex1 = trackTex(
     makeScreenTexture(
       profile.rooms[1].name,
@@ -1145,10 +1190,12 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     ),
   );
   const screenMat1 = trackMat(new THREE.MeshStandardMaterial({ map: screenTex1, roughness: 0.3 }));
-  addBox(wallGroups.west, 0.1, 2.0, 3.6, -HALF_X + 0.24, 2.3, -9.2, M.mullion);
+  const wb1Frame = addBox(wallGroups.west, 0.1, 2.0, 3.6, -HALF_X + 0.24, 2.3, -9.2, M.mullion);
   const wb1 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.4, 1.82)), screenMat1);
   wb1.position.set(-HALF_X + 0.31, 2.3, -9.2);
   wb1.rotation.y = Math.PI * 0.5;
+  wb1.userData.interiorInteraction = stationScreenInteraction;
+  wb1Frame.userData.interiorInteraction = stationScreenInteraction;
   wallGroups.west.add(wb1);
 
   const screenTex2 = trackTex(
@@ -1159,10 +1206,12 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     ),
   );
   const screenMat2 = trackMat(new THREE.MeshStandardMaterial({ map: screenTex2, roughness: 0.3 }));
-  addBox(wallGroups.east, 0.1, 2.0, 3.6, HALF_X - 0.24, 2.3, -9.2, M.mullion);
+  const wb2Frame = addBox(wallGroups.east, 0.1, 2.0, 3.6, HALF_X - 0.24, 2.3, -9.2, M.mullion);
   const wb2 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.4, 1.82)), screenMat2);
   wb2.position.set(HALF_X - 0.31, 2.3, -9.2);
   wb2.rotation.y = -Math.PI * 0.5;
+  wb2.userData.interiorInteraction = stationScreenInteraction;
+  wb2Frame.userData.interiorInteraction = stationScreenInteraction;
   wallGroups.east.add(wb2);
 
   addIndoorPlant(-16.4, -15.4, 1.12);
@@ -1172,10 +1221,12 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
 
   // ── 8. Furnish SALA 3 (SW — Sala de Reuniones / Boardroom) ──────────────
   // Large sleek oak conference table centered at (-10.4, 5.6)
-  addBox(decorGroup, 5.6, 0.1, 2.15, -10.4, 0.78, 5.6, M.oak, { collide: true, pad: 0.08 });
-  addBox(decorGroup, 4.2, 0.72, 0.55, -10.4, 0.37, 5.6, M.whiteMatte);
+  const boardTableGroup = new THREE.Group();
+  decorGroup.add(boardTableGroup);
+  addBox(boardTableGroup, 5.6, 0.1, 2.15, -10.4, 0.78, 5.6, M.oak, { collide: true, pad: 0.08 });
+  addBox(boardTableGroup, 4.2, 0.72, 0.55, -10.4, 0.37, 5.6, M.whiteMatte);
   // Subtle table centerpiece console
-  addBox(decorGroup, 1.2, 0.04, 0.34, -10.4, 0.85, 5.6, M.mullion);
+  addBox(boardTableGroup, 1.2, 0.04, 0.34, -10.4, 0.85, 5.6, M.mullion);
 
   // 6 ergonomic conference chairs around the boardroom table (all sittable!)
   const boardSeats = [
@@ -1186,14 +1237,19 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     { id: "meet-5", x: -10.4, z: 7.15, yaw: Math.PI, sitYaw: 0, standX: -10.4, standZ: 8.05 },
     { id: "meet-6", x: -8.7, z: 7.15, yaw: Math.PI, sitYaw: 0, standX: -8.7, standZ: 8.05 },
   ];
+  let firstBoardSeatHotspot = null;
   for (const bs of boardSeats) {
-    addChair(decorGroup, bs.x, bs.z, bs.yaw, {
+    const hs = addChair(decorGroup, bs.x, bs.z, bs.yaw, {
       id: bs.id,
       label: "Sentarse en Sala de Reuniones",
       sitYaw: bs.sitYaw,
       standX: bs.standX,
       standZ: bs.standZ,
     });
+    if (!firstBoardSeatHotspot) firstBoardSeatHotspot = hs;
+  }
+  if (firstBoardSeatHotspot) {
+    boardTableGroup.userData.interiorInteraction = firstBoardSeatHotspot;
   }
 
   // Boardroom presentation screen on West Wall
@@ -1205,10 +1261,12 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     ),
   );
   const screenMat3 = trackMat(new THREE.MeshStandardMaterial({ map: screenTex3, roughness: 0.28 }));
-  addBox(wallGroups.west, 0.1, 2.05, 3.8, -HALF_X + 0.24, 2.35, 5.6, M.mullion);
+  const wb3Frame = addBox(wallGroups.west, 0.1, 2.05, 3.8, -HALF_X + 0.24, 2.35, 5.6, M.mullion);
   const wb3 = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.6, 1.88)), screenMat3);
   wb3.position.set(-HALF_X + 0.31, 2.35, 5.6);
   wb3.rotation.y = Math.PI * 0.5;
+  wb3.userData.interiorInteraction = stationScreenInteraction;
+  wb3Frame.userData.interiorInteraction = stationScreenInteraction;
   wallGroups.west.add(wb3);
   addIndoorPlant(-16.2, 2.9, 1.05);
   addIndoorPlant(-16.2, 8.3, 1.05);
@@ -1324,6 +1382,9 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
       onTrigger: () => npcState.triggerWave(),
     };
     hotspots.push(hs);
+    if (String(spec.id || "").endsWith("-rec")) {
+      receptionCounterGroup.userData.interiorInteraction = hs;
+    }
 
     animHooks.push((t, dt, playerLocal) => {
       if (npcState.waveTimer > 0) npcState.waveTimer = Math.max(0, npcState.waveTimer - dt);

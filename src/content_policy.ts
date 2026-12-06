@@ -194,6 +194,11 @@ export function checkIslandContentPolicy(rawText: string | null | undefined): Co
   return { allowed: true };
 }
 
+const VAXUR_CURATED_ALLOWED_CREATION_IDS: ReadonlySet<string> = new Set([
+  "c-mvsrthgc-5fc49b", // VAXUR Estación GitHub orbital spaceship
+  "comp-3227ab04", // VAXUR Campus Shuttle
+]);
+
 /**
  * Checks whether an existing or incoming WorldCreation is allowed on GeminIsland.
  */
@@ -201,6 +206,7 @@ export function isCreationAllowedOnIsland(c: Partial<WorldCreation> | null | und
   if (!c || typeof c.id !== "string") return false;
   if (DISALLOWED_CREATION_IDS.has(c.id)) return false;
   if (c.companionOfId && DISALLOWED_CREATION_IDS.has(c.companionOfId)) return false;
+  if (VAXUR_CURATED_ALLOWED_CREATION_IDS.has(c.id)) return true;
 
   const combined = [
     c.name ?? "",

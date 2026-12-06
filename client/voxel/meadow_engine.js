@@ -4151,28 +4151,45 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     const cleanName = String(name || "Guía").trim();
     const c = document.createElement("canvas");
     const ctx = c.getContext("2d");
-    const font = "500 42px 'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+    const font = "600 44px -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Plus Jakarta Sans', 'Inter', sans-serif";
     ctx.font = font;
     const tw = Math.ceil(ctx.measureText(cleanName).width);
-    c.width = Math.max(160, tw + 64);
-    c.height = 96;
+    const padX = 28;
+    const boxW = Math.max(120, tw + padX * 2);
+    const boxH = 74;
+    c.width = boxW + 16;
+    c.height = boxH + 16;
 
     ctx.clearRect(0, 0, c.width, c.height);
+    const bx = 8;
+    const by = 8;
+    const r = 6;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(11, 11, 12, 0.16)";
+    ctx.shadowBlur = 10;
+    ctx.shadowOffsetX = 0;
+    ctx.shadowOffsetY = 3;
+    ctx.beginPath();
+    ctx.moveTo(bx + r, by);
+    ctx.arcTo(bx + boxW, by, bx + boxW, by + boxH, r);
+    ctx.arcTo(bx + boxW, by + boxH, bx, by + boxH, r);
+    ctx.arcTo(bx, by + boxH, bx, by, r);
+    ctx.arcTo(bx, by, bx + boxW, by, r);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.96)";
+    ctx.fill();
+    ctx.restore();
+
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = "rgba(11, 11, 12, 0.28)";
+    ctx.stroke();
+
     ctx.font = font;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.lineJoin = "round";
-    // Refined soft dark drop-shadow (zero thick cartoonish outline)
-    ctx.shadowColor = "rgba(8, 12, 20, 0.78)";
-    ctx.shadowBlur = 10;
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = 2;
-    ctx.lineWidth = 2.6;
-    ctx.strokeStyle = "rgba(8, 12, 20, 0.56)";
-    ctx.strokeText(cleanName, c.width * 0.5, c.height * 0.52);
-    ctx.shadowBlur = 4;
-    ctx.fillStyle = "#f8fafc";
-    ctx.fillText(cleanName, c.width * 0.5, c.height * 0.52);
+    ctx.fillStyle = "#0b0b0c";
+    ctx.fillText(cleanName, bx + boxW * 0.5, by + boxH * 0.52);
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
@@ -4183,17 +4200,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       map: tex,
       transparent: true,
       toneMapped: false,
-      depthTest: true,
+      depthTest: false,
       depthWrite: false,
     });
     const sprite = new THREE.Sprite(mat);
     const aspect = c.width / c.height;
-    const baseH = 0.25;
+    const baseH = 0.28;
     sprite.center.set(0.5, 0);
     sprite.scale.set(baseH * aspect, baseH, 1);
-    // Bottom-anchored well above head top (~2.19m standing) so text never intersects NPC heads
     sprite.position.set(0, seated ? 2.18 : 2.52, 0);
-    sprite.renderOrder = 22;
+    sprite.renderOrder = 26;
     sprite.userData.isFloatingNameLabel = true;
     sprite.userData.labelAspect = aspect;
     return sprite;
@@ -4702,14 +4718,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   const npcLabelWorldPos = new THREE.Vector3();
-  function updateFloatingNameSpriteScale(sprite, activeCam) {
+  function updateFloatingNameSpriteScale(sprite, activeCam, rig = null) {
     if (!sprite || !sprite.userData?.isFloatingNameLabel) return;
     const aspect = sprite.userData.labelAspect || 2.2;
     const viewPxH = Math.max(360, canvas.clientHeight || window.innerHeight || 720);
-    let worldH = 0.24;
+    let worldH = 0.34;
     if (activeCam.isOrthographicCamera) {
       const viewWorldH = (2 * BASE_FRUSTUM) / Math.max(0.25, activeCam.zoom);
-      worldH = Math.max(0.2, Math.min(0.86, (16.5 / viewPxH) * viewWorldH));
+      worldH = Math.max(0.32, Math.min(1.18, (23 / viewPxH) * viewWorldH));
       sprite.material.opacity = 1;
       sprite.visible = true;
     } else {
@@ -4717,13 +4733,16 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       const dist = Math.max(0.8, activeCam.position.distanceTo(npcLabelWorldPos));
       const tanHalf = Math.tan(THREE.MathUtils.degToRad((activeCam.fov || 62) * 0.5));
       const viewWorldH = 2 * dist * tanHalf;
-      worldH = Math.max(0.11, Math.min(0.34, (16 / viewPxH) * viewWorldH));
-      const maxFadeDist = interiorSystem?.isInside?.() ? 22 : 52;
-      const fade = Math.max(0, Math.min(1, 1 - (dist - maxFadeDist * 0.65) / (maxFadeDist * 0.35)));
+      worldH = Math.max(0.18, Math.min(0.54, (22 / viewPxH) * viewWorldH));
+      const maxFadeDist = interiorSystem?.isInside?.() ? 24 : 56;
+      const fade = Math.max(0, Math.min(1, 1 - (dist - maxFadeDist * 0.68) / (maxFadeDist * 0.32)));
       sprite.material.opacity = fade;
       sprite.visible = fade > 0.03;
     }
     sprite.scale.set(worldH * aspect, worldH, 1);
+    if (rig && typeof rig.updateSpeechBubbleScale === "function") {
+      rig.updateSpeechBubbleScale(activeCam, viewPxH, sprite.position.y + worldH + 0.16);
+    }
   }
 
   const npcRaycaster = new THREE.Raycaster();
@@ -4759,12 +4778,41 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return null;
   }
 
+  function pickInteriorInteractionAt(clientX, clientY) {
+    if (!interiorSystem?.isInside?.()) return null;
+    const roomGroup = interiorSystem.getActiveRoomGroup?.();
+    if (!roomGroup) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    npcRayNdc.set(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    npcRaycaster.setFromCamera(npcRayNdc, fp.active ? fpCamera : camera);
+    const hits = npcRaycaster.intersectObject(roomGroup, true);
+    for (const h of hits) {
+      let cur = h.object;
+      while (cur && cur !== roomGroup) {
+        if (cur.visible === false) {
+          cur = null;
+          break;
+        }
+        if (cur.userData?.interiorInteraction) {
+          return cur.userData.interiorInteraction;
+        }
+        cur = cur.parent;
+      }
+    }
+    return null;
+  }
+
   const remotePlayers = new RemotePlayerManager();
   remotePlayers.group.visible = !ogMode;
   scene.add(remotePlayers.group);
 
   let interiorSystem = null;
   let activeInteractionTarget = null;
+  let tappedInteractionTarget = null;
   let lastInteractionPromptKey = "";
   let hasWalkedOnce = false;
   let lastExitCamTarget = null;
@@ -5348,8 +5396,9 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       const camFwdX = -Math.sin(fp.yaw);
       const camFwdZ = -Math.cos(fp.yaw);
       for (const ent of cachedAllEntities) {
-        const r = (ent.footprintRadius || 3.8) + 3.5;
-        const maxD = 75 + r;
+        const isSkyShip = ent.id === "c-mvsrthgc-5fc49b" || ent.data?.behavior?.type === "fly_circle";
+        const r = (ent.footprintRadius || 3.8) + (isSkyShip ? 12.0 : 3.5);
+        const maxD = (isSkyShip ? 165 : 75) + r;
         const dx = ent.x - fp.x;
         const dz = ent.z - fp.z;
         const d2 = dx * dx + dz * dz;
@@ -5369,7 +5418,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (candidates.length === 0) return null;
 
       const prevFar = raycaster.far;
-      raycaster.far = 75;
+      raycaster.far = 175;
       const hits = raycaster.intersectObjects(candidates, true);
       raycaster.far = prevFar;
       for (const hit of hits) {
@@ -5382,6 +5431,31 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         }
       }
       return null;
+    }
+
+    // Pan / isometric mode: first raycast actual 3D meshes so tall buildings and the flying
+    // Estación GitHub spaceship can be tapped anywhere on their silhouette.
+    const rect = canvas.getBoundingClientRect();
+    const ndcX = ((clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
+    const ndcY = -((clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
+    raycaster.setFromCamera({ x: ndcX, y: ndcY }, camera);
+    const panCandidates = [citySignboard.group];
+    for (const ent of cachedAllEntities) {
+      if (ent.group?.visible) panCandidates.push(ent.group);
+      if (ent.secondaryVehicle?.group?.visible) panCandidates.push(ent.secondaryVehicle.group);
+    }
+    const prevFarPan = raycaster.far;
+    raycaster.far = 900;
+    const panHits = raycaster.intersectObjects(panCandidates, true);
+    raycaster.far = prevFarPan;
+    for (const hit of panHits) {
+      let cur = hit.object;
+      while (cur) {
+        const cid = cur.userData?.creationId;
+        if (cid === "__city_sign__") return getCitySignHoverItem();
+        if (cid && creationEntities.has(cid)) return creationEntities.get(cid);
+        cur = cur.parent;
+      }
     }
 
     const g = screenToGround(clientX, clientY);
@@ -7124,9 +7198,60 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     return null;
   }
 
+  function buildInteractionTargetFromHotspot(hs) {
+    if (!hs || !hs.kind) return null;
+    if (hs.kind === "sit" && hs.seatTarget) {
+      return {
+        kind: "sit",
+        id: hs.id || hs.seatTarget.id,
+        label: hs.label || "Sentarse",
+        keyHint: "E",
+        seatTarget: hs.seatTarget,
+        execute: () => interiorSystem.sitAt(hs.seatTarget),
+      };
+    }
+    if (hs.kind === "talk_npc" && hs.npc) {
+      return {
+        kind: "talk_npc",
+        id: hs.id || hs.npc.id,
+        label: hs.label || `Hablar con ${hs.npc.name}`,
+        keyHint: "E",
+        npc: hs.npc,
+        execute: () => {
+          hs.onTrigger?.();
+          return { ok: true, kind: "talk_npc", npc: hs.npc };
+        },
+      };
+    }
+    if (hs.kind === "station_panel") {
+      return {
+        kind: "station_panel",
+        id: hs.id || `${hs.buildingId}-station`,
+        label: hs.label || "Abrir panel",
+        keyHint: "E",
+        execute: () => ({
+          ok: true,
+          buildingId: hs.buildingId || interiorSystem.getCurrentRoomId(),
+          stationId: hs.stationId || null,
+        }),
+      };
+    }
+    if (hs.kind === "exit_building") {
+      return {
+        kind: "exit_building",
+        id: hs.id || "exit-office",
+        label: hs.label || "Salir de la oficina",
+        keyHint: "E",
+        execute: () => exitCurrentBuilding(),
+      };
+    }
+    return null;
+  }
+
   function refreshInteractionTarget() {
     if (ogMode || introSweep.active) {
       activeInteractionTarget = null;
+      tappedInteractionTarget = null;
       if (lastInteractionPromptKey !== "") {
         lastInteractionPromptKey = "";
         callbacks.onInteractionPromptChange?.(null);
@@ -7135,7 +7260,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
 
     const inside = interiorSystem.isInside();
-    let target = interiorSystem.findBestInteractionTarget({
+    if (tappedInteractionTarget && tappedInteractionTarget._inside !== inside) {
+      tappedInteractionTarget = null;
+    }
+
+    let target = tappedInteractionTarget || interiorSystem.findBestInteractionTarget({
       fpActive: fp.active,
       localX: fp.localX,
       localY: fp.active && inside ? fp.y - INTERIOR_ORIGIN.y : FP_EYE_HEIGHT,
@@ -7241,13 +7370,14 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
   }
 
   function frameInteriorPanCamera(instant = false) {
-    const startAz = 0.56;
-    const startEl = 0.72;
+    // Classic 3/4 architectural corner angle matching IMG_3522 (North + West walls, Reception bottom-left, all 4 rooms clear)
+    const startAz = 0.84;
+    const startEl = 0.48;
     const aspect = (canvas.clientWidth || window.innerWidth) / Math.max(1, canvas.clientHeight || window.innerHeight);
-    const startZoom = aspect < 0.75 ? 0.88 : aspect < 1.15 ? 1.08 : 1.24;
-    cam.goalTx = INTERIOR_ORIGIN.x + fp.localX * 0.25;
-    cam.goalTy = INTERIOR_ORIGIN.y + 1.15;
-    cam.goalTz = INTERIOR_ORIGIN.z + Math.max(-4, Math.min(4, fp.localZ * 0.25));
+    const startZoom = aspect < 0.75 ? 0.9 : aspect < 1.15 ? 1.12 : 1.38;
+    cam.goalTx = INTERIOR_ORIGIN.x - 0.8 + fp.localX * 0.14;
+    cam.goalTy = INTERIOR_ORIGIN.y + 1.05;
+    cam.goalTz = INTERIOR_ORIGIN.z + 1.2 + Math.max(-3.5, Math.min(3.5, fp.localZ * 0.14));
     cam.goalAz = startAz;
     cam.goalEl = startEl;
     cam.goalZoom = startZoom;
@@ -7540,6 +7670,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
     const target = activeInteractionTarget;
     if (!target) return false;
+    tappedInteractionTarget = null;
 
     if (target.kind === "enter_building") {
       return enterBuildingById(target.id);
@@ -8488,7 +8619,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       lastHoveredCreationId = null;
       callbacks.onHoverCreation?.(null, x, y, null);
       const hoveredNpc = pickStaticNpcAt(x, y);
-      canvas.style.cursor = hoveredNpc ? "pointer" : idleCursor();
+      const hoveredObj = hoveredNpc ? null : pickInteriorInteractionAt(x, y);
+      canvas.style.cursor = hoveredNpc || hoveredObj ? "pointer" : idleCursor();
       return;
     }
 
@@ -8525,21 +8657,48 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     canvas.style.cursor = hovered ? "pointer" : idleCursor();
   }
 
+  function applyTappedInteriorHotspot(hs) {
+    const built = buildInteractionTargetFromHotspot(hs);
+    if (!built) return false;
+    built._inside = true;
+    const isSame =
+      tappedInteractionTarget &&
+      tappedInteractionTarget.id === built.id &&
+      tappedInteractionTarget.kind === built.kind;
+    tappedInteractionTarget = built;
+    refreshInteractionTarget();
+    if (isSame) {
+      triggerActiveInteraction();
+    }
+    return true;
+  }
+
   const handleFirstPersonTap = (clientX, clientY) => {
     const pickedNpc = pickStaticNpcAt(clientX, clientY);
     if (pickedNpc) {
+      tappedInteractionTarget = null;
       releaseWalkPointerLock();
       callbacks.onTalkToNpc?.(pickedNpc);
       return;
     }
     const pickedPeer = pickRemotePlayerAt(clientX, clientY);
     if (pickedPeer) {
+      tappedInteractionTarget = null;
       remotePlayers.setHoveredPeer(pickedPeer.id);
       releaseWalkPointerLock();
       callbacks.onSelectRemotePlayer?.(pickedPeer);
       return;
     }
-    if (interiorSystem.isInside()) return;
+    if (interiorSystem.isInside()) {
+      const hs = pickInteriorInteractionAt(clientX, clientY);
+      if (hs) {
+        applyTappedInteriorHotspot(hs);
+      } else if (tappedInteractionTarget) {
+        tappedInteractionTarget = null;
+        refreshInteractionTarget();
+      }
+      return;
+    }
     const iHit = pickInteractiveAt(clientX, clientY);
     if (iHit) {
       highlightedId = iHit.ent.id;
@@ -8553,12 +8712,68 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     }
     const picked = pickCreationAt(clientX, clientY);
     if (picked) {
+      if (picked.data?.behavior?.type === "vehicle_route") {
+        const isSameBus =
+          tappedInteractionTarget &&
+          tappedInteractionTarget.kind === "board_vehicle" &&
+          tappedInteractionTarget.id === picked.id;
+        tappedInteractionTarget = {
+          kind: "board_vehicle",
+          id: picked.id,
+          label: `Subirse a ${picked.data.name || "Autobús"}`,
+          keyHint: "E",
+          _inside: false,
+          execute: () => boardVehicleById(picked.id),
+        };
+        refreshInteractionTarget();
+        if (isSameBus) triggerActiveInteraction();
+        return;
+      }
+      const isDirectPortal =
+        picked.id === "c-vaxur-central-fountain" ||
+        picked.id === "c-mvsrthgc-5fc49b" ||
+        picked.id === "c-vaxur-meeting-hall" ||
+        VAXUR_PILLAR_IDS.has(picked.id) ||
+        (typeof picked.id === "string" && picked.id.startsWith("c-vaxur-project-plot-"));
+      if (!isDirectPortal && picked.data && canEnterCreation(picked.data)) {
+        const isSameBld =
+          tappedInteractionTarget &&
+          tappedInteractionTarget.kind === "enter_building" &&
+          tappedInteractionTarget.id === picked.id;
+        tappedInteractionTarget = {
+          kind: "enter_building",
+          id: picked.id,
+          label: `Entrar a ${picked.data.name || "Edificio"}`,
+          keyHint: "E",
+          _inside: false,
+          execute: () => enterBuildingById(picked.id),
+        };
+        highlightedId = picked.id;
+        refreshInteractionTarget();
+        if (isSameBld) triggerActiveInteraction();
+        return;
+      }
       if (picked.id !== "__city_sign__") {
         highlightedId = picked.id;
       }
       picked.triggerEyeSpinFlourish?.();
       picked.interactive?.onInspectFocus?.();
       callbacks.onSelectCreation?.(picked.data, liveFeedsById[picked.id] || null);
+    } else {
+      const gTap = screenToGround(clientX, clientY);
+      const benchTarget = gTap ? interiorSystem.findOutdoorBenchAt?.(gTap[0], gTap[1], 2.8) : null;
+      if (benchTarget) {
+        const isSameBench =
+          tappedInteractionTarget &&
+          tappedInteractionTarget.kind === "sit" &&
+          tappedInteractionTarget.id === benchTarget.id;
+        tappedInteractionTarget = benchTarget;
+        refreshInteractionTarget();
+        if (isSameBench) triggerActiveInteraction();
+      } else if (tappedInteractionTarget) {
+        tappedInteractionTarget = null;
+        refreshInteractionTarget();
+      }
     }
   };
 
@@ -8632,13 +8847,25 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (interiorSystem.isInside()) {
         const pickedNpc = pickStaticNpcAt(e.clientX, e.clientY);
         if (pickedNpc) {
+          tappedInteractionTarget = null;
           callbacks.onTalkToNpc?.(pickedNpc);
           return;
         }
         const pickedPeer = pickRemotePlayerAt(e.clientX, e.clientY);
         if (pickedPeer) {
+          tappedInteractionTarget = null;
           remotePlayers.setHoveredPeer(pickedPeer.id);
           callbacks.onSelectRemotePlayer?.(pickedPeer);
+          return;
+        }
+        const hs = pickInteriorInteractionAt(e.clientX, e.clientY);
+        if (hs) {
+          applyTappedInteriorHotspot(hs);
+          return;
+        }
+        if (tappedInteractionTarget) {
+          tappedInteractionTarget = null;
+          refreshInteractionTarget();
         }
         return;
       }
@@ -8646,6 +8873,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (spotState.mode === "hidden") {
         const pickedNpc = pickStaticNpcAt(e.clientX, e.clientY);
         if (pickedNpc) {
+          tappedInteractionTarget = null;
           callbacks.onTalkToNpc?.(pickedNpc);
           return;
         }
@@ -8669,6 +8897,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (spotState.mode === "hidden") {
         const pickedPeer = pickRemotePlayerAt(e.clientX, e.clientY);
         if (pickedPeer) {
+          tappedInteractionTarget = null;
           remotePlayers.setHoveredPeer(pickedPeer.id);
           callbacks.onSelectRemotePlayer?.(pickedPeer);
           return;
@@ -8694,6 +8923,48 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
       const picked = pickCreationAt(e.clientX, e.clientY);
       if (picked) {
+        if (picked.data?.behavior?.type === "vehicle_route") {
+          const isSameBus =
+            tappedInteractionTarget &&
+            tappedInteractionTarget.kind === "board_vehicle" &&
+            tappedInteractionTarget.id === picked.id;
+          tappedInteractionTarget = {
+            kind: "board_vehicle",
+            id: picked.id,
+            label: `Subirse a ${picked.data.name || "Autobús"}`,
+            keyHint: "E",
+            _inside: false,
+            execute: () => boardVehicleById(picked.id),
+          };
+          refreshInteractionTarget();
+          if (isSameBus) triggerActiveInteraction();
+          return;
+        }
+        const isDirectPortal =
+          picked.id === "c-vaxur-central-fountain" ||
+          picked.id === "c-mvsrthgc-5fc49b" ||
+          picked.id === "c-vaxur-meeting-hall" ||
+          VAXUR_PILLAR_IDS.has(picked.id) ||
+          (typeof picked.id === "string" && picked.id.startsWith("c-vaxur-project-plot-"));
+        if (!isDirectPortal && picked.data && canEnterCreation(picked.data)) {
+          const isSameBld =
+            tappedInteractionTarget &&
+            tappedInteractionTarget.kind === "enter_building" &&
+            tappedInteractionTarget.id === picked.id;
+          tappedInteractionTarget = {
+            kind: "enter_building",
+            id: picked.id,
+            label: `Entrar a ${picked.data.name || "Edificio"}`,
+            keyHint: "E",
+            _inside: false,
+            execute: () => enterBuildingById(picked.id),
+          };
+          highlightedId = picked.id;
+          focusOn(picked.x, picked.z, Math.max(1.22, cam.goalZoom));
+          refreshInteractionTarget();
+          if (isSameBld) triggerActiveInteraction();
+          return;
+        }
         if (picked.id !== "__city_sign__") {
           highlightedId = picked.id;
         }
@@ -8707,6 +8978,21 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         }
         focusOn(picked.x, picked.z, targetZoom);
         callbacks.onSelectCreation?.(picked.data, liveFeedsById[picked.id] || null);
+      } else {
+        const gTap = screenToGround(e.clientX, e.clientY);
+        const benchTarget = gTap ? interiorSystem.findOutdoorBenchAt?.(gTap[0], gTap[1], 2.8) : null;
+        if (benchTarget) {
+          const isSameBench =
+            tappedInteractionTarget &&
+            tappedInteractionTarget.kind === "sit" &&
+            tappedInteractionTarget.id === benchTarget.id;
+          tappedInteractionTarget = benchTarget;
+          refreshInteractionTarget();
+          if (isSameBench) triggerActiveInteraction();
+        } else if (tappedInteractionTarget) {
+          tappedInteractionTarget = null;
+          refreshInteractionTarget();
+        }
       }
     }
   };
@@ -9222,7 +9508,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       if (interiorSystem.isInside()) {
         const roomNpcs = interiorSystem.getActiveRoomNpcs?.() || [];
         for (let i = 0; i < roomNpcs.length; i++) {
-          updateFloatingNameSpriteScale(roomNpcs[i].nameSprite, activeLabelCam);
+          updateFloatingNameSpriteScale(roomNpcs[i].nameSprite, activeLabelCam, roomNpcs[i].rig);
         }
       } else if (campusGuideNpcs.length) {
         for (let i = 0; i < campusGuideNpcs.length; i++) {
@@ -9351,7 +9637,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             snapYaw: true,
           });
           n.rig.stepSpeechBubble?.(dt);
-          updateFloatingNameSpriteScale(n.nameSprite, activeLabelCam);
+          updateFloatingNameSpriteScale(n.nameSprite, activeLabelCam, n.rig);
         }
       }
     }
@@ -9889,6 +10175,8 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         let panFwd = 0;
         let panRight = 0;
         if (!introSweep.active && !ogMode) {
+          panFwd += fpJoystick.fwd;
+          panRight += fpJoystick.right;
           if (isKeyDown("ArrowUp", "arrowup", "KeyW", "w")) panFwd += 1;
           if (isKeyDown("ArrowDown", "arrowdown", "KeyS", "s")) panFwd -= 1;
           if (isKeyDown("ArrowRight", "arrowright", "KeyD", "d")) panRight += 1;
@@ -9896,6 +10184,10 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         }
         const panMoveMag = Math.hypot(panFwd, panRight);
         const panCrouch = isKeyDown("ShiftLeft", "ShiftRight", "shift");
+
+        if (panMoveMag > 0.08 && tappedInteractionTarget) {
+          tappedInteractionTarget = null;
+        }
 
         if (panMoveMag > 0.01 && interiorSystem.isSitting()) {
           const wake = interiorSystem.handleMovementWake(panMoveMag, fp.jumpY > 0.02 || fp.jumpVy > 0);
@@ -10018,12 +10310,13 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
             // Camera-relative movement direction along cam.az with strict turn-before-walk body orientation
             let desiredVx = 0;
             let desiredVz = 0;
-            if (panMoveMag > 0.01) {
+            if (panMoveMag > 0.02) {
+              const throttle = Math.min(1, panMoveMag);
               const nf = panFwd / panMoveMag;
               const nr = panRight / panMoveMag;
               const dirX = -Math.sin(cam.az) * nf + Math.cos(cam.az) * nr;
               const dirZ = -Math.cos(cam.az) * nf - Math.sin(cam.az) * nr;
-              const moveSpeed = insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8);
+              const moveSpeed = (insidePan ? (panCrouch ? 3.2 : 5.6) : (panCrouch ? 4.2 : 7.8)) * throttle;
               [desiredVx, desiredVz] = computeFacingMoveVelocity(dirX, dirZ, moveSpeed, dt);
               fp.yaw = fp.goalYaw = fp.bodyYaw;
             } else {
@@ -10128,6 +10421,11 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
 
     // 4. Step remote multiplayer peers & contextual [E] interaction scanner
     localAvatarRig.stepSpeechBubble?.(dt);
+    localAvatarRig.updateSpeechBubbleScale?.(
+      fp.active ? fpCamera : camera,
+      Math.max(360, canvas.clientHeight || window.innerHeight || 720),
+      2.65,
+    );
     remotePlayers.group.visible = !ogMode;
     if (!ogMode) {
       remotePlayers.step(dt, t, {

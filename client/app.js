@@ -925,25 +925,34 @@ function resetWalkJoystick() {
 
 function syncWalkJoystickVisibility() {
   syncResponsiveViewportFlags();
-  const showWalkMobile = !isOgCapture && currentCamMode === "walk" && isMobileWalkViewport();
+  const isMobile = !isOgCapture && isMobileWalkViewport();
+  const showWalkMobile = isMobile && currentCamMode === "walk";
   const insideRoom = !isOgCapture && Boolean(engine?.isInsideBuilding?.());
+  const hasExitPrompt = insideRoom && activeInteractionPrompt?.kind === "exit_building";
+  const showExitBtn = insideRoom && !hasExitPrompt;
+
   if (walkJoystick) {
-    walkJoystick.hidden = !showWalkMobile;
+    walkJoystick.hidden = !isMobile;
   }
   if (mobileActionRow) {
     mobileActionRow.hidden = !showWalkMobile;
   }
   if (mobileExitRoomBtn) {
-    mobileExitRoomBtn.hidden = !insideRoom;
+    mobileExitRoomBtn.hidden = !showExitBtn;
   }
   if (mobileActionPad) {
-    mobileActionPad.hidden = !showWalkMobile && !insideRoom;
+    mobileActionPad.hidden = !showWalkMobile && !showExitBtn;
+  }
+  if (isMobile) {
+    document.body.dataset.mobileJoystick = "1";
+  } else {
+    delete document.body.dataset.mobileJoystick;
+    resetWalkJoystick();
   }
   if (showWalkMobile) {
     document.body.dataset.walkMobile = "1";
   } else {
     delete document.body.dataset.walkMobile;
-    resetWalkJoystick();
   }
 }
 
@@ -1168,6 +1177,7 @@ engine = createMeadowWorldEngine(
       if (!interactPromptBtn) return;
       if (!promptInfo || isOgCapture) {
         interactPromptBtn.hidden = true;
+        syncWalkJoystickVisibility();
         return;
       }
       if (interactKeyEl) {
@@ -1177,6 +1187,7 @@ engine = createMeadowWorldEngine(
         interactLabelEl.textContent = promptInfo.label || "Interact";
       }
       interactPromptBtn.hidden = false;
+      syncWalkJoystickVisibility();
       if (engine?.isFirstPerson?.()) {
         hoverCard.hidden = true;
       }
