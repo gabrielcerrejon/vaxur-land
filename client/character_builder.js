@@ -1,4 +1,4 @@
-// Interactive Google Profile & 3D Voxel Avatar Controller for VAXUR LAND.
+// Interactive Google Profile & 3D Voxel Avatar Controller for VAXUR HUB.
 // Combines Google account identity, Level/XP progression, Division, Camera/Solar UI preferences,
 // and live 3D voxel character customization on an obsidian-emerald turntable.
 
@@ -157,7 +157,7 @@ export function createCharacterBuilderController({
         <canvas class="cb-preview-canvas" aria-label="Vista 3D de tu perfil"></canvas>
         <div class="vx-prof-xp-bar-wrap">
           <div class="vx-prof-xp-meta">
-            <span class="vx-prof-level-tag">VAXUR // HQ</span>
+            <span class="vx-prof-level-tag">VAXUR // HUB</span>
             <span class="vx-prof-xp-text">Arrastra para girar</span>
           </div>
         </div>
@@ -169,7 +169,7 @@ export function createCharacterBuilderController({
             id="cb-name-input"
             name="characterName"
             class="cb-name-input"
-            placeholder="Nombre en VAXUR HQ"
+            placeholder="Nombre en VAXUR HUB"
             maxlength="24"
             aria-label="Nombre de perfil"
             autocomplete="off"
@@ -716,7 +716,7 @@ export function createCharacterBuilderController({
       tourCard.className = "cb-group-card vx-prof-acct-row";
       const tourCopy = document.createElement("div");
       tourCopy.className = "vx-prof-acct-meta";
-      tourCopy.textContent = "Guía interactiva de VAXUR HQ";
+      tourCopy.textContent = "Guía interactiva de VAXUR HUB";
       const tourBtn = document.createElement("button");
       tourBtn.type = "button";
       tourBtn.className = "vx-prof-signout-btn";

@@ -1,4 +1,4 @@
-// VAXUR HQ — Real-Time Server Control, Capacity Gate & Firestore Quota Protection Store.
+// VAXUR HUB — Real-Time Server Control, Capacity Gate & Firestore Quota Protection Store.
 // Backed by Cloud Firestore (`systemConfig/server`) with instant localStorage cache fallback
 // so admins can manage capacity limits, maintenance mode, adaptive sync cadence,
 // zone-scoped presence, and 7-day general chat retention in real time.
@@ -12,7 +12,7 @@ export const DEFAULT_SERVER_CONFIG = Object.freeze({
   maxOnlineUsers: 20,
   maintenanceMode: false,
   maintenanceMessage:
-    "VAXUR HQ está en mantenimiento programado para optimizar el servidor. Vuelve en unos minutos.",
+    "VAXUR HUB está en mantenimiento programado para optimizar el servidor. Vuelve en unos minutos.",
   adaptiveTickEnabled: true,
   basePoseTickMs: 420,
   busyPoseTickMs: 760,

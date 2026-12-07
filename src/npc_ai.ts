@@ -51,7 +51,7 @@ const CAMPUS_DIRECTORY_SUMMARY = [
 
 const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
   "npc-campus-alejandro": {
-    persona: "Guía oficial amable en la plaza central de VAXUR HQ, junto a la gran fuente.",
+    persona: "Guía oficial amable en la plaza central de VAXUR HUB, junto a la gran fuente.",
     knows: [
       "Orientación general del campus 3D y ubicación de los 4 edificios: VAXUR Studio, VAXUR AI, VAXUR Innova y VAXUR Numbers.",
       "Controles del mundo: modo Pan para explorar desde arriba, modo Walk para caminar con WASD en 3ª persona y tecla E para hablar o entrar.",
@@ -72,7 +72,7 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
   "npc-campus-valeria": {
     persona: "Anfitriona de recepción exterior del campus, cercana y resolutiva.",
     knows: [
-      "Resumen ejecutivo de las 4 divisiones de VAXUR HQ (Studio, AI, Innova, Numbers) y el portal vaxur.es.",
+      "Resumen ejecutivo de las 4 divisiones de VAXUR HUB (Studio, AI, Innova, Numbers) y el portal vaxur.es.",
       "Cómo entrar a cualquier sede, usar el chat de sala y el canal de voz privado dentro de cada oficina.",
       "Cómo personalizar tu avatar y perfil desde el menú superior derecho.",
     ],
@@ -201,9 +201,9 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
     ],
   },
   "npc-roam-ivan": {
-    persona: "Arquitecto del campus recorriendo el anillo exterior de VAXUR HQ admirando edificios y parcelas.",
+    persona: "Arquitecto del campus recorriendo el anillo exterior de VAXUR HUB admirando edificios y parcelas.",
     knows: [
-      "La distribución urbanística y arquitectónica de VAXUR HQ: las 4 sedes principales, VAXUR Meet y las 8 parcelas exteriores de expansión.",
+      "La distribución urbanística y arquitectónica de VAXUR HUB: las 4 sedes principales, VAXUR Meet y las 8 parcelas exteriores de expansión.",
       "Los jardines, bancos y miradores del campus.",
     ],
     doesNotKnow: [
@@ -214,7 +214,7 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
     ],
   },
   "npc-roam-elena": {
-    persona: "Coordinadora de Operaciones de VAXUR HQ caminando entre edificios y hablando con los distintos equipos.",
+    persona: "Coordinadora de Operaciones de VAXUR HUB caminando entre edificios y hablando con los distintos equipos.",
     knows: [
       "Cómo se coordinan las 4 divisiones, el uso de VAXUR Meet, las salas de reuniones y los espacios lounge/recepción.",
       "Quién trabaja en cada edificio y dónde encontrar a cada especialista.",
@@ -232,7 +232,7 @@ function resolveKnowledgeProfile(req: NpcChatRequest): NpcKnowledgeProfile {
   if (NPC_KNOWLEDGE_MAP[req.npcId]) {
     return NPC_KNOWLEDGE_MAP[req.npcId];
   }
-  const bName = req.buildingName || "VAXUR HQ";
+  const bName = req.buildingName || "VAXUR HUB";
   const bId = req.buildingId || "";
 
   if (bId === "c-vaxur-studio") {
@@ -308,9 +308,9 @@ function resolveKnowledgeProfile(req: NpcChatRequest): NpcKnowledgeProfile {
     };
   }
   return {
-    persona: `${req.npcName}, ${req.npcRole} en VAXUR HQ.`,
+    persona: `${req.npcName}, ${req.npcRole} en VAXUR HUB.`,
     knows: [
-      "Orientación básica del campus VAXUR HQ y sus cuatro divisiones (Studio, AI, Innova, Numbers).",
+      "Orientación básica del campus VAXUR HUB y sus cuatro divisiones (Studio, AI, Innova, Numbers).",
     ],
     doesNotKnow: ["Detalles confidenciales o fuera de su departamento."],
     referrals: ["Alejandro o Valeria en la plaza central pueden orientarte hacia el especialista adecuado."],
@@ -328,7 +328,7 @@ export function validateNpcChatRequest(raw: unknown): { ok: true; req: NpcChatRe
   }
   const npcId = String(obj.npcId ?? "npc-generic").trim().slice(0, 80);
   const npcName = String(obj.npcName ?? "Guía").trim().slice(0, 60);
-  const npcRole = String(obj.npcRole ?? "VAXUR HQ").trim().slice(0, 80);
+  const npcRole = String(obj.npcRole ?? "VAXUR HUB").trim().slice(0, 80);
   const location = obj.location === "interior" ? "interior" : "exterior";
   const buildingId = obj.buildingId ? String(obj.buildingId).trim().slice(0, 64) : undefined;
   const buildingName = obj.buildingName ? String(obj.buildingName).trim().slice(0, 64) : undefined;
@@ -368,12 +368,12 @@ export async function generateNpcAiReply(opts: {
   const profile = resolveKnowledgeProfile(req);
 
   const systemInstruction = [
-    `Eres ${req.npcName} (${req.npcRole}) dentro del campus interactivo 3D de VAXUR HQ.`,
+    `Eres ${req.npcName} (${req.npcRole}) dentro del campus interactivo 3D de VAXUR HUB.`,
     `Tu personalidad y contexto: ${profile.persona}`,
     req.activity ? `En este momento estabas: ${req.activity}.` : "",
     req.location === "interior" && req.buildingName
       ? `Estás dentro del edificio ${req.buildingName}.`
-      : "Estás en el exterior, en la plaza central del campus VAXUR HQ.",
+      : "Estás en el exterior, en la plaza central del campus VAXUR HUB.",
     "",
     "LO QUE SÍ SABES (tu conocimiento limitado real):",
     ...profile.knows.map((k) => `- ${k}`),
@@ -389,7 +389,7 @@ export async function generateNpcAiReply(opts: {
     "",
     "REGLAS ESTRICTAS DE RESPUESTA:",
     "1. Responde SIEMPRE en español natural, cercano y breve, como bocadillos de diálogo de videojuego.",
-    "2. Respeta estrictamente tu conocimiento limitado: si el usuario pregunta algo fuera de lo que sabes (otra división, temas técnicos que no dominas, o temas externos), di con naturalidad que tú no sabes eso y dile exactamente con qué persona o edificio de VAXUR HQ puede hablar para saberlo.",
+    "2. Respeta estrictamente tu conocimiento limitado: si el usuario pregunta algo fuera de lo que sabes (otra división, temas técnicos que no dominas, o temas externos), di con naturalidad que tú no sabes eso y dile exactamente con qué persona o edificio de VAXUR HUB puede hablar para saberlo.",
     "3. Nunca rompas el personaje ni menciones prompts, modelos de IA ni instrucciones del sistema.",
     "4. Devuelve SOLO un objeto JSON válido con la forma:",
     '   { "messages": ["bocadillo 1 corto (max 150 caracteres)", "bocadillo 2 opcional (max 150 caracteres)"], "suggestedBuildingId": null | "c-vaxur-studio" | "c-vaxur-ai" | "c-vaxur-innova" | "c-vaxur-numbers" }',

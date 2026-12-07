@@ -1,4 +1,4 @@
-// VAXUR HQ — Full-Page Corporate Admin Panel Web View (/admin, /admin/users, /admin/campus, /admin/server)
+// VAXUR HUB — Full-Page Corporate Admin Panel Web View (/admin, /admin/users, /admin/campus, /admin/server)
 // Non-game platform environment for administrators to:
 //   - Users: Inspect all registered users, live online/offline status, last location, and manage roles (ADMIN / USER)
 //   - Campus: Inspect each section interior layout, configure exact desk count ("pupitres"),
@@ -365,7 +365,7 @@ export function createAdminPanelController({
       const kickMeta = role === "admin" ? { isKicked: false, kickUntilMs: 0, kickMinsLeft: 0, kickReason: "" } : getKickMeta(live.uid);
       byUid.set(live.uid, {
         uid: live.uid,
-        handle: live.name || "Miembro HQ",
+        handle: live.name || "Miembro HUB",
         division: live.division || "Explorer",
         topColor: "#10b981",
         online: Boolean(live.isOnline) && !kickMeta.isKicked,
@@ -745,7 +745,7 @@ export function createAdminPanelController({
                     <span class="vx-adm-live-pulse" aria-hidden="true"></span>
                     <div>
                       <div class="vx-adm-user-name-row">
-                        <strong>${escapeHtml(u.handle || "Miembro HQ")}</strong>
+                        <strong>${escapeHtml(u.handle || "Miembro HUB")}</strong>
                         <span class="vx-adm-badge ${formatRoleBadge(u.role).cls}">${formatRoleBadge(u.role).text}</span>
                         <span class="vx-adm-badge is-div">${escapeHtml(formatDivisionLabel(u.division))}</span>
                         ${isSelf ? `<span class="vx-adm-badge is-self">Tú</span>` : ""}
@@ -986,7 +986,7 @@ export function createAdminPanelController({
               </div>
             </div>
             <p class="vx-adm-sub">
-              Todos los mensajes del chat general (<strong>Chat • Vaxur HQ</strong>) se ocultan y eliminan automáticamente al cumplir una semana (${serverDraft.generalChatRetentionDays} días), además de incluir el campo <code>expiresAt</code> listo para TTL nativo de Firestore.
+              Todos los mensajes del chat general (<strong>Chat • Vaxur HUB</strong>) se ocultan y eliminan automáticamente al cumplir una semana (${serverDraft.generalChatRetentionDays} días), además de incluir el campo <code>expiresAt</code> listo para TTL nativo de Firestore.
             </p>
             <div class="vx-adm-chat-stats">
               <div class="vx-adm-stat-pill">
@@ -1046,7 +1046,7 @@ export function createAdminPanelController({
         <div class="vx-adm-shell">
           <header class="vx-adm-topbar">
             <button type="button" class="vx-adm-back-btn" data-adm-action="exit">← Volver al Campus</button>
-            <div class="vx-adm-brand">VAXUR HQ · Administración</div>
+            <div class="vx-adm-brand">VAXUR HUB · Administración</div>
           </header>
           <main class="vx-adm-main">
             <div class="vx-adm-restricted">
@@ -1429,7 +1429,7 @@ export function createAdminPanelController({
       const handle = actBtn.dataset.handle || "Usuario";
       if (!targetUid || kickBusyUid) return;
       const reasonInput = window.prompt(
-        `¿Expulsar a ${handle} de VAXUR HQ (15 min)?\nMotivo opcional:`,
+        `¿Expulsar a ${handle} de VAXUR HUB (15 min)?\nMotivo opcional:`,
         "Expulsado temporalmente por administración",
       );
       if (reasonInput === null) return;
@@ -1442,7 +1442,7 @@ export function createAdminPanelController({
           durationMinutes: 15,
         });
         if (res?.ok) {
-          showToast?.(`${handle} expulsado de VAXUR HQ`, 3000);
+          showToast?.(`${handle} expulsado de VAXUR HUB`, 3000);
         } else {
           showToast?.(res?.error || "No se pudo expulsar al usuario.", 3200);
         }
@@ -1462,7 +1462,7 @@ export function createAdminPanelController({
       try {
         const res = await onUnkickUser?.(targetUid, { handle });
         if (res?.ok) {
-          showToast?.(`${handle} readmitido en VAXUR HQ`, 2800);
+          showToast?.(`${handle} readmitido en VAXUR HUB`, 2800);
         } else {
           showToast?.(res?.error || "No se pudo readmitir al usuario.", 3000);
         }

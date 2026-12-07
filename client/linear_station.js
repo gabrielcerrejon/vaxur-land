@@ -1,4 +1,4 @@
-// VAXUR HQ — Estación GitHub (Orbital Workspace & Tasks Hub)
+// VAXUR HUB — Estación GitHub (Orbital Workspace & Tasks Hub)
 // Real-data GitHub REST API dashboard for authorized Workers and Admins.
 // Zero mock/fabricated issues, repos, PRs, or commits: reflects strictly what exists in GitHub.
 
@@ -455,7 +455,7 @@ export function createLinearStationController({
         <div class="vx-lin-shell">
           <header class="vx-lin-topbar">
             <button type="button" class="vx-lin-back" data-lin-action="close">← Volver al Campus</button>
-            <div class="vx-lin-brand">ESTACIÓN GITHUB · VAXUR HQ</div>
+            <div class="vx-lin-brand">ESTACIÓN GITHUB · VAXUR HUB</div>
           </header>
           <main class="vx-lin-main">
             <div class="vx-lin-empty-card">

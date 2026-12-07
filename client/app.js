@@ -54,6 +54,42 @@ if (isOgCapture) {
   document.body.dataset.ogCapture = "1";
 }
 
+// Keep the web app locked to 1x self-contained proportions (prevent browser pinch/ctrl/double-tap zoom)
+if (typeof window !== "undefined" && !isOgCapture) {
+  const preventGestureZoom = (e) => {
+    e.preventDefault();
+  };
+  document.addEventListener("gesturestart", preventGestureZoom, { passive: false });
+  document.addEventListener("gesturechange", preventGestureZoom, { passive: false });
+  document.addEventListener("gestureend", preventGestureZoom, { passive: false });
+  window.addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey && e.target !== document.getElementById("world-canvas")) {
+        e.preventDefault();
+      }
+    },
+    { passive: false },
+  );
+  let lastTouchEndMs = 0;
+  document.addEventListener(
+    "touchend",
+    (e) => {
+      const target = e.target;
+      const tag = target instanceof Element ? target.tagName.toUpperCase() : "";
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target === document.getElementById("world-canvas")) {
+        return;
+      }
+      const now = Date.now();
+      if (now - lastTouchEndMs <= 280) {
+        e.preventDefault();
+      }
+      lastTouchEndMs = now;
+    },
+    { passive: false },
+  );
+}
+
 const worldCanvas = document.getElementById("world-canvas");
 
 const addBtn = document.getElementById("add-btn");
@@ -156,7 +192,7 @@ const PILLAR_ID_BY_SLUG = {
   numbers: "c-vaxur-numbers",
 };
 
-// Clean VAXUR HQ exterior: Central Fountain + 4 Main HQ Pillars + 8 Future Plots + Campus Bus + Flying Ship/Castle ONLY
+// Clean VAXUR HUB exterior: Central Fountain + 4 Main HQ Pillars + 8 Future Plots + Campus Bus + Flying Ship/Castle ONLY
 const ALLOWED_EXTERIOR_CREATION_IDS = new Set([
   "c-vaxur-central-fountain",
   "c-vaxur-studio",
@@ -541,15 +577,15 @@ function renderServerGateOverlay(reason, onlineOthersCount, extra = null) {
       ? "MANTENIMIENTO ACTIVO"
       : "CONTROL DE AFORO";
   const title = isKicked
-    ? "Has sido expulsado de VAXUR HQ"
+    ? "Has sido expulsado de VAXUR HUB"
     : isMaint
-      ? "VAXUR HQ en mantenimiento"
+      ? "VAXUR HUB en mantenimiento"
       : "Campus al máximo de aforo";
   const subtitle = isKicked
     ? `${extra?.reason || "Expulsado temporalmente por un administrador."}${extra?.minsLeft ? ` · Podrás volver a entrar en ~${extra.minsLeft} min (o cuando un administrador te readmita).` : ""}`
     : isMaint
       ? cfg.maintenanceMessage
-      : `En este momento hay ${onlineOthersCount} / ${cfg.maxOnlineUsers} usuarios activos en VAXUR HQ. Para proteger la estabilidad del servidor, el acceso está en espera hasta que se libere un hueco.`;
+      : `En este momento hay ${onlineOthersCount} / ${cfg.maxOnlineUsers} usuarios activos en VAXUR HUB. Para proteger la estabilidad del servidor, el acceso está en espera hasta que se libere un hueco.`;
 
   serverGateEl.innerHTML = `
     <div class="vx-brut-frame">
@@ -709,7 +745,7 @@ function evaluateServerAccessGate({ logBlock = true } = {}) {
     chatWrapEl.hidden = false;
   }
   if (wasBlocked) {
-    showToast("Acceso habilitado · Conectado a VAXUR HQ", 2800);
+    showToast("Acceso habilitado · Conectado a VAXUR HUB", 2800);
     void updateLivePresence(currentProfile, {
       online: true,
       currentRoomId: engine?.getCurrentRoomId?.() || "",
@@ -1046,10 +1082,10 @@ engine = createMeadowWorldEngine(
         if (!peer) hoverCard.hidden = true;
         return;
       }
-      hoverName.textContent = peer.name || "Miembro HQ";
+      hoverName.textContent = peer.name || "Miembro HUB";
       hoverFeed.textContent = peer.isOffline
         ? `OFFLINE · ${formatDivisionRole(peer.division)} · Última posición`
-        : `${formatDivisionRole(peer.division)} · Equipo VAXUR HQ`;
+        : `${formatDivisionRole(peer.division)} · Equipo VAXUR HUB`;
       hoverFeed.hidden = false;
       hoverStatus.textContent = peer.isOffline
         ? "Desconectado aquí · Clic para ver ficha o enviar mensaje"
@@ -1126,7 +1162,7 @@ engine = createMeadowWorldEngine(
         resetWalkJoystick();
         engine?.releaseWalkPointerLock?.();
         if (!isCurrentUserWorkerOrAdmin()) {
-          denyVisitorAccess(creation.name || "los edificios de VAXUR HQ");
+          denyVisitorAccess(creation.name || "los edificios de VAXUR HUB");
           return;
         }
         stationController?.openPillarPortal?.(creation.id);
@@ -1494,7 +1530,7 @@ function openNpcDialog(npc) {
     Array.isArray(npc.introBubbles) && npc.introBubbles.length
       ? npc.introBubbles.slice(0, 4)
       : [
-          npc.greeting || `¡Hola! Soy ${npc.name || "tu guía"} en VAXUR HQ.`,
+          npc.greeting || `¡Hola! Soy ${npc.name || "tu guía"} en VAXUR HUB.`,
           "Puedo orientarte sobre mi zona y las salas disponibles.",
           "¿Tienes alguna duda o prefieres seguir explorando?",
         ];
@@ -1615,7 +1651,7 @@ function openNpcDialog(npc) {
     npcDialogEl.innerHTML = `
       <div class="vx-npc-head">
         <div class="vx-npc-ident">
-          <span class="vx-npc-role">${escapeChatHtml(npc.role || "VAXUR HQ")}</span>
+          <span class="vx-npc-role">${escapeChatHtml(npc.role || "VAXUR HUB")}</span>
           <h3 class="vx-npc-name">${escapeChatHtml(npc.name || "Guía")}</h3>
         </div>
         <button type="button" class="vx-npc-close" data-npc-close="1" aria-label="Cerrar diálogo">Irse</button>
@@ -1755,12 +1791,12 @@ function renderActiveZoneBar(roomId) {
   zoneBarEl.hidden = true;
   zoneBarEl.innerHTML = "";
   if (!roomId || !VAXUR_PILLAR_IDS.has(roomId) || isOgCapture) {
-    document.title = "VAXUR HQ";
+    document.title = "VAXUR HUB";
     return;
   }
   const sec = CAMPUS_SECTIONS.find((s) => s.id === roomId);
-  const title = sec?.name || OFFICE_NAMES[roomId] || "VAXUR HQ";
-  document.title = `${title.toUpperCase()} · VAXUR HQ`;
+  const title = sec?.name || OFFICE_NAMES[roomId] || "VAXUR HUB";
+  document.title = `${title.toUpperCase()} · VAXUR HUB`;
 }
 
 zoneBarEl?.addEventListener("click", (ev) => {
@@ -1773,7 +1809,7 @@ async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
   if (zoneTransitionInFlight) return;
   const targetRoom = officeId && VAXUR_PILLAR_IDS.has(officeId) ? officeId : null;
   if (targetRoom && !isCurrentUserWorkerOrAdmin()) {
-    denyVisitorAccess(OFFICE_NAMES[targetRoom] || "los edificios de VAXUR HQ");
+    denyVisitorAccess(OFFICE_NAMES[targetRoom] || "los edificios de VAXUR HUB");
     if (pushUrl) pushCampusRoute("/", { replace: true });
     return;
   }
@@ -2176,7 +2212,7 @@ vaxurHub = createVaxurHubController({
   },
   onOpenAdmin() {
     if (!isCurrentUserAdmin()) {
-      showToast("Acceso reservado a administradores de VAXUR HQ", 2800);
+      showToast("Acceso reservado a administradores de VAXUR HUB", 2800);
       return;
     }
     adminPanel?.open?.({ tab: "users", pushUrl: true });
@@ -2239,7 +2275,7 @@ subscribeServerConfig((nextCfg) => {
 adminBtn?.addEventListener("click", () => {
   if (isOgCapture) return;
   if (!isCurrentUserAdmin()) {
-    showToast("Acceso reservado a administradores de VAXUR HQ", 2800);
+    showToast("Acceso reservado a administradores de VAXUR HUB", 2800);
     return;
   }
   adminBtn.blur();
@@ -2429,7 +2465,7 @@ function formatChatChannelLabel(roomId, nearbyCount = 0) {
   if (!roomId || roomId === "global") {
     return nearbyCount > 0
       ? `PROXIMIDAD · ${nearbyCount} CERCA`
-      : `CHAT · VAXUR HQ`;
+      : `CHAT · VAXUR HUB`;
   }
   return `SALA · ${(OFFICE_NAMES[roomId] || roomId).toUpperCase()}`;
 }
@@ -2486,7 +2522,7 @@ function renderRoomChatLog() {
     .slice(-30)
     .map(
       (m) =>
-        `<div class="vx-chat-msg"><strong>${escapeChatHtml(m.fromHandle || m.name || "Miembro HQ")}:</strong><span>${escapeChatHtml(m.text)}</span></div>`,
+        `<div class="vx-chat-msg"><strong>${escapeChatHtml(m.fromHandle || m.name || "Miembro HUB")}:</strong><span>${escapeChatHtml(m.text)}</span></div>`,
     )
     .join("");
   chatLogEl.scrollTop = chatLogEl.scrollHeight;
@@ -2563,7 +2599,7 @@ function appendChatMessage(senderName, text, originPos = null) {
     return;
   }
   localFallbackChatMessages.push({
-    fromHandle: senderName || "Miembro HQ",
+    fromHandle: senderName || "Miembro HUB",
     text,
     originX: typeof originPos?.x === "number" && Number.isFinite(originPos.x) ? originPos.x : null,
     originZ: typeof originPos?.z === "number" && Number.isFinite(originPos.z) ? originPos.z : null,
@@ -2659,7 +2695,7 @@ function renderPlayerInteractionCard() {
       <div class="vx-player-card-id">
         <span class="vx-player-card-avatar ${isOffline ? "is-offline" : ""}">${escapeChatHtml(initial)}</span>
         <div class="vx-player-card-meta">
-          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Miembro HQ")} ${statusPillHtml}</div>
+          <div class="vx-player-card-name">${escapeChatHtml(peer.name || "Miembro HUB")} ${statusPillHtml}</div>
           <div class="vx-player-card-sub">${escapeChatHtml(formatDivisionRole(peer.division))} • ${escapeChatHtml(isOffline ? `Última posición · ${locText}` : locText)}</div>
         </div>
       </div>
@@ -2699,7 +2735,7 @@ playerCardEl?.addEventListener("click", async (ev) => {
   }
   if (action === "dm") {
     const uid = selectedRemotePeer.uid;
-    const name = selectedRemotePeer.name || "Miembro HQ";
+    const name = selectedRemotePeer.name || "Miembro HUB";
     closePlayerInteractionCard();
     if (uid) workspaceUI?.openDirectChatWith?.(uid, name);
     return;
@@ -2715,7 +2751,7 @@ playerCardEl?.addEventListener("click", async (ev) => {
     const handle = selectedRemotePeer.name || "Usuario";
     if (!targetUid || !isCurrentUserAdmin()) return;
     const reasonInput = window.prompt(
-      `¿Expulsar a ${handle} de VAXUR HQ (15 min)?\nMotivo opcional:`,
+      `¿Expulsar a ${handle} de VAXUR HUB (15 min)?\nMotivo opcional:`,
       "Expulsado temporalmente por administración",
     );
     if (reasonInput === null) return;
@@ -2730,7 +2766,7 @@ playerCardEl?.addEventListener("click", async (ev) => {
     if (res?.ok) {
       engine?.removeRemotePlayer?.(targetUid);
       closePlayerInteractionCard();
-      showToast(`${handle} expulsado de VAXUR HQ`, 3000);
+      showToast(`${handle} expulsado de VAXUR HUB`, 3000);
     } else {
       btn.disabled = false;
       showToast(res?.error || "No se pudo expulsar al usuario.", 3000);
@@ -2898,7 +2934,7 @@ onboardingTour = createOnboardingAndTourController({
     }
     if (currentProfile) {
       const firstName = (currentProfile.appearance?.name || currentProfile.displayName || "").split(/\s+/)[0];
-      showToast(firstName ? `Bienvenido a VAXUR HQ, ${firstName}` : "Bienvenido a VAXUR HQ", 3200);
+      showToast(firstName ? `Bienvenido a VAXUR HUB, ${firstName}` : "Bienvenido a VAXUR HUB", 3200);
     }
   },
 });
@@ -3455,7 +3491,7 @@ if (!isOgCapture) {
               z: typeof chatMsg.z === "number" ? chatMsg.z : peerProx?.z,
             }
           : null;
-      appendChatMessage(chatMsg.name || "Miembro HQ", chatMsg.text, originPos);
+      appendChatMessage(chatMsg.name || "Miembro HUB", chatMsg.text, originPos);
     },
     onPeerLeave(id, msg) {
       // Keep disconnected teammates visible as translucent offline ghosts at their last position

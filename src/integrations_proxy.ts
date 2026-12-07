@@ -1088,7 +1088,7 @@ export async function publishGitHubFileCommit(
 
     let linearCommented = false;
     if (input.linearIssueId && SAFE_LINEAR_ID_RE.test(input.linearIssueId) && env.LINEAR_API_KEY) {
-      const commentBody = `Cambio publicado desde VAXUR HQ PC (${repo}@${branch}): \`${filePath}\`\n\n> ${message}${commitUrl ? `\n\nCommit: [${commitSha.slice(0, 7)}](${commitUrl})` : ""}`;
+      const commentBody = `Cambio publicado desde VAXUR HUB PC (${repo}@${branch}): \`${filePath}\`\n\n> ${message}${commitUrl ? `\n\nCommit: [${commitSha.slice(0, 7)}](${commitUrl})` : ""}`;
       const cRes = await addLinearIssueComment(env, input.linearIssueId, commentBody);
       linearCommented = cRes.ok;
     }
@@ -1096,7 +1096,7 @@ export async function publishGitHubFileCommit(
     let githubCommented = false;
     const ghIssueNum = Number(input.githubIssueNumber || 0);
     if (Number.isInteger(ghIssueNum) && ghIssueNum > 0 && env.GITHUB_TOKEN) {
-      const commentBody = `Cambio publicado desde VAXUR HQ PC (\`${branch}\`): \`${filePath}\`\n\n> ${message}${commitUrl ? `\n\nCommit: [${commitSha.slice(0, 7)}](${commitUrl})` : ""}`;
+      const commentBody = `Cambio publicado desde VAXUR HUB PC (\`${branch}\`): \`${filePath}\`\n\n> ${message}${commitUrl ? `\n\nCommit: [${commitSha.slice(0, 7)}](${commitUrl})` : ""}`;
       const cRes = await addGitHubIssueComment(env, repo, ghIssueNum, commentBody);
       githubCommented = cRes.ok;
     }

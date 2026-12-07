@@ -782,11 +782,11 @@ function createContributorSignboard(maxAniso = 4) {
       ctx.drawImage(logoImg, 134, 42, 44, 44);
       ctx.fillStyle = "#f2f7f5";
       ctx.font = "700 28px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText("VAXUR HQ", 282, 66);
+      ctx.fillText("VAXUR HUB", 282, 66);
     } else {
       ctx.fillStyle = "#f2f7f5";
       ctx.font = "700 30px 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif";
-      ctx.fillText("VAXUR HQ", 256, 66);
+      ctx.fillText("VAXUR HUB", 256, 66);
     }
 
     ctx.fillStyle = "#ffffff";
@@ -4274,7 +4274,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       name: spec.name,
       role: spec.role,
       location: "exterior",
-      activity: spec.activityLabel || "recorriendo el campus VAXUR HQ",
+      activity: spec.activityLabel || "recorriendo el campus VAXUR HUB",
       introBubbles: spec.introBubbles || [spec.greeting || "¡Hola!"],
       greeting: spec.greeting,
     };
@@ -4349,7 +4349,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     spawnCampusGuideNpc({
       id: "npc-campus-alejandro",
       name: "Alejandro",
-      role: "Guía de VAXUR HQ",
+      role: "Guía de VAXUR HUB",
       x: 5.8,
       z: 14.2,
       yaw: -0.32,
@@ -4366,7 +4366,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         bodyHeight: 1.03,
       },
       introBubbles: [
-        "¡Bienvenido a VAXUR HQ! Soy Alejandro, guía oficial de la plaza central.",
+        "¡Bienvenido a VAXUR HUB! Soy Alejandro, guía oficial de la plaza central.",
         "Alrededor de la fuente se reparten las cuatro sedes —Studio, AI, Innova y Numbers— junto a VAXUR Meet y las parcelas exteriores.",
         "Conozco bien cómo moverte por el campus y a quién acudir en cada división. ¿Tienes alguna duda o prefieres seguir explorando?",
       ],
@@ -4508,7 +4508,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         bodyHeight: 0.98,
       },
       introBubbles: [
-        "¡Hola! Soy Valeria, recorro las avenidas de VAXUR HQ ayudando a quienes exploran el campus.",
+        "¡Hola! Soy Valeria, recorro las avenidas de VAXUR HUB ayudando a quienes exploran el campus.",
         "Puedes entrar en cualquier edificio para usar sus salas de trabajo, reuniones y canales privados de chat y voz.",
         "Si necesitas orientación sobre nuestras divisiones o el portal vaxur.es, pregúntame lo que quieras.",
       ],
@@ -4678,7 +4678,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       },
       introBubbles: [
         "¡Qué tal! Soy Iván y recorro el gran anillo exterior del campus revisando los edificios y parcelas.",
-        "Desde aquí se aprecia todo el conjunto de VAXUR HQ: las cuatro sedes, VAXUR Meet y las zonas de expansión.",
+        "Desde aquí se aprecia todo el conjunto de VAXUR HUB: las cuatro sedes, VAXUR Meet y las zonas de expansión.",
         "Si tienes curiosidad por la arquitectura o el mapa del campus pregúntame lo que quieras.",
       ],
     });
@@ -4686,7 +4686,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
     spawnCampusGuideNpc({
       id: "npc-roam-elena",
       name: "Elena",
-      role: "Operaciones · VAXUR HQ",
+      role: "Operaciones · VAXUR HUB",
       x: -28.5,
       z: -28.5,
       yaw: 0.8,
@@ -4710,7 +4710,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
         bodyHeight: 0.99,
       },
       introBubbles: [
-        "¡Hola! Soy Elena, de Operaciones en VAXUR HQ. Me paso el día caminando entre edificios hablando con los equipos.",
+        "¡Hola! Soy Elena, de Operaciones en VAXUR HUB. Me paso el día caminando entre edificios hablando con los equipos.",
         "Me aseguro de que las salas, reuniones en VAXUR Meet y coordinación entre divisiones vayan como la seda.",
         "¿Buscas a alguien en concreto o quieres saber cómo organizamos el campus?",
       ],
@@ -5368,7 +5368,7 @@ export function createMeadowWorldEngine(canvas, callbacks = {}, options = {}) {
       z: CITY_SIGN_POS[1],
       data: {
         id: "__city_sign__",
-        name: "Vaxur Land Sign",
+        name: "Vaxur HUB Sign",
         description: `Timber town signboard displaying ${n} ${n === 1 ? "contribution" : "contributions"} (${total} total builds on the island).`,
         behavior: {
           statusLine: `${n} ${n === 1 ? "contribution" : "contributions"} · ${total} creations`,

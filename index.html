@@ -2,11 +2,11 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>VAXUR HQ</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>VAXUR HUB</title>
     <meta
       name="description"
-      content="VAXUR HQ — Campus corporativo interactivo 3D con VAXUR Studio, AI, Innova, Numbers y colaboración en tiempo real."
+      content="VAXUR HUB — Espacio de trabajo, salas conversacionales, tareas y campus interactivo 3D de VAXUR Studio, AI, Innova y Numbers."
     />
     <meta name="theme-color" content="#f5f5f7" />
 
@@ -19,26 +19,26 @@
 
     <!-- Open Graph / Apple Messages / WhatsApp / Discord -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="VAXUR HQ" />
+    <meta property="og:site_name" content="VAXUR HUB" />
     <meta property="og:locale" content="es_ES" />
-    <meta property="og:title" content="VAXUR HQ" />
+    <meta property="og:title" content="VAXUR HUB" />
     <meta
       property="og:description"
-      content="VAXUR HQ — Campus corporativo interactivo 3D con VAXUR Studio, AI, Innova, Numbers y colaboración en tiempo real."
+      content="VAXUR HUB — Espacio de trabajo, salas conversacionales, tareas y campus interactivo 3D de VAXUR Studio, AI, Innova y Numbers."
     />
 
     <!-- X / Twitter -->
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="VAXUR HQ" />
+    <meta name="twitter:title" content="VAXUR HUB" />
     <meta
       name="twitter:description"
-      content="VAXUR HQ — Campus corporativo interactivo 3D con VAXUR Studio, AI, Innova, Numbers y colaboración en tiempo real."
+      content="VAXUR HUB — Espacio de trabajo, salas conversacionales, tareas y campus interactivo 3D de VAXUR Studio, AI, Innova y Numbers."
     />
 
     <!-- Apple Web App -->
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-title" content="VAXUR HQ" />
+    <meta name="apple-mobile-web-app-title" content="VAXUR HUB" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -48,13 +48,13 @@
   </head>
   <body>
     <!-- Sunlit Corporate Campus 3D Canvas -->
-    <canvas id="world-canvas" aria-label="Campus corporativo interactivo 3D VAXUR HQ"></canvas>
+    <canvas id="world-canvas" aria-label="Campus corporativo interactivo 3D VAXUR HUB"></canvas>
 
     <!-- Frontend Zone Header Bar (visible when inside /studio, /ai, /innova, /numbers) -->
-    <div id="vaxur-zone-bar" class="vx-zone-bar" aria-label="Zona actual de VAXUR HQ" hidden></div>
+    <div id="vaxur-zone-bar" class="vx-zone-bar" aria-label="Zona actual de VAXUR HUB" hidden></div>
 
     <!-- Camera & Menu Toolbar (Desktop + Mobile: Unified Pan/Walk/Recentrar + Menú) -->
-    <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Controles de VAXUR HQ">
+    <div id="cam-controls" class="cam-controls" role="toolbar" aria-label="Controles de VAXUR HUB">
       <div class="cam-mode-group" role="group" aria-label="Controles de cámara">
         <button
           type="button"
@@ -75,7 +75,7 @@
           id="cam-walk-btn"
           class="cam-mode-btn"
           aria-pressed="false"
-          title="Walk en 3ª persona por VAXUR HQ"
+          title="Walk en 3ª persona por VAXUR HUB"
         >
           <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <circle cx="12" cy="4.5" r="2" />
@@ -102,22 +102,6 @@
           </svg>
           <span>Recentrar</span>
         </button>
-        <span class="cam-group-sep" aria-hidden="true"></span>
-        <button
-          type="button"
-          id="hud-hub-btn"
-          class="cam-mode-btn cam-hub-btn"
-          aria-label="Volver al Hub de VAXUR HQ"
-          title="Volver al Hub principal (Salas, Tareas, GitHub y Linear)"
-        >
-          <svg class="cam-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="3.5" y="3.5" width="7" height="7" rx="1" />
-            <rect x="13.5" y="3.5" width="7" height="7" rx="1" />
-            <rect x="3.5" y="13.5" width="7" height="7" rx="1" />
-            <rect x="13.5" y="13.5" width="7" height="7" rx="1" />
-          </svg>
-          <span>Hub</span>
-        </button>
       </div>
 
       <div id="hud-menu-wrap" class="hud-menu-wrap">
@@ -128,7 +112,7 @@
           aria-haspopup="menu"
           aria-expanded="false"
           aria-controls="hud-menu-dropdown"
-          aria-label="Abrir menú de VAXUR HQ"
+          aria-label="Abrir menú de VAXUR HUB"
           title="Menú: Hub, Perfil, Equipo y Administración"
         >
           <svg class="hud-hamburger-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true">
@@ -162,7 +146,7 @@
             id="avatar-btn"
             class="hud-menu-item cam-avatar-btn"
             role="menuitem"
-            aria-label="Abrir tu perfil de VAXUR HQ"
+            aria-label="Abrir tu perfil de VAXUR HUB"
             title="Abrir tu perfil y avatar"
           >
             <img id="profile-btn-img" class="profile-btn-img" alt="" hidden />
@@ -196,7 +180,7 @@
             id="admin-btn"
             class="hud-menu-item cam-admin-btn"
             role="menuitem"
-            aria-label="Abrir Panel de Administración VAXUR HQ"
+            aria-label="Abrir Panel de Administración VAXUR HUB"
             title="Panel de Administración (Users, Campus y Servidor)"
             hidden
           >
@@ -281,20 +265,20 @@
     </button>
 
     <!-- Static NPC Welcome & Quick Navigation Dialogue Card -->
-    <div id="vaxur-npc-dialog" class="vx-npc-dialog" role="dialog" aria-label="Guía de VAXUR HQ" hidden></div>
+    <div id="vaxur-npc-dialog" class="vx-npc-dialog" role="dialog" aria-label="Guía de VAXUR HUB" hidden></div>
 
-    <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR HQ"></dialog>
+    <dialog id="avatar-dialog" class="avatar-dialog" closedby="any" aria-label="Perfil de VAXUR HUB"></dialog>
 
     <div id="vaxur-station-modal" class="vx-station-modal" hidden></div>
 
-    <!-- VAXUR HQ Primary Web Hub (Initial Menu, Spaces/Forum, Tasks, GitHub, Linear) -->
-    <section id="vaxur-hub-shell" class="vx-hub-shell" aria-label="VAXUR HQ Hub" hidden></section>
+    <!-- VAXUR HUB Primary Web Hub (Initial Menu, Spaces/Forum, Tasks, GitHub, Linear) -->
+    <section id="vaxur-hub-shell" class="vx-hub-shell" aria-label="VAXUR HUB" hidden></section>
 
     <!-- Dedicated Non-Game Web Admin Panel (/admin, /admin/users, /admin/campus) -->
-    <section id="vaxur-admin-view" class="vx-admin-view" aria-label="Panel de Administración VAXUR HQ" hidden></section>
+    <section id="vaxur-admin-view" class="vx-admin-view" aria-label="Panel de Administración VAXUR HUB" hidden></section>
 
-    <!-- Estación Linear Orbital Hub (/linear · Worker/Admin Only) -->
-    <section id="vaxur-linear-station" class="vx-linear-view" aria-label="Estación Linear · VAXUR HQ" hidden></section>
+    <!-- Estación GitHub Orbital Hub (/github · Worker/Admin Only) -->
+    <section id="vaxur-linear-station" class="vx-linear-view" aria-label="Estación GitHub · VAXUR HUB" hidden></section>
 
     <!-- Discord-Style Interior Voice Dock (auto-appears inside VAXUR Studio / AI / Innova / Numbers) -->
     <aside id="vaxur-voice-dock" class="vx-voice-dock" aria-label="Sala de voz de oficina" hidden></aside>
@@ -308,7 +292,7 @@
     <!-- In-World / Office Live Chat Panel -->
     <section id="vaxur-chat-wrap" class="vx-chat-wrap" aria-label="Chat interno" hidden>
       <div class="vx-chat-head">
-        <span id="vx-chat-channel-label" class="vx-chat-channel">CHAT · VAXUR HQ</span>
+        <span id="vx-chat-channel-label" class="vx-chat-channel">CHAT · VAXUR HUB</span>
         <button type="button" id="vx-chat-toggle-btn" class="vx-chat-toggle" title="Minimizar / expandir chat" aria-label="Minimizar chat">–</button>
       </div>
       <div id="vx-chat-log" class="vx-chat-log" aria-live="polite"></div>

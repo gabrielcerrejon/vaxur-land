@@ -296,7 +296,7 @@ function makeReceptionDeskPlaque(code, accentHex = "#059669", widthM = 3.6, heig
 
   ctx.fillStyle = "#ffffff";
   ctx.font = "600 92px 'Space Grotesk', 'Inter', -apple-system, sans-serif";
-  ctx.fillText(String(code || "VAXUR HQ"), 102, 214);
+  ctx.fillText(String(code || "VAXUR HUB"), 102, 214);
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;

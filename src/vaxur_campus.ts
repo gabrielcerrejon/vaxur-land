@@ -100,7 +100,7 @@ export const VAXUR_PROJECT_PLOT_IDS = new Set(VAXUR_PROJECT_PLOTS.map((p) => p.i
 /**
  * Curated whitelist of prestigious technology, aerospace, science, architecture & culture landmarks
  * kept in the outer horizon ring. All cats, unicorns, Bigfoot, fast-food chains, and off-brand clutter
- * are removed from VAXUR LAND.
+ * are removed from VAXUR HUB.
  */
 export const VAXUR_CURATED_OUTER_IDS = new Set([
   // Technology, Cloud, AI & Aerospace
@@ -138,7 +138,7 @@ export const VAXUR_CURATED_OUTER_IDS = new Set([
 
 /**
  * Timestamp boundary separating legacy bundled seed builds (<= 2026-11-28)
- * from any fresh real-user creations built inside VAXUR LAND going forward.
+ * from any fresh real-user creations built inside VAXUR HUB going forward.
  */
 const VAXUR_USER_CREATION_EPOCH_MS = 1795800000000;
 
@@ -200,7 +200,7 @@ export function buildVaxurCentralFountainBlueprint(): VoxelBlueprint {
     {
       name: "Gran Fuente Esmeralda VAXUR",
       description:
-        "Fuente monumental de obsidiana con líquido esmeralda luminoso en el corazón de VAXUR LAND. Pulsa E o haz clic para abrir vaxur.es.",
+        "Fuente monumental de obsidiana con líquido esmeralda luminoso en el corazón de VAXUR HUB. Pulsa E o haz clic para abrir vaxur.es.",
       category: "prop",
       scaleClass: "colossal",
       palette: {
@@ -719,7 +719,7 @@ export function buildVaxurProjectPlotBlueprint(spec: VaxurProjectPlotSpec): Voxe
 }
 
 // ============================================================================
-// 7. VAXUR LAND ORCHESTRATOR: CLEANUP, CURATED OUTER RING & ZERO FAKE NPCs
+// 7. VAXUR HUB ORCHESTRATOR: CLEANUP, CURATED OUTER RING & ZERO FAKE NPCs
 // ============================================================================
 function round1(v: number): number {
   return Number(v.toFixed(1));
@@ -948,13 +948,13 @@ function needsBlueprintRefresh(cur: WorldCreation, spec: WorldCreation): boolean
 }
 
 /**
- * Idempotent VAXUR LAND transformation:
+ * Idempotent VAXUR HUB transformation:
  * 1. Upserts the Obsidian-Emerald Central Fountain, 4 Pillars, and 8 Illuminated Project Plots.
  * 2. Purges all silly/off-brand creations (cats, unicorns, Bigfoot, fast-food, etc.), keeping ONLY
  *    curated tech/science/culture outer landmarks and newly built user creations.
  * 3. Relocates any kept outer landmark inside `r < 101m` into clean outer plots (`r = 124..210m`).
  * 4. Builds clean central avenues, project promenade ring, outer tech ring, and obsidian lamps/benches.
- * 5. Removes ALL fake NPC villagers so ONLY real live connected visitors appear in VAXUR LAND.
+ * 5. Removes ALL fake NPC villagers so ONLY real live connected visitors appear in VAXUR HUB.
  */
 export function applyVaxurLandTransformation(state: {
   creations: WorldCreation[];

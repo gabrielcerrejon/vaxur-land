@@ -1,4 +1,4 @@
-// VAXUR LAND — Collaborative Workspace UI Controller:
+// VAXUR HUB — Collaborative Workspace UI Controller:
 //   1. Discord-Style Office Voice Dock (auto-joins when inside any of the 4 VAXUR offices)
 //   2. Friends & Live Online Directory Slide-Over Drawer (friend requests + what everyone is working on)
 //   3. Desk Task & Time Tracking Panel (GitHub API + Linear API + Cloud Firestore persistence)
@@ -573,7 +573,7 @@ export function createWorkspaceUI({
       bodyHtml =
         filteredDir.length > 0
           ? `<div class="vx-friends-section">
-              <div class="vx-friends-section-title">Todos en VAXUR HQ (${filteredDir.filter((p) => p.online).length} en línea)</div>
+              <div class="vx-friends-section-title">Todos en VAXUR HUB (${filteredDir.filter((p) => p.online).length} en línea)</div>
               ${filteredDir
                 .map((p) => {
                   const isMe = p.uid === myUid;

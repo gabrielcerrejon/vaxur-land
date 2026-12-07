@@ -1,4 +1,4 @@
-// VAXUR HQ — Primary Web Hub & Discord/Forum Workspace Portal
+// VAXUR HUB — Primary Web Hub & Discord/Forum Workspace Portal
 // Makes information, sections, conversational spaces, task control, GitHub, Linear,
 // voice rooms, and VAXUR Meet immediately accessible — with the 3D Virtual World as an extra mode.
 
@@ -715,7 +715,7 @@ export function createVaxurHubController({
       });
       if (created) {
         newTaskTitle = "";
-        showToast?.(`Tarea creada en ${sec?.name || "VAXUR HQ"}`, 2400);
+        showToast?.(`Tarea creada en ${sec?.name || "VAXUR HUB"}`, 2400);
       } else {
         showToast?.("No se pudo crear la tarea (revisa permisos de Firestore).", 3200);
       }
@@ -800,7 +800,7 @@ export function createVaxurHubController({
                 grouped
                   ? ""
                   : `<div class="vxh-msg-head">
-                      <span class="vxh-msg-author">${escapeHtml(m.fromHandle || "Miembro HQ")}</span>
+                      <span class="vxh-msg-author">${escapeHtml(m.fromHandle || "Miembro HUB")}</span>
                       <span class="vxh-msg-time">${escapeHtml(formatTimeHHMM(m.createdAtMs))}</span>
                     </div>`
               }
@@ -902,23 +902,15 @@ export function createVaxurHubController({
 
   function renderTopbarHtml() {
     const profile = getProfile?.();
-    const onlineCount = Math.max(1, Number(getOnlineCount?.()) || 1);
     const isAdmin = Boolean(isAdminFn?.());
-    const roleLabel = getRoleLabel?.() || "MIEMBRO";
 
     return `
       <header class="vxh-topbar">
         <div class="vxh-topbar-left">
-          <button type="button" class="vxh-brand-btn" data-hub-nav="home" title="Volver al menú inicial">
-            <span class="vxh-brand-mark" aria-hidden="true"></span>
-            <span class="vxh-brand-text">VAXUR <em>HQ</em></span>
+          <button type="button" class="vxh-brand-btn" data-hub-nav="home" title="VAXUR HUB · Inicio">
+            <img class="vxh-brand-logo" src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" />
+            <span class="vxh-brand-text">HUB</span>
           </button>
-          <button type="button" class="vxh-online-chip" data-hub-action="open-team" title="Ver equipo en línea">
-            <span class="vxh-live-dot"></span>
-            <strong data-hub-online-count>${onlineCount}</strong>
-            <span class="vxh-online-word">en línea</span>
-          </button>
-          <span class="vxh-role-pill">${escapeHtml(roleLabel)}</span>
         </div>
 
         ${
@@ -932,14 +924,6 @@ export function createVaxurHubController({
         }
 
         <div class="vxh-topbar-right">
-          ${
-            activeView !== "home"
-              ? `<button type="button" class="vxh-world-chip" data-hub-action="enter-world" title="Entrar al mundo virtual 3D">
-                  ${ICONS.world}
-                  <span>Mundo 3D</span>
-                </button>`
-              : ""
-          }
           <div class="vxh-mini-dock" role="group" aria-label="Accesos directos">
             <button type="button" class="vxh-mini-btn ${activeView === "github" ? "is-active" : ""}" data-hub-nav="github" title="GitHub · Repositorios, Issues y Commits" aria-label="GitHub">
               ${ICONS.github}
@@ -964,111 +948,64 @@ export function createVaxurHubController({
     `;
   }
 
-  // ── VIEW 1: MENÚ INICIAL (HOME) ────────────────────────────────────────────
+  // ── VIEW 1: MENÚ INICIAL (VIDEO-GAME START SCREEN) ─────────────────────────
   function renderHomeViewHtml() {
     const profile = getProfile?.();
     const firstName = (profile?.appearance?.name || profile?.displayName || "Equipo").split(/\s+/)[0];
     const onlineCount = Math.max(1, Number(getOnlineCount?.()) || 1);
     const allTasks = buildUnifiedTasks();
     const pendingTasks = allTasks.filter((t) => t.isPending).length;
-    const isAdmin = Boolean(isAdminFn?.());
-    const dir = getDirectoryProfiles?.() || [];
-
-    const countInRoom = (roomId) => dir.filter((p) => p.online && p.currentRoomId === roomId).length;
 
     return `
       <main class="vxh-home">
         <div class="vxh-home-center">
           <div class="vxh-home-intro">
-            <span class="vxh-kicker">VAXUR HQ · HUB CENTRAL</span>
             <h1 class="vxh-home-title">Hola, ${escapeHtml(firstName)}</h1>
             <p class="vxh-home-sub">
-              <span><strong data-hub-online-count>${onlineCount}</strong> en línea</span>
+              <button type="button" class="vxh-sub-stat-btn" data-hub-action="open-team">
+                <span class="vxh-live-dot"></span>
+                <span><strong data-hub-online-count>${onlineCount}</strong> en línea</span>
+              </button>
               <span class="vxh-dot-sep">·</span>
               <span><strong>${pendingTasks}</strong> ${pendingTasks === 1 ? "tarea pendiente" : "tareas pendientes"}</span>
-              <span class="vxh-dot-sep">·</span>
-              <span><strong>${CAMPUS_SECTIONS.length + 1}</strong> espacios activos</span>
             </p>
           </div>
 
           ${renderTimerBarHtml()}
 
-          <div class="vxh-home-grid">
-            <button type="button" class="vxh-primary-card is-world" data-hub-action="enter-world">
-              <div class="vxh-card-top">
+          <div class="vxh-game-menu" role="menu" aria-label="Menú principal de VAXUR HUB">
+            <button type="button" class="vxh-game-item is-world" role="menuitem" data-hub-action="enter-world">
+              <div class="vxh-game-item-head">
                 <span class="vxh-card-icon">${ICONS.world}</span>
-                <span class="vxh-card-tag">EXTRA · 3D</span>
+                <span class="vxh-game-arrow">${ICONS.arrowRight}</span>
               </div>
-              <div class="vxh-card-body">
+              <div class="vxh-game-item-main">
                 <h2>Entrar al mundo</h2>
-                <p>Campus virtual 3D interactivo, oficinas explorables y presencia espacial.</p>
-              </div>
-              <div class="vxh-card-foot">
-                <span>Abrir campus 3D</span>
-                ${ICONS.arrowRight}
+                <span class="vxh-game-action">Abrir campus 3D</span>
               </div>
             </button>
 
-            <div class="vxh-primary-card is-spaces" role="button" tabindex="0" data-hub-nav="spaces">
-              <div class="vxh-card-top">
+            <button type="button" class="vxh-game-item is-spaces" role="menuitem" data-hub-nav="spaces">
+              <div class="vxh-game-item-head">
                 <span class="vxh-card-icon">${ICONS.spaces}</span>
                 <span class="vxh-card-tag">FORO · CHAT · VOZ</span>
               </div>
-              <div class="vxh-card-body">
+              <div class="vxh-game-item-main">
                 <h2>Salas de trabajo</h2>
-                <p>Todas las secciones, canales conversacionales, salas de voz y VAXUR Meet sin entrar al 3D.</p>
+                <span class="vxh-game-action">Explorar espacios ${ICONS.arrowRight}</span>
               </div>
-              <div class="vxh-card-chips" data-stop-card-nav="1">
-                <button type="button" class="vxh-space-pill" data-hub-open-space="global"># general</button>
-                ${CAMPUS_SECTIONS.map((s) => {
-                  const n = countInRoom(s.id);
-                  return `<button type="button" class="vxh-space-pill" data-hub-open-space="${escapeHtml(s.id)}">${escapeHtml(s.shortName)}${n > 0 ? ` <em>${n}</em>` : ""}</button>`;
-                }).join("")}
-                <button type="button" class="vxh-space-pill" data-hub-open-space="meet">Meet${openMeetingRooms.length ? ` <em>${openMeetingRooms.length}</em>` : ""}</button>
-              </div>
-              <div class="vxh-card-foot">
-                <span>Explorar espacios</span>
-                ${ICONS.arrowRight}
-              </div>
-            </div>
+            </button>
 
-            <button type="button" class="vxh-primary-card is-tasks" data-hub-nav="tasks">
-              <div class="vxh-card-top">
+            <button type="button" class="vxh-game-item is-tasks" role="menuitem" data-hub-nav="tasks">
+              <div class="vxh-game-item-head">
                 <span class="vxh-card-icon">${ICONS.tasks}</span>
                 <span class="vxh-card-tag">${pendingTasks} PENDIENTES</span>
               </div>
-              <div class="vxh-card-body">
+              <div class="vxh-game-item-main">
                 <h2>Mis tareas</h2>
-                <p>Control unificado de tareas de oficinas, issues de GitHub, Linear y cronómetro de foco.</p>
-              </div>
-              <div class="vxh-card-foot">
-                <span>Gestionar tareas</span>
-                ${ICONS.arrowRight}
+                <span class="vxh-game-action">Gestionar tareas ${ICONS.arrowRight}</span>
               </div>
             </button>
-          </div>
-
-          <div class="vxh-home-shortcuts" aria-label="Accesos directos rápidos">
-            <button type="button" class="vxh-shortcut-pill" data-hub-nav="github">
-              <span class="vxh-shortcut-ico">${ICONS.github}</span>
-              <span>GitHub</span>
-            </button>
-            <button type="button" class="vxh-shortcut-pill" data-hub-nav="linear">
-              <span class="vxh-shortcut-ico">${ICONS.linear}</span>
-              <span>Linear</span>
-            </button>
-            <button type="button" class="vxh-shortcut-pill" data-hub-action="open-profile">
-              <span class="vxh-shortcut-avatar">${renderProfileAvatarHtml(profile, "is-sm")}</span>
-              <span>Perfil</span>
-            </button>
-            ${
-              isAdmin
-                ? `<button type="button" class="vxh-shortcut-pill" data-hub-action="open-admin">
-                    <span class="vxh-shortcut-ico">${ICONS.admin}</span>
-                    <span>Admin</span>
-                  </button>`
-                : ""
-            }
           </div>
         </div>
       </main>
@@ -1085,8 +1022,20 @@ export function createVaxurHubController({
     return `
       <aside class="vxh-rail ${mobileDrawerOpen ? "is-open" : ""}" aria-label="Espacios y canales">
         <div class="vxh-rail-mobile-head">
-          <span>ESPACIOS VAXUR HQ</span>
+          <span>ESPACIOS VAXUR HUB</span>
           <button type="button" class="vxh-icon-btn" data-hub-action="close-drawer" aria-label="Cerrar canales">×</button>
+        </div>
+
+        <div class="vxh-rail-group vxh-rail-mobile-nav">
+          <div class="vxh-rail-label">MENÚ</div>
+          <button type="button" class="vxh-channel-btn" data-hub-nav="home">
+            <span class="vxh-ch-prefix">←</span>
+            <span class="vxh-ch-name">Inicio</span>
+          </button>
+          <button type="button" class="vxh-channel-btn" data-hub-nav="tasks">
+            <span class="vxh-ch-ico">${ICONS.tasks}</span>
+            <span class="vxh-ch-name">Mis tareas</span>
+          </button>
         </div>
 
         <div class="vxh-rail-group">
@@ -1140,7 +1089,7 @@ export function createVaxurHubController({
                 ? onlineMembers
                     .slice(0, 12)
                     .map((m) => {
-                      const roomLabel = m.currentRoomId ? OFFICE_LABELS[m.currentRoomId]?.replace("VAXUR ", "") || "" : "HQ";
+                      const roomLabel = m.currentRoomId ? OFFICE_LABELS[m.currentRoomId]?.replace("VAXUR ", "") || "" : "HUB";
                       const isSelf = m.uid === myUid;
                       return `
                         <button type="button" class="vxh-member-row" ${isSelf ? "disabled" : `data-hub-dm-uid="${escapeHtml(m.uid)}" data-hub-dm-name="${escapeHtml(m.handle || m.displayName || "Miembro")}"`}>
@@ -1165,7 +1114,7 @@ export function createVaxurHubController({
       return `
         <div class="vxh-space-scroll">
           <div class="vxh-info-hero">
-            <span class="vxh-kicker">ESQUEMA COMPLETO · VAXUR HQ</span>
+            <span class="vxh-kicker">ESQUEMA COMPLETO · VAXUR HUB</span>
             <h3>Mapa de secciones y salas de trabajo</h3>
             <p>Accede a la información, foros, pupitres, tareas y llamadas de cada sede directamente desde aquí o salta al mundo 3D cuando quieras.</p>
           </div>
@@ -1335,7 +1284,7 @@ export function createVaxurHubController({
                           <span class="vxh-person-avatar">${escapeHtml((m.handle || m.displayName || "V").slice(0, 1).toUpperCase())}</span>
                           <div>
                             <div class="vxh-person-name">
-                              ${escapeHtml(m.handle || m.displayName || "Miembro HQ")}
+                              ${escapeHtml(m.handle || m.displayName || "Miembro HUB")}
                               ${isSelf ? "<span class=\"vxh-tag\">Tú</span>" : ""}
                               <span class="vxh-status-badge ${m.online ? "is-on" : ""}">${m.online ? "En línea" : "Offline"}</span>
                             </div>
@@ -1438,7 +1387,7 @@ export function createVaxurHubController({
 
     const title = isGlobal ? "# general" : isMeet ? "VAXUR Meet" : `${meta?.num || ""} · ${sec?.name || "Sala"}`;
     const subtitle = isGlobal
-      ? "Foro abierto y conversación general de todo VAXUR HQ"
+      ? "Foro abierto y conversación general de todo VAXUR HUB"
       : isMeet
         ? "Salas de videollamada, permisos y enlace directo"
         : meta?.headline || sec?.subtitle || "";
@@ -1487,12 +1436,7 @@ export function createVaxurHubController({
         <section class="vxh-space-main" aria-label="Sala de trabajo activa">
           <div class="vxh-mobile-channel-strip">
             <button type="button" class="vxh-strip-pill is-menu" data-hub-action="toggle-drawer">${ICONS.channels} <span>Espacios</span></button>
-            <button type="button" class="vxh-strip-pill ${activeSpaceId === "global" ? "is-active" : ""}" data-hub-select-space="global"># general</button>
-            ${CAMPUS_SECTIONS.map(
-              (s) =>
-                `<button type="button" class="vxh-strip-pill ${activeSpaceId === s.id ? "is-active" : ""}" data-hub-select-space="${escapeHtml(s.id)}">${escapeHtml(s.shortName)}</button>`,
-            ).join("")}
-            <button type="button" class="vxh-strip-pill ${activeSpaceId === "meet" ? "is-active" : ""}" data-hub-select-space="meet">Meet</button>
+            <button type="button" class="vxh-strip-pill is-back" data-hub-nav="home">← Inicio</button>
           </div>
 
           <header class="vxh-space-head">
@@ -1722,7 +1666,7 @@ export function createVaxurHubController({
               name="title"
               maxlength="140"
               class="vxh-input"
-              placeholder="Nueva tarea rápida en VAXUR HQ…"
+              placeholder="Nueva tarea rápida en VAXUR HUB…"
               value="${escapeHtml(newTaskTitle)}"
               required
             />
@@ -2030,7 +1974,7 @@ export function createVaxurHubController({
     } else if (lin && !lin.configured) {
       contentHtml = `
         <div class="vxh-empty-box is-notice">
-          <strong>Conecta Linear al servidor de VAXUR HQ</strong>
+          <strong>Conecta Linear al servidor de VAXUR HUB</strong>
           <p>${escapeHtml(lin.error || "Configura LINEAR_API_KEY en el servidor para ver y actualizar tus issues, ciclos y proyectos de Linear directamente desde aquí.")}</p>
           <a class="vxh-btn vxh-btn-solid-sm" href="https://linear.app" target="_blank" rel="noopener noreferrer">Abrir Linear.app ↗</a>
         </div>
@@ -2316,7 +2260,7 @@ export function createVaxurHubController({
     const dmBtn = target.closest("[data-hub-dm-uid]");
     if (dmBtn) {
       const uid = dmBtn.dataset.hubDmUid;
-      const name = dmBtn.dataset.hubDmName || "Miembro HQ";
+      const name = dmBtn.dataset.hubDmName || "Miembro HUB";
       if (uid) onOpenDirectChat?.(uid, name);
       return;
     }

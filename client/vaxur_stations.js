@@ -1,4 +1,4 @@
-// VAXUR LAND — Interactive Station Console Controller for the 4 Central Pillars:
+// VAXUR HUB — Interactive Station Console Controller for the 4 Central Pillars:
 //   - Vaxur Studio  (01 Presencia, 02 Conversión, 03 Fidelización, 04 Optimización)
 //   - Vaxur AI      (Arquitectura Neural, Entrenamiento & Escala, Razonamiento Multimodal)
 //   - Vaxur Innova  (Física de Ondas, Matemáticas & Geometría IA, Acelerador Cuántico)
@@ -596,7 +596,7 @@ export function createVaxurStationController({
           <div class="vx-station-head">
             <div class="vx-kicker">Vaxur AI · Núcleo del Modelo</div>
             <h2 class="vx-title">Desarrollo de Inteligencia Artificial de Alta Capacidad</h2>
-            <p class="vx-lead">Configura la arquitectura del modelo central de VAXUR HQ y envía un pulso de cómputo al núcleo tensorial de la sala.</p>
+            <p class="vx-lead">Configura la arquitectura del modelo central de VAXUR HUB y envía un pulso de cómputo al núcleo tensorial de la sala.</p>
           </div>
 
           <div class="vx-split">
@@ -941,7 +941,7 @@ export function createVaxurStationController({
             <div class="vx-kicker">Innovación · Desarrollo · Futuro</div>
             <h2 class="vx-portal-headline">Cuatro divisiones. <em>Un solo objetivo.</em></h2>
             <p class="vx-lead">
-              Has activado la Gran Fuente Corporativa en el corazón de VAXUR HQ. Accede directamente a <strong>vaxur.es</strong> o explora cualquiera de los cuatro pilares del campus.
+              Has activado la Gran Fuente Corporativa en el corazón de VAXUR HUB. Accede directamente a <strong>vaxur.es</strong> o explora cualquiera de los cuatro pilares del campus.
             </p>
             <div class="vx-action-row">
               <a
@@ -1042,7 +1042,7 @@ export function createVaxurStationController({
           <div class="vx-choice-head">
             <div class="vx-kicker">Parcela reservada</div>
             <h2 class="vx-title">${title}</h2>
-            <p class="vx-lead">Espacio reservado para futuras incorporaciones de VAXUR HQ.</p>
+            <p class="vx-lead">Espacio reservado para futuras incorporaciones de VAXUR HUB.</p>
           </div>
         </div>
       </div>

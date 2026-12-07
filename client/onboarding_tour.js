@@ -1,4 +1,4 @@
-// VAXUR LAND — Clean Apple SF White Login Gate, Dynamic Minimalist Onboarding,
+// VAXUR HUB — Clean Apple SF White Login Gate, Dynamic Minimalist Onboarding,
 // Live 3D Avatar Configurator, and Interactive 7-Step Planet Guided Tutorial.
 
 import * as THREE from "three";
@@ -35,7 +35,7 @@ const DIVISION_CARDS = [
   },
   {
     id: "Explorer",
-    title: "VAXUR HQ · General",
+    title: "VAXUR HUB · General",
     desc: "Dirección, operaciones, soporte y equipo transversal",
   },
 ];
@@ -51,7 +51,7 @@ const TOUR_STEPS = [
   {
     id: "planet",
     kicker: "CAMPUS",
-    title: "VAXUR HQ en vivo",
+    title: "VAXUR HUB en vivo",
     body: "Explora el campus 3D en tiempo real. Toca la fuente central para abrir vaxur.es.",
     focus: { creationId: "c-vaxur-central-fountain", zoom: 1.12 },
   },
@@ -602,7 +602,7 @@ export function createOnboardingAndTourController({
     if (prevBtn) prevBtn.disabled = savingProfile;
     if (enterBtn) {
       enterBtn.disabled = savingProfile;
-      enterBtn.textContent = savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HQ →";
+      enterBtn.textContent = savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HUB →";
     }
   }
 
@@ -623,7 +623,7 @@ export function createOnboardingAndTourController({
         <div class="vx-ob-step-head">
           <div class="vx-ob-kicker">Paso 1 de 2 · Identidad</div>
           <h1 class="vx-ob-title" id="vx-ob-greeting">${escapeHtml(firstGreeting)}</h1>
-          <p class="vx-ob-sub">Así te verán los demás miembros del equipo sobre tu avatar y en el directorio de VAXUR HQ.</p>
+          <p class="vx-ob-sub">Así te verán los demás miembros del equipo sobre tu avatar y en el directorio de VAXUR HUB.</p>
         </div>
         <div class="vx-ob-fields">
           <label class="vx-ob-field">
@@ -787,7 +787,7 @@ export function createOnboardingAndTourController({
       footerHtml = `
         <button type="button" class="vx-ob-btn" data-ob-action="prev" ${savingProfile ? "disabled" : ""}>← Anterior</button>
         <button type="button" class="vx-ob-btn is-primary" data-ob-action="enter-earth" ${savingProfile ? "disabled" : ""}>
-          ${savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HQ →"}
+          ${savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HUB →"}
         </button>
       `;
     }
@@ -1063,7 +1063,7 @@ export function createOnboardingAndTourController({
       : "";
 
     tourEl.innerHTML = `
-      <div class="vx-tour-hud" role="dialog" aria-label="Guía rápida de VAXUR HQ">
+      <div class="vx-tour-hud" role="dialog" aria-label="Guía rápida de VAXUR HUB">
         <div class="vx-tour-top">
           <span class="vx-tour-kicker">Paso ${tourStep + 1} de ${TOUR_STEPS.length}</span>
           <button type="button" class="vx-tour-skip" data-tour-action="skip">Saltar</button>
