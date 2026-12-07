@@ -24,7 +24,7 @@ import type {
   VoiceSignalKind,
 } from "./types";
 
-const MP_MAX_WS_BYTES = 16_384;
+const MP_MAX_WS_BYTES = 32_768;
 const MP_STALE_TIMEOUT_MS = 120_000;
 const MP_HTTP_SESSION_TTL_MS = 35_000;
 const MP_POSE_WINDOW_MS = 1_000;
@@ -445,6 +445,7 @@ export class MultiplayerHub {
         lastSeenAt: now,
         name: "",
         appearance: { ...DEFAULT_MP_APPEARANCE },
+        voiceRoom: null,
         ...DEFAULT_MP_POSE,
       },
       windowStartMs: now,
@@ -503,7 +504,7 @@ export class MultiplayerHub {
     for (const peer of this.sessions.values()) {
       if (peer.sessionId === excludeSessionId) continue;
       if (!peer.state.joined) continue;
-      if (peer.state.room !== roomId) continue;
+      if (peer.state.room !== roomId && peer.state.voiceRoom !== roomId) continue;
       this.deliverToSession(peer, payload);
     }
   }
@@ -512,7 +513,7 @@ export class MultiplayerHub {
     if (!roomId || !targetPlayerId) return null;
     for (const peer of this.sessions.values()) {
       if (!peer.state.joined) continue;
-      if (peer.state.room !== roomId) continue;
+      if (peer.state.room !== roomId && peer.state.voiceRoom !== roomId) continue;
       if (peer.state.id === targetPlayerId) return peer;
     }
     return null;
@@ -611,31 +612,50 @@ export class MultiplayerHub {
     if (t === "voice_signal") {
       if (!session.state.joined) return;
       const reqRoom = sanitizeMpOptionalId(rawEvent.room, MP_ROOM_ID_RE, null);
-      const activeRoom = session.state.room;
-      if (!reqRoom || !activeRoom || reqRoom !== activeRoom) return;
+      if (!reqRoom) return;
       if (
         typeof rawEvent.kind !== "string" ||
         !MP_VALID_VOICE_SIGNALS.has(rawEvent.kind as VoiceSignalKind)
       ) {
         return;
       }
-      session.state.lastSeenAt = now;
       const kind = rawEvent.kind as VoiceSignalKind;
+      if (kind === "voice_join") {
+        const prevVoice = session.state.voiceRoom;
+        if (prevVoice && prevVoice !== reqRoom) {
+          this.broadcastToRoomExcept(prevVoice, session.sessionId, {
+            type: "mp_voice_signal",
+            from: session.state.id,
+            fromName: session.state.name,
+            room: prevVoice,
+            kind: "voice_leave",
+          });
+        }
+        session.state.voiceRoom = reqRoom;
+      } else if (kind === "voice_leave") {
+        if (session.state.voiceRoom === reqRoom) {
+          session.state.voiceRoom = null;
+          session.state.voiceScreenSharing = false;
+        }
+      } else if (session.state.voiceRoom !== reqRoom && session.state.room !== reqRoom) {
+        session.state.voiceRoom = reqRoom;
+      }
+      session.state.lastSeenAt = now;
       const msg: MultiplayerServerMessage = {
         type: "mp_voice_signal",
         from: session.state.id,
         fromName: session.state.name,
-        room: activeRoom,
+        room: reqRoom,
         kind,
         ...(rawEvent.payload !== undefined ? { payload: rawEvent.payload } : {}),
       };
       if (typeof rawEvent.to === "string" && rawEvent.to.trim()) {
-        const target = this.findPeerInRoom(activeRoom, rawEvent.to.trim().slice(0, 32));
+        const target = this.findPeerInRoom(reqRoom, rawEvent.to.trim().slice(0, 32));
         if (target && target.sessionId !== session.sessionId) {
           this.deliverToSession(target, msg);
         }
       } else if (kind === "voice_join" || kind === "voice_leave") {
-        this.broadcastToRoomExcept(activeRoom, session.sessionId, msg);
+        this.broadcastToRoomExcept(reqRoom, session.sessionId, msg);
       }
       return;
     }
@@ -643,17 +663,24 @@ export class MultiplayerHub {
     if (t === "voice_state") {
       if (!session.state.joined) return;
       const reqRoom = sanitizeMpOptionalId(rawEvent.room, MP_ROOM_ID_RE, null);
-      const activeRoom = session.state.room;
-      if (!reqRoom || !activeRoom || reqRoom !== activeRoom) return;
+      if (!reqRoom) return;
+      if (session.state.voiceRoom !== reqRoom && session.state.room !== reqRoom) {
+        session.state.voiceRoom = reqRoom;
+      }
       session.state.lastSeenAt = now;
-      this.broadcastToRoomExcept(activeRoom, session.sessionId, {
+      session.state.voiceMuted = Boolean(rawEvent.muted);
+      session.state.voiceDeafened = Boolean(rawEvent.deafened);
+      session.state.voiceSpeaking = Boolean(rawEvent.speaking);
+      session.state.voiceScreenSharing = Boolean(rawEvent.screenSharing);
+      this.broadcastToRoomExcept(reqRoom, session.sessionId, {
         type: "mp_voice_state",
         id: session.state.id,
         name: session.state.name,
-        room: activeRoom,
+        room: reqRoom,
         muted: Boolean(rawEvent.muted),
         deafened: Boolean(rawEvent.deafened),
         speaking: Boolean(rawEvent.speaking),
+        screenSharing: Boolean(rawEvent.screenSharing),
       });
       return;
     }
@@ -766,12 +793,15 @@ export class MultiplayerHub {
     }
 
     if (session.state.joined) {
-      if (session.state.room) {
-        this.broadcastToRoomExcept(session.state.room, sessionId, {
+      const leaveRooms = new Set<string>();
+      if (session.state.room) leaveRooms.add(session.state.room);
+      if (session.state.voiceRoom) leaveRooms.add(session.state.voiceRoom);
+      for (const roomId of leaveRooms) {
+        this.broadcastToRoomExcept(roomId, sessionId, {
           type: "mp_voice_signal",
           from: session.state.id,
           fromName: session.state.name,
-          room: session.state.room,
+          room: roomId,
           kind: "voice_leave",
         });
       }

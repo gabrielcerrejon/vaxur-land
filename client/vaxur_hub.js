@@ -40,6 +40,12 @@ const ICONS = Object.freeze({
   send: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>`,
   arrowRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>`,
   refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+  volume: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>`,
+  screen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><path d="m9 10 3-3 3 3"/><line x1="12" y1="7" x2="12" y2="13"/></svg>`,
+  screenOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><line x1="3" y1="3" x2="21" y2="21"/></svg>`,
+  fullscreen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>`,
+  phoneOff: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/><line x1="22" y1="2" x2="2" y2="22"/></svg>`,
+  chatPanel: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>`,
 });
 
 function escapeHtml(value) {
@@ -115,6 +121,7 @@ export function createVaxurHubController({
   getCampusConfigs,
   getGitHubOverview,
   refreshGitHubOverview,
+  getVoiceRoomPeers,
   voiceManager,
   onEnterWorld,
   onOpenProfile,
@@ -143,8 +150,11 @@ export function createVaxurHubController({
   let openState = false;
   let activeView = "home"; // "home" | "spaces" | "tasks" | "github" | "linear"
   let activeSpaceId = "global"; // "global" | "c-vaxur-studio" | "c-vaxur-ai" | "c-vaxur-innova" | "c-vaxur-numbers" | "meet"
-  let activeSpaceTab = "chat"; // "chat" | "info" | "tasks" | "members"
+  let activeSpaceTab = "chat"; // "chat" | "voice" | "info" | "tasks" | "members"
   let mobileDrawerOpen = false;
+  let voiceSideChatOpen = typeof window === "undefined" ? true : window.innerWidth >= 1024;
+  let selectedScreenPeerId = "";
+  let lastScreenStageSig = "";
 
   // Task center filters & creation draft
   let taskSourceFilter = "all"; // "all" | "firestore" | "github" | "linear"
@@ -183,7 +193,7 @@ export function createVaxurHubController({
   let unsubOpenMeetings = null;
   let openMeetingRooms = [];
   let mySessions = [];
-  let voiceSnapshot = null;
+  let voiceSnapshot = voiceManager?.getSnapshot?.() || null;
 
   // Active Focus Timer (works directly from Hub without needing a 3D desk!)
   let activeTimerTask = null; // { id, externalKey, title, source, officeId }
@@ -764,7 +774,7 @@ export function createVaxurHubController({
     }
   }
 
-  // ── Surgical DOM Patchers (Never Disrupt Active Input Focus!) ──────────────
+  // ── Surgical DOM Patchers (Never Disrupt Active Input Focus or Live Video!) ─
   let softRefreshScheduled = false;
   function scheduleSoftRefresh() {
     if (!openState || softRefreshScheduled) return;
@@ -777,9 +787,14 @@ export function createVaxurHubController({
         active &&
         rootEl.contains(active) &&
         (active.tagName === "INPUT" || active.tagName === "TEXTAREA" || active.tagName === "SELECT");
-      if (isTypingInsideHub) {
+      const hasActiveScreenVideo = Boolean(
+        activeView === "spaces" &&
+          activeSpaceTab === "voice" &&
+          rootEl.querySelector("[data-hub-screen-video]"),
+      );
+      if (isTypingInsideHub || hasActiveScreenVideo) {
         patchOnlineIndicatorsOnly();
-        patchVoiceControlsOnly();
+        patchVoiceUiSurgically();
         patchTimerBarOnly();
         patchChatLogOnly();
         return;
@@ -795,7 +810,7 @@ export function createVaxurHubController({
       return `
         <div class="vxh-chat-empty">
           <strong>Inicio de ${escapeHtml(label)}</strong>
-          <p>Este canal está sincronizado en tiempo real con el mundo 3D y con todo el equipo. Escribe el primer mensaje.</p>
+          <p>Zona escrita sincronizada en tiempo real con el equipo y el mundo 3D. Escribe el primer mensaje.</p>
         </div>
       `;
     }
@@ -833,50 +848,691 @@ export function createVaxurHubController({
   }
 
   function patchChatLogOnly() {
-    const logEl = rootEl.querySelector("[data-hub-chat-log]");
-    if (!logEl) return;
-    const wasNearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 90;
-    logEl.innerHTML = renderChatLogInnerHtml();
-    if (wasNearBottom) {
-      logEl.scrollTop = logEl.scrollHeight;
+    const logs = rootEl.querySelectorAll("[data-hub-chat-log]");
+    if (!logs.length) return;
+    const html = renderChatLogInnerHtml();
+    for (const logEl of logs) {
+      const wasNearBottom = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 90;
+      logEl.innerHTML = html;
+      if (wasNearBottom) {
+        logEl.scrollTop = logEl.scrollHeight;
+      }
     }
+  }
+
+  // ── Voice Channel Live Presence, Screen Share Stage & Discord-Style Controls ─
+  function getVoiceParticipantsForOffice(officeId) {
+    if (!OFFICE_IDS.includes(officeId)) return [];
+    const dir = getDirectoryProfiles?.() || [];
+    const profile = getProfile?.();
+    const dirByUid = new Map();
+    const dirByName = new Map();
+    for (const m of dir) {
+      if (m?.uid) dirByUid.set(m.uid, m);
+      const n = String(m?.handle || m?.displayName || "").trim().toLowerCase();
+      if (n) dirByName.set(n, m);
+    }
+
+    const byKey = new Map();
+    const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === officeId);
+
+    // 1) Active WebRTC voice snapshot (highest real-time fidelity when connected to this room)
+    if (isConnectedHere && Array.isArray(voiceSnapshot?.participants)) {
+      for (const p of voiceSnapshot.participants) {
+        const key = p.isSelf ? myUid || p.id || "self" : p.id || p.name;
+        const dirMatch = p.isSelf
+          ? profile
+          : dirByUid.get(p.id) || dirByName.get(String(p.name || "").trim().toLowerCase()) || null;
+        byKey.set(key, {
+          id: p.id || key,
+          uid: p.isSelf ? myUid || p.id : dirMatch?.uid || p.id,
+          name: p.name || dirMatch?.handle || dirMatch?.displayName || (p.isSelf ? "Tú" : "Miembro VAXUR"),
+          division: dirMatch?.division || "VAXUR",
+          photoURL: dirMatch?.photoURL || "",
+          isSelf: Boolean(p.isSelf),
+          muted: Boolean(p.muted),
+          deafened: Boolean(p.deafened),
+          speaking: Boolean(p.speaking) && !p.muted,
+          screenSharing: Boolean(p.screenSharing),
+          inWebRtc: true,
+        });
+      }
+    }
+
+    // 2) Live multiplayer presence peers in this room (Firestore livePresence / WS peers)
+    const livePeers = getVoiceRoomPeers?.(officeId) || [];
+    for (const lp of livePeers) {
+      const uid = lp.uid || lp.id;
+      if (!uid || (myUid && uid === myUid)) continue;
+      if (byKey.has(uid)) {
+        const cur = byKey.get(uid);
+        cur.muted = cur.muted || Boolean(lp.muted);
+        cur.deafened = cur.deafened || Boolean(lp.deafened);
+        cur.speaking = cur.speaking || (Boolean(lp.speaking) && !lp.muted);
+        continue;
+      }
+      const dirMatch = dirByUid.get(uid) || dirByName.get(String(lp.name || "").trim().toLowerCase()) || null;
+      byKey.set(uid, {
+        id: lp.id || uid,
+        uid,
+        name: lp.name || dirMatch?.handle || "Miembro VAXUR",
+        division: lp.division || dirMatch?.division || "VAXUR",
+        photoURL: dirMatch?.photoURL || "",
+        isSelf: false,
+        muted: Boolean(lp.muted),
+        deafened: Boolean(lp.deafened),
+        speaking: Boolean(lp.speaking) && !lp.muted,
+        screenSharing: String(dirMatch?.currentDeskId || "").endsWith(":screen"),
+        inWebRtc: false,
+      });
+    }
+
+    // 3) Online directory members currently in this office or Hub voice channel
+    const voicePrefix = `voice:${officeId}`;
+    for (const m of dir) {
+      if (!m?.online || !m?.uid) continue;
+      const deskId = String(m.currentDeskId || "");
+      const inVoiceOrOffice = m.currentRoomId === officeId || deskId.startsWith(voicePrefix);
+      if (!inVoiceOrOffice) continue;
+      const isSelfRow = Boolean(myUid && m.uid === myUid);
+      if (isSelfRow && !isConnectedHere) continue;
+      if (byKey.has(m.uid)) {
+        const cur = byKey.get(m.uid);
+        if (!cur.photoURL && m.photoURL) cur.photoURL = m.photoURL;
+        if (deskId.endsWith(":screen")) cur.screenSharing = true;
+        continue;
+      }
+      byKey.set(m.uid, {
+        id: m.uid,
+        uid: m.uid,
+        name: m.handle || m.displayName || "Miembro VAXUR",
+        division: m.division || "VAXUR",
+        photoURL: m.photoURL || "",
+        isSelf: isSelfRow,
+        muted: false,
+        deafened: false,
+        speaking: false,
+        screenSharing: deskId.endsWith(":screen"),
+        inWebRtc: false,
+      });
+    }
+
+    const list = [...byKey.values()];
+    list.sort((a, b) => {
+      if (a.isSelf !== b.isSelf) return a.isSelf ? -1 : 1;
+      if (a.screenSharing !== b.screenSharing) return a.screenSharing ? -1 : 1;
+      if (a.speaking !== b.speaking) return a.speaking ? -1 : 1;
+      return String(a.name || "").localeCompare(String(b.name || ""));
+    });
+    return list;
+  }
+
+  function getActiveScreenSharesForOffice(officeId) {
+    if (!voiceSnapshot?.connected || voiceSnapshot?.roomId !== officeId) return [];
+    return Array.isArray(voiceSnapshot.screenShares) ? voiceSnapshot.screenShares : [];
+  }
+
+  function resolveFocusedScreenShare(shares) {
+    if (!Array.isArray(shares) || !shares.length) {
+      return { activeShare: null, shares: [] };
+    }
+    const found = selectedScreenPeerId
+      ? shares.find((s) => s.peerId === selectedScreenPeerId)
+      : null;
+    if (found) return { activeShare: found, shares };
+    const remoteFirst = shares.find((s) => !s.isSelf) || shares[0];
+    return { activeShare: remoteFirst, shares };
+  }
+
+  function computeScreenStageSig(shares, activeShare) {
+    const list = Array.isArray(shares) ? shares : [];
+    return (
+      list.map((s) => `${s.peerId}:${s.isSelf ? 1 : 0}`).join(",") +
+      "|" +
+      (activeShare?.peerId || "") +
+      "|" +
+      (voiceSnapshot?.isScreenSharing ? "1" : "0")
+    );
+  }
+
+  function renderVoiceAvatarHtml(participant, sizeClass = "") {
+    const photo = participant?.photoURL || "";
+    const name = participant?.name || "V";
+    if (photo) {
+      return `<img class="vxh-voice-avatar-img ${sizeClass}" src="${escapeHtml(photo)}" alt="${escapeHtml(name)}" referrerpolicy="no-referrer" />`;
+    }
+    return `<span class="vxh-voice-avatar-fallback ${sizeClass}">${escapeHtml(name.slice(0, 1).toUpperCase())}</span>`;
   }
 
   function renderVoiceBarInnerHtml(officeId) {
     if (!OFFICE_IDS.includes(officeId) || !isAuthorizedFn?.()) return "";
     const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === officeId);
-    const participants = isConnectedHere ? voiceSnapshot?.participants || [] : [];
+    const participants = getVoiceParticipantsForOffice(officeId);
     const officeName = OFFICE_LABELS[officeId] || "Oficina";
     if (!isConnectedHere) {
       return `
-        <button type="button" class="vxh-btn vxh-btn-voice" data-hub-action="voice-join" data-office-id="${escapeHtml(officeId)}" title="Conectar a canal de voz en vivo de ${escapeHtml(officeName)}">
-          ${ICONS.mic}
-          <span>Unirse a voz</span>
+        <button type="button" class="vxh-btn vxh-btn-voice" data-hub-action="voice-join" data-office-id="${escapeHtml(officeId)}" title="Entrar al canal de voz en vivo de ${escapeHtml(officeName)}">
+          ${ICONS.volume}
+          <span>${participants.length > 0 ? `Unirse a voz (${participants.length})` : "Unirse a voz"}</span>
         </button>
       `;
     }
+    const sharingNow = Boolean(voiceSnapshot?.isScreenSharing);
     return `
       <div class="vxh-voice-live-group">
-        <span class="vxh-voice-pill">
+        <button type="button" class="vxh-voice-pill" data-hub-space-tab="voice" title="Abrir sala de voz y pantalla">
           <span class="vxh-live-dot"></span>
-          <span>Voz · ${participants.length}</span>
-        </span>
+          <span>Voz · ${participants.length || 1}</span>
+        </button>
         <button type="button" class="vxh-icon-btn ${voiceSnapshot?.muted ? "is-danger" : ""}" data-hub-action="voice-mute" title="${voiceSnapshot?.muted ? "Activar micrófono" : "Silenciar micrófono"}">
           ${voiceSnapshot?.muted ? ICONS.micOff : ICONS.mic}
         </button>
         <button type="button" class="vxh-icon-btn ${voiceSnapshot?.deafened ? "is-danger" : ""}" data-hub-action="voice-deafen" title="${voiceSnapshot?.deafened ? "Activar audio" : "Silenciar audio"}">
           ${voiceSnapshot?.deafened ? ICONS.headphonesOff : ICONS.headphones}
         </button>
-        <button type="button" class="vxh-btn vxh-btn-danger-ghost" data-hub-action="voice-leave" title="Salir de la sala de voz">Salir</button>
+        <button type="button" class="vxh-icon-btn ${sharingNow ? "is-pink-live" : ""}" data-hub-action="voice-screen" title="${sharingNow ? "Dejar de compartir pantalla" : "Compartir pantalla"}">
+          ${sharingNow ? ICONS.screenOff : ICONS.screen}
+        </button>
+        <button type="button" class="vxh-btn vxh-btn-danger-ghost" data-hub-action="voice-leave" title="Desconectar del canal de voz">Salir</button>
       </div>
     `;
   }
 
+  function renderRailVoiceUsersHtml(officeId) {
+    const participants = getVoiceParticipantsForOffice(officeId);
+    if (!participants.length) return "";
+    return participants
+      .map(
+        (p) => `
+          <div class="vxh-rail-voice-user ${p.speaking ? "is-speaking" : ""}">
+            <span class="vxh-rail-voice-avatar ${p.speaking ? "is-speaking" : ""}">
+              ${renderVoiceAvatarHtml(p, "is-xs")}
+            </span>
+            <span class="vxh-rail-voice-name">${escapeHtml(p.name)}${p.isSelf ? " (Tú)" : ""}</span>
+            <span class="vxh-rail-voice-flags">
+              ${p.screenSharing ? `<span class="vxh-live-screen-badge" title="Compartiendo pantalla">LIVE</span>` : ""}
+              ${p.muted ? `<span class="vxh-rail-flag is-muted" title="Silenciado">${ICONS.micOff}</span>` : ""}
+              ${p.deafened ? `<span class="vxh-rail-flag is-muted" title="Ensordecido">${ICONS.headphonesOff}</span>` : ""}
+            </span>
+          </div>
+        `,
+      )
+      .join("");
+  }
+
+  function renderRailVoiceStatusCardHtml() {
+    if (!voiceSnapshot?.connected || !voiceSnapshot?.roomId) return "";
+    const roomId = voiceSnapshot.roomId;
+    const sec = CAMPUS_SECTION_BY_ID[roomId];
+    const label = sec?.shortName || OFFICE_LABELS[roomId] || "Sala de voz";
+    const participants = getVoiceParticipantsForOffice(roomId);
+    const sharingNow = Boolean(voiceSnapshot.isScreenSharing);
+    return `
+      <div class="vxh-rail-connected-card">
+        <button type="button" class="vxh-rail-connected-info" data-hub-action="voice-goto-active" title="Ir a la sala de voz activa">
+          <span class="vxh-rail-connected-head">
+            <span class="vxh-live-dot"></span>
+            <strong>Voz conectada</strong>
+          </span>
+          <span class="vxh-rail-connected-sub">${escapeHtml(label)} · ${participants.length || 1} ${(participants.length || 1) === 1 ? "persona" : "personas"}${sharingNow ? " · Pantalla" : ""}</span>
+        </button>
+        <div class="vxh-rail-connected-btns">
+          <button type="button" class="vxh-icon-btn ${voiceSnapshot.muted ? "is-danger" : ""}" data-hub-action="voice-mute" title="${voiceSnapshot.muted ? "Activar micrófono" : "Silenciar"}">${voiceSnapshot.muted ? ICONS.micOff : ICONS.mic}</button>
+          <button type="button" class="vxh-icon-btn ${sharingNow ? "is-pink-live" : ""}" data-hub-action="voice-screen" title="${sharingNow ? "Dejar de compartir pantalla" : "Compartir pantalla"}">${sharingNow ? ICONS.screenOff : ICONS.screen}</button>
+          <button type="button" class="vxh-icon-btn is-danger" data-hub-action="voice-leave" title="Desconectar">${ICONS.phoneOff}</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVoiceChatBannerHtml(officeId) {
+    if (!OFFICE_IDS.includes(officeId) || !isAuthorizedFn?.()) return "";
+    const participants = getVoiceParticipantsForOffice(officeId);
+    const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === officeId);
+    const someoneSharing = participants.some((p) => p.screenSharing);
+    if (!participants.length && !isConnectedHere) {
+      return `
+        <div class="vxh-chat-voice-strip is-idle">
+          <div class="vxh-chat-voice-left">
+            <span class="vxh-chat-voice-ico">${ICONS.volume}</span>
+            <span class="vxh-chat-voice-copy"><strong>Zona escrita</strong> · ¿Prefieres hablar o compartir pantalla? Entra en la sala de voz.</span>
+          </div>
+          <button type="button" class="vxh-btn vxh-btn-ghost-sm" data-hub-space-tab="voice">Abrir sala de voz →</button>
+        </div>
+      `;
+    }
+    const previewNames = participants
+      .slice(0, 3)
+      .map((p) => p.name)
+      .join(", ");
+    const extraCount = participants.length > 3 ? ` +${participants.length - 3}` : "";
+    return `
+      <div class="vxh-chat-voice-strip is-active">
+        <div class="vxh-chat-voice-left">
+          <span class="vxh-live-dot"></span>
+          <span class="vxh-chat-voice-copy">
+            <strong>${participants.length} en la Sala de voz</strong> (${escapeHtml(previewNames)}${extraCount})
+            ${someoneSharing ? `<span class="vxh-live-screen-badge">PANTALLA EN DIRECTO</span>` : ""}
+          </span>
+        </div>
+        <div class="vxh-chat-voice-actions">
+          ${
+            isConnectedHere
+              ? `<button type="button" class="vxh-btn vxh-btn-solid-sm" data-hub-space-tab="voice">Ver sala de voz →</button>`
+              : `<button type="button" class="vxh-btn vxh-btn-voice" data-hub-action="voice-join" data-office-id="${escapeHtml(officeId)}">${ICONS.volume}<span>Entrar a voz</span></button>`
+          }
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVoiceScreenStageHtml(officeId) {
+    const shares = getActiveScreenSharesForOffice(officeId);
+    const { activeShare } = resolveFocusedScreenShare(shares);
+    if (!activeShare) {
+      const canShare = voiceSnapshot?.canScreenShare !== false;
+      return `
+        <div class="vxh-screen-idle-bar">
+          <div class="vxh-screen-idle-copy">
+            <span class="vxh-screen-idle-ico">${ICONS.screen}</span>
+            <div>
+              <strong>Compartir pantalla en tiempo real</strong>
+              <span>${
+                canShare
+                  ? "Comparte tu ventana o escritorio para que todos los conectados en esta sala la vean al instante."
+                  : "En este dispositivo móvil puedes ver las pantallas que compartan tus compañeros en tiempo real."
+              }</span>
+            </div>
+          </div>
+          ${
+            canShare
+              ? `<button type="button" class="vxh-btn vxh-btn-solid-sm" data-hub-action="voice-screen" data-halo-accent="pink">
+                  ${ICONS.screen}
+                  <span>Compartir mi pantalla</span>
+                </button>`
+              : ""
+          }
+        </div>
+      `;
+    }
+
+    return `
+      <div class="vxh-screen-stage-card" data-hub-screen-stage-card>
+        <div class="vxh-screen-stage-head">
+          <div class="vxh-screen-presenter">
+            <span class="vxh-live-screen-badge">EN DIRECTO · PANTALLA</span>
+            <strong>${escapeHtml(activeShare.isSelf ? "Estás compartiendo tu pantalla" : `Pantalla de ${activeShare.name}`)}</strong>
+          </div>
+          <div class="vxh-screen-stage-tools">
+            ${
+              shares.length > 1
+                ? `<div class="vxh-screen-switchers">
+                    ${shares
+                      .map(
+                        (s) => `
+                          <button type="button" class="vxh-screen-pill ${s.peerId === activeShare.peerId ? "is-active" : ""}" data-hub-focus-screen="${escapeHtml(s.peerId)}">
+                            ${escapeHtml(s.isSelf ? "Tu pantalla" : s.name)}
+                          </button>
+                        `,
+                      )
+                      .join("")}
+                  </div>`
+                : ""
+            }
+            <button type="button" class="vxh-icon-btn vxh-screen-tool-btn" data-hub-action="voice-fullscreen-screen" title="Pantalla completa" aria-label="Pantalla completa">
+              ${ICONS.fullscreen}
+            </button>
+            ${
+              activeShare.isSelf || voiceSnapshot?.isScreenSharing
+                ? `<button type="button" class="vxh-btn vxh-btn-danger-ghost vxh-screen-stop-btn" data-hub-action="voice-stop-screen">Dejar de compartir</button>`
+                : ""
+            }
+          </div>
+        </div>
+        <div class="vxh-screen-video-frame">
+          <video class="vxh-screen-video" data-hub-screen-video data-peer-id="${escapeHtml(activeShare.peerId)}" autoplay playsinline muted></video>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderVoiceStageParticipantsHtml(officeId) {
+    const participants = getVoiceParticipantsForOffice(officeId);
+    const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === officeId);
+    if (!participants.length) {
+      return `
+        <div class="vxh-voice-empty-roster">
+          <strong>Sala de voz libre</strong>
+          <p>Todavía no hay nadie conectado en este canal. Pulsa <strong>Entrar al canal de voz</strong> para iniciar conversación y compartir pantalla.</p>
+        </div>
+      `;
+    }
+    return participants
+      .map((p) => {
+        const statusText = p.deafened
+          ? "Audio desactivado"
+          : p.muted
+            ? "Silenciado"
+            : p.speaking
+              ? "Hablando…"
+              : "Conectado";
+        return `
+          <article class="vxh-voice-tile ${p.speaking ? "is-speaking" : ""} ${p.screenSharing ? "is-presenting" : ""} ${p.muted ? "is-muted" : ""}">
+            <div class="vxh-voice-tile-top">
+              <div class="vxh-voice-avatar-ring ${p.speaking ? "is-speaking" : ""}">
+                ${renderVoiceAvatarHtml(p, "is-lg")}
+                ${
+                  p.speaking
+                    ? `<span class="vxh-eq-bars" aria-hidden="true"><i></i><i></i><i></i></span>`
+                    : ""
+                }
+              </div>
+              <div class="vxh-voice-tile-badges">
+                ${
+                  p.screenSharing
+                    ? `<button type="button" class="vxh-live-screen-badge is-clickable" ${isConnectedHere ? `data-hub-focus-screen="${escapeHtml(p.id)}"` : ""} title="Ver pantalla compartida">PANTALLA</button>`
+                    : ""
+                }
+                ${p.muted ? `<span class="vxh-tile-state-ico is-danger" title="Micrófono silenciado">${ICONS.micOff}</span>` : ""}
+                ${p.deafened ? `<span class="vxh-tile-state-ico is-danger" title="Audio silenciado">${ICONS.headphonesOff}</span>` : ""}
+              </div>
+            </div>
+            <div class="vxh-voice-tile-body">
+              <div class="vxh-voice-tile-name">
+                <span>${escapeHtml(p.name)}</span>
+                ${p.isSelf ? `<span class="vxh-tag">Tú</span>` : ""}
+              </div>
+              <div class="vxh-voice-tile-meta">
+                <span class="vxh-voice-state-dot ${p.speaking ? "is-speaking" : p.muted ? "is-muted" : "is-live"}"></span>
+                <span>${escapeHtml(statusText)}</span>
+                <span>·</span>
+                <span>${escapeHtml(p.division || "VAXUR")}</span>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join("");
+  }
+
+  function renderVoiceDockHtml(officeId) {
+    const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === officeId);
+    if (!isConnectedHere) return "";
+    const mutedNow = Boolean(voiceSnapshot?.muted);
+    const deafenedNow = Boolean(voiceSnapshot?.deafened);
+    const sharingNow = Boolean(voiceSnapshot?.isScreenSharing);
+    const canShare = voiceSnapshot?.canScreenShare !== false;
+    return `
+      <div class="vxh-voice-dock-inner">
+        <button type="button" class="vxh-dock-btn ${mutedNow ? "is-danger" : ""}" data-hub-action="voice-mute">
+          ${mutedNow ? ICONS.micOff : ICONS.mic}
+          <span>${mutedNow ? "Activar mic" : "Silenciar"}</span>
+        </button>
+        <button type="button" class="vxh-dock-btn ${deafenedNow ? "is-danger" : ""}" data-hub-action="voice-deafen">
+          ${deafenedNow ? ICONS.headphonesOff : ICONS.headphones}
+          <span>${deafenedNow ? "Activar audio" : "Ensordecer"}</span>
+        </button>
+        <button type="button" class="vxh-dock-btn ${sharingNow ? "is-pink-live" : ""}" data-hub-action="voice-screen" data-halo-accent="pink" ${!canShare && !sharingNow ? "disabled" : ""} title="${canShare ? "Compartir pantalla con la sala" : "No soportado en este navegador"}">
+          ${sharingNow ? ICONS.screenOff : ICONS.screen}
+          <span>${sharingNow ? "Dejar pantalla" : "Compartir pantalla"}</span>
+        </button>
+        <button type="button" class="vxh-dock-btn ${voiceSideChatOpen ? "is-active" : ""}" data-hub-action="voice-toggle-chat">
+          ${ICONS.chatPanel}
+          <span>${voiceSideChatOpen ? "Ocultar chat" : "Chat escrito"}</span>
+        </button>
+        <button type="button" class="vxh-dock-btn is-leave" data-hub-action="voice-leave">
+          ${ICONS.phoneOff}
+          <span>Desconectar</span>
+        </button>
+      </div>
+    `;
+  }
+
+  function renderSpaceVoiceTabHtml(officeId) {
+    if (!isAuthorizedFn?.()) {
+      return renderVisitorRestrictedHtml("los canales de voz y compartición de pantalla de esta sede");
+    }
+    const sec = CAMPUS_SECTION_BY_ID[officeId];
+    const officeName = sec?.name || OFFICE_LABELS[officeId] || "Sala de voz";
+    const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === officeId);
+    const isConnectedElsewhere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId && voiceSnapshot.roomId !== officeId);
+    const participants = getVoiceParticipantsForOffice(officeId);
+    const shares = getActiveScreenSharesForOffice(officeId);
+    const { activeShare } = resolveFocusedScreenShare(shares);
+    lastScreenStageSig = computeScreenStageSig(shares, activeShare);
+
+    const sideChatHtml = voiceSideChatOpen
+      ? `
+        <aside class="vxh-voice-sidechat" aria-label="Chat escrito de la sala">
+          <div class="vxh-voice-sidechat-head">
+            <div>
+              <strong># chat-escrito</strong>
+              <span>${escapeHtml(sec?.shortName || officeName)} · Tiempo real</span>
+            </div>
+            <button type="button" class="vxh-icon-btn" data-hub-action="voice-toggle-chat" title="Cerrar chat lateral" aria-label="Cerrar chat lateral">×</button>
+          </div>
+          <div class="vxh-chat-log vxh-voice-chat-log" data-hub-chat-log>${renderChatLogInnerHtml()}</div>
+          <form class="vxh-chat-composer vxh-voice-chat-composer" data-hub-chat-form autocomplete="off">
+            <input
+              type="text"
+              name="message"
+              maxlength="240"
+              class="vxh-chat-input"
+              placeholder="Escribir en ${escapeHtml(sec?.shortName || "la sala")}…"
+              aria-label="Escribir mensaje en chat escrito"
+            />
+            <button type="submit" class="vxh-btn vxh-btn-solid-sm vxh-send-btn" aria-label="Enviar">
+              ${ICONS.send}
+            </button>
+          </form>
+        </aside>
+      `
+      : "";
+
+    if (!isConnectedHere) {
+      const otherLabel = isConnectedElsewhere ? OFFICE_LABELS[voiceSnapshot.roomId] || "otra sala" : "";
+      return `
+        <div class="vxh-voice-workspace ${voiceSideChatOpen ? "has-sidechat" : ""}">
+          <div class="vxh-voice-stage-col">
+            <div class="vxh-voice-stage-scroll">
+              <div class="vxh-voice-lobby-card">
+                <div class="vxh-voice-lobby-head">
+                  <div>
+                    <span class="vxh-kicker">CANAL DE VOZ EN DIRECTO · ${escapeHtml(sec?.shortName || officeName)}</span>
+                    <h3>Sala de voz y pantalla compartida</h3>
+                    <p>Al entrar se activará tu micrófono (puedes silenciarlo en cualquier momento) y podrás escuchar al equipo y compartir o ver pantallas en directo.</p>
+                  </div>
+                  <span class="vxh-voice-count-pill ${participants.length > 0 ? "is-live" : ""}" data-hub-voice-stage-meta>
+                    <span class="${participants.length > 0 ? "vxh-live-dot" : "vxh-idle-dot"}"></span>
+                    <span>${participants.length} ${participants.length === 1 ? "conectado" : "conectados"}</span>
+                  </span>
+                </div>
+
+                ${
+                  isConnectedElsewhere
+                    ? `<div class="vxh-voice-alert">Estás conectado ahora mismo en <strong>${escapeHtml(otherLabel)}</strong>. Si entras aquí cambiarás automáticamente de sala de voz.</div>`
+                    : ""
+                }
+
+                <div class="vxh-voice-section-head">
+                  <h4>USUARIOS CONECTADOS EN ESTA SALA (${participants.length})</h4>
+                  <button type="button" class="vxh-btn vxh-btn-ghost-sm" data-hub-action="voice-toggle-chat">
+                    ${ICONS.chatPanel}
+                    <span>${voiceSideChatOpen ? "Ocultar chat" : "Ver chat escrito"}</span>
+                  </button>
+                </div>
+
+                <div class="vxh-voice-roster-grid" data-hub-voice-roster data-office-id="${escapeHtml(officeId)}">
+                  ${renderVoiceStageParticipantsHtml(officeId)}
+                </div>
+
+                <div class="vxh-voice-lobby-cta">
+                  <button type="button" class="vxh-btn vxh-btn-voice-lg" data-hub-action="voice-join" data-office-id="${escapeHtml(officeId)}" data-halo-accent="pink">
+                    ${ICONS.volume}
+                    <span>${isConnectedElsewhere ? "Cambiar a esta sala de voz" : "Entrar al canal de voz"}</span>
+                  </button>
+                  <button type="button" class="vxh-btn vxh-btn-ghost-sm" data-hub-space-tab="chat">
+                    Solo escribir en el chat
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          ${sideChatHtml}
+        </div>
+      `;
+    }
+
+    return `
+      <div class="vxh-voice-workspace is-live ${voiceSideChatOpen ? "has-sidechat" : ""}">
+        <div class="vxh-voice-stage-col">
+          <div class="vxh-voice-stage-scroll">
+            <div class="vxh-voice-live-header">
+              <div class="vxh-voice-live-title">
+                <span class="vxh-live-dot"></span>
+                <strong>Conectado · Sala de voz ${escapeHtml(sec?.shortName || officeName)}</strong>
+                <span class="vxh-voice-meta-chip" data-hub-voice-stage-meta>${participants.length} ${participants.length === 1 ? "conectado" : "conectados"}</span>
+                <span class="vxh-voice-meta-chip">WebRTC HD</span>
+              </div>
+              ${
+                voiceSnapshot?.micError
+                  ? `<div class="vxh-voice-alert is-warn">
+                      <span>${escapeHtml(voiceSnapshot.micError)}</span>
+                      <button type="button" class="vxh-btn vxh-btn-ghost-sm" data-hub-action="voice-mute">Reintentar mic</button>
+                    </div>`
+                  : ""
+              }
+              ${
+                voiceSnapshot?.screenError
+                  ? `<div class="vxh-voice-alert is-warn"><span>${escapeHtml(voiceSnapshot.screenError)}</span></div>`
+                  : ""
+              }
+            </div>
+
+            <div class="vxh-screen-stage-wrap" data-hub-screen-stage-wrap data-office-id="${escapeHtml(officeId)}">
+              ${renderVoiceScreenStageHtml(officeId)}
+            </div>
+
+            <div class="vxh-voice-section-head">
+              <h4>CONECTADOS EN LA SALA (${participants.length})</h4>
+              <span>Audio en directo · Sin atenuación 3D</span>
+            </div>
+
+            <div class="vxh-voice-roster-grid" data-hub-voice-roster data-office-id="${escapeHtml(officeId)}">
+              ${renderVoiceStageParticipantsHtml(officeId)}
+            </div>
+          </div>
+
+          <div class="vxh-voice-dock" data-hub-voice-dock data-office-id="${escapeHtml(officeId)}">
+            ${renderVoiceDockHtml(officeId)}
+          </div>
+        </div>
+        ${sideChatHtml}
+      </div>
+    `;
+  }
+
+  function syncVoiceVideoStreams() {
+    if (!openState || activeView !== "spaces" || activeSpaceTab !== "voice") return;
+    const videoEl = rootEl.querySelector("[data-hub-screen-video]");
+    if (!videoEl) return;
+    const shares = getActiveScreenSharesForOffice(activeSpaceId);
+    const { activeShare } = resolveFocusedScreenShare(shares);
+    const stream = activeShare?.stream || null;
+    if (videoEl.srcObject !== stream) {
+      videoEl.srcObject = stream;
+    }
+    if (stream) {
+      videoEl.play?.().catch(() => {});
+    }
+  }
+
   function patchVoiceControlsOnly() {
     const slot = rootEl.querySelector("[data-hub-voice-bar]");
-    if (!slot) return;
-    const officeId = slot.dataset.officeId || "";
-    slot.innerHTML = renderVoiceBarInnerHtml(officeId);
+    if (slot) {
+      const officeId = slot.dataset.officeId || "";
+      slot.innerHTML = renderVoiceBarInnerHtml(officeId);
+    }
+  }
+
+  function patchVoiceUiSurgically() {
+    patchVoiceControlsOnly();
+
+    // Patch sidebar voice channel rosters & counts
+    for (const officeBlock of rootEl.querySelectorAll("[data-hub-rail-voice-office]")) {
+      const offId = officeBlock.dataset.hubRailVoiceOffice || "";
+      const participants = getVoiceParticipantsForOffice(offId);
+      const someoneSharing = participants.some((p) => p.screenSharing);
+      const countEl = officeBlock.querySelector("[data-hub-rail-voice-count]");
+      if (countEl) {
+        countEl.textContent = participants.length ? String(participants.length) : "";
+        countEl.classList.toggle("is-empty", !participants.length);
+      }
+      const liveTagEl = officeBlock.querySelector("[data-hub-rail-voice-screen]");
+      if (liveTagEl) {
+        liveTagEl.hidden = !someoneSharing;
+      }
+      const usersEl = officeBlock.querySelector("[data-hub-rail-voice-users]");
+      if (usersEl) {
+        usersEl.innerHTML = renderRailVoiceUsersHtml(offId);
+      }
+    }
+
+    // Patch sidebar bottom connected voice card
+    const railStatusEl = rootEl.querySelector("[data-hub-rail-voice-status]");
+    if (railStatusEl) {
+      railStatusEl.innerHTML = renderRailVoiceStatusCardHtml();
+    }
+
+    // Patch subtab badge count
+    const tabCountEl = rootEl.querySelector("[data-hub-voice-tab-count]");
+    if (tabCountEl && OFFICE_IDS.includes(activeSpaceId)) {
+      const count = getVoiceParticipantsForOffice(activeSpaceId).length;
+      tabCountEl.textContent = count > 0 ? String(count) : "";
+      tabCountEl.hidden = count === 0;
+    }
+
+    // Patch chat-tab voice strip
+    const bannerEl = rootEl.querySelector("[data-hub-voice-banner]");
+    if (bannerEl) {
+      const offId = bannerEl.dataset.officeId || "";
+      bannerEl.innerHTML = renderVoiceChatBannerHtml(offId);
+    }
+
+    // Patch Voice Stage roster, dock, meta count, and screen stage (ONLY replace video container if streams changed!)
+    const rosterEl = rootEl.querySelector("[data-hub-voice-roster]");
+    if (rosterEl) {
+      const offId = rosterEl.dataset.officeId || "";
+      const participants = getVoiceParticipantsForOffice(offId);
+      rosterEl.innerHTML = renderVoiceStageParticipantsHtml(offId);
+      const metaEl = rootEl.querySelector("[data-hub-voice-stage-meta]");
+      if (metaEl) {
+        metaEl.textContent = `${participants.length} ${participants.length === 1 ? "conectado" : "conectados"}`;
+      }
+    }
+
+    const dockEl = rootEl.querySelector("[data-hub-voice-dock]");
+    if (dockEl) {
+      const offId = dockEl.dataset.officeId || "";
+      dockEl.innerHTML = renderVoiceDockHtml(officeIdSafe(offId));
+    }
+
+    const stageWrap = rootEl.querySelector("[data-hub-screen-stage-wrap]");
+    if (stageWrap) {
+      const offId = stageWrap.dataset.officeId || "";
+      const shares = getActiveScreenSharesForOffice(offId);
+      const { activeShare } = resolveFocusedScreenShare(shares);
+      const nextSig = computeScreenStageSig(shares, activeShare);
+      if (nextSig !== lastScreenStageSig) {
+        lastScreenStageSig = nextSig;
+        stageWrap.innerHTML = renderVoiceScreenStageHtml(offId);
+      }
+      syncVoiceVideoStreams();
+    }
+  }
+
+  function officeIdSafe(offId) {
+    return offId || activeSpaceId;
   }
 
   function renderTimerBarHtml() {
@@ -1055,7 +1711,6 @@ export function createVaxurHubController({
   function renderSpacesSidebarHtml() {
     const dir = getDirectoryProfiles?.() || [];
     const onlineMembers = dir.filter((p) => p.online);
-    const countInRoom = (roomId) => onlineMembers.filter((p) => p.currentRoomId === roomId).length;
     const isAuthorized = Boolean(isAuthorizedFn?.());
 
     return `
@@ -1087,22 +1742,36 @@ export function createVaxurHubController({
         </div>
 
         <div class="vxh-rail-group">
-          <div class="vxh-rail-label">SEDES DE TRABAJO</div>
+          <div class="vxh-rail-label">SEDES · TEXTO Y VOZ</div>
           ${CAMPUS_SECTIONS.map((sec) => {
             const meta = PILLAR_META[sec.id];
-            const n = countInRoom(sec.id);
-            const hasVoice = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === sec.id);
+            const voiceParticipants = getVoiceParticipantsForOffice(sec.id);
+            const isConnectedHere = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === sec.id);
+            const someoneSharing = voiceParticipants.some((p) => p.screenSharing);
             const divSub = VAXUR_DIVISION_SUBS[sec.id] || "";
+            const isChatActive = activeSpaceId === sec.id && activeSpaceTab !== "voice";
+            const isVoiceActive = activeSpaceId === sec.id && activeSpaceTab === "voice";
             return `
-              <button type="button" class="vxh-channel-btn vxh-channel-division ${activeSpaceId === sec.id ? "is-active" : ""}" data-hub-select-space="${escapeHtml(sec.id)}" title="${escapeHtml(divSub)}">
-                <span class="vxh-ch-num">${escapeHtml(meta?.num || "·")}</span>
-                <span class="vxh-ch-stack">
-                  <span class="vxh-ch-name">${escapeHtml(sec.shortName)}</span>
-                  ${divSub ? `<span class="vxh-ch-sub">${escapeHtml(divSub)}</span>` : ""}
-                </span>
-                ${hasVoice ? `<span class="vxh-ch-voice-dot" title="Conectado a voz">●</span>` : ""}
-                ${!isAuthorized ? `<span class="vxh-ch-lock" title="Solo Workers/Admins">🔒</span>` : n > 0 ? `<span class="vxh-ch-meta">${n}</span>` : ""}
-              </button>
+              <div class="vxh-rail-office-group ${activeSpaceId === sec.id ? "is-current" : ""}" data-hub-rail-voice-office="${escapeHtml(sec.id)}">
+                <div class="vxh-rail-office-head" title="${escapeHtml(divSub)}">
+                  <span class="vxh-ch-num">${escapeHtml(meta?.num || "·")}</span>
+                  <span class="vxh-rail-office-title">${escapeHtml(sec.shortName)}</span>
+                  ${!isAuthorized ? `<span class="vxh-ch-lock" title="Solo Workers/Admins">🔒</span>` : ""}
+                </div>
+                <button type="button" class="vxh-channel-btn vxh-subchannel-btn ${isChatActive ? "is-active" : ""}" data-hub-select-space="${escapeHtml(sec.id)}" data-hub-target-tab="chat" title="Zona escrita de ${escapeHtml(sec.name)}">
+                  <span class="vxh-ch-prefix">#</span>
+                  <span class="vxh-ch-name">chat-escrito</span>
+                </button>
+                <button type="button" class="vxh-channel-btn vxh-subchannel-btn vxh-subchannel-voice ${isVoiceActive ? "is-active" : ""} ${isConnectedHere ? "is-connected" : ""}" data-hub-select-space="${escapeHtml(sec.id)}" data-hub-target-tab="voice" title="Sala de voz y pantalla compartida de ${escapeHtml(sec.name)}">
+                  <span class="vxh-ch-ico">${ICONS.volume}</span>
+                  <span class="vxh-ch-name">Sala de voz</span>
+                  <span class="vxh-live-screen-badge vxh-rail-live-tag" data-hub-rail-voice-screen ${someoneSharing ? "" : "hidden"}>LIVE</span>
+                  <span class="vxh-ch-meta ${voiceParticipants.length ? "" : "is-empty"}" data-hub-rail-voice-count>${voiceParticipants.length || ""}</span>
+                </button>
+                <div class="vxh-rail-voice-users" data-hub-rail-voice-users>
+                  ${renderRailVoiceUsersHtml(sec.id)}
+                </div>
+              </div>
             `;
           }).join("")}
         </div>
@@ -1146,6 +1815,10 @@ export function createVaxurHubController({
                 : `<div class="vxh-rail-empty">Conectado al espacio</div>`
             }
           </div>
+        </div>
+
+        <div class="vxh-rail-voice-status" data-hub-rail-voice-status>
+          ${renderRailVoiceStatusCardHtml()}
         </div>
       </aside>
     `;
@@ -1437,10 +2110,14 @@ export function createVaxurHubController({
 
     const canChatHere = isGlobal || isAuthorized;
     const officeTaskCount = sec ? buildUnifiedTasks().filter((t) => t.officeId === sec.id && t.isPending).length : 0;
+    const voiceParticipantsHere = sec ? getVoiceParticipantsForOffice(sec.id) : [];
+    const isConnectedHere = Boolean(sec && voiceSnapshot?.connected && voiceSnapshot?.roomId === sec.id);
 
     let bodyHtml = "";
     if (isMeet) {
       bodyHtml = renderMeetSpaceHtml();
+    } else if (activeSpaceTab === "voice" && sec) {
+      bodyHtml = renderSpaceVoiceTabHtml(sec.id);
     } else if (activeSpaceTab === "info") {
       bodyHtml = renderSpaceInfoTabHtml(activeSpaceId);
     } else if (activeSpaceTab === "tasks" && sec) {
@@ -1452,6 +2129,11 @@ export function createVaxurHubController({
     } else {
       bodyHtml = `
         <div class="vxh-chat-pane">
+          ${
+            sec
+              ? `<div data-hub-voice-banner data-office-id="${escapeHtml(sec.id)}">${renderVoiceChatBannerHtml(sec.id)}</div>`
+              : ""
+          }
           <div class="vxh-chat-log" data-hub-chat-log>${renderChatLogInnerHtml()}</div>
           <form class="vxh-chat-composer" data-hub-chat-form autocomplete="off">
             <input
@@ -1459,7 +2141,7 @@ export function createVaxurHubController({
               name="message"
               maxlength="240"
               class="vxh-chat-input"
-              placeholder="Escribe un mensaje en ${escapeHtml(isGlobal ? "# general" : sec?.name || "esta sala")}…"
+              placeholder="Escribe un mensaje en ${escapeHtml(isGlobal ? "# general" : `# chat-escrito · ${sec?.shortName || "esta sala"}`)}…"
               aria-label="Escribir mensaje"
             />
             <button type="submit" class="vxh-btn vxh-btn-solid-sm vxh-send-btn" aria-label="Enviar">
@@ -1509,7 +2191,16 @@ export function createVaxurHubController({
           ${
             !isMeet
               ? `<div class="vxh-subtabs" role="tablist">
-                  <button type="button" class="vxh-subtab ${activeSpaceTab === "chat" ? "is-active" : ""}" data-hub-space-tab="chat">Foro / Chat</button>
+                  <button type="button" class="vxh-subtab ${activeSpaceTab === "chat" ? "is-active" : ""}" data-hub-space-tab="chat">${isGlobal ? "Foro / Chat" : "Chat escrito"}</button>
+                  ${
+                    sec
+                      ? `<button type="button" class="vxh-subtab vxh-subtab-voice ${activeSpaceTab === "voice" ? "is-active" : ""} ${isConnectedHere ? "is-live-here" : ""}" data-hub-space-tab="voice">
+                          ${ICONS.volume}
+                          <span>Sala de voz</span>
+                          <span class="vxh-subtab-count" data-hub-voice-tab-count ${voiceParticipantsHere.length > 0 ? "" : "hidden"}>${voiceParticipantsHere.length || ""}</span>
+                        </button>`
+                      : ""
+                  }
                   <button type="button" class="vxh-subtab ${activeSpaceTab === "info" ? "is-active" : ""}" data-hub-space-tab="info">${isGlobal ? "Mapa de espacios" : "Secciones y Pupitres"}</button>
                   ${
                     sec
@@ -2253,20 +2944,20 @@ export function createVaxurHubController({
     `;
 
     // Auto-scroll chat to bottom immediately on space view mount
-    const logEl = rootEl.querySelector("[data-hub-chat-log]");
-    if (logEl) {
+    for (const logEl of rootEl.querySelectorAll("[data-hub-chat-log]")) {
       logEl.scrollTop = logEl.scrollHeight;
     }
+    syncVoiceVideoStreams();
     attachGuidedScrollObserver();
   }
 
   // ── Navigation Helpers ─────────────────────────────────────────────────────
-  function navigateView(nextView, { spaceId = null, pushUrl = true } = {}) {
+  function navigateView(nextView, { spaceId = null, spaceTab = null, pushUrl = true } = {}) {
     activeView = nextView || "home";
     mobileDrawerOpen = false;
     if (spaceId) {
       activeSpaceId = spaceId;
-      activeSpaceTab = spaceId === "meet" ? "chat" : "chat";
+      activeSpaceTab = spaceTab || "chat";
     }
     syncSpaceChatListener();
 
@@ -2316,11 +3007,20 @@ export function createVaxurHubController({
     const selectSpace = target.closest("[data-hub-select-space]");
     if (selectSpace) {
       const sid = selectSpace.dataset.hubSelectSpace || "global";
+      const targetTab = selectSpace.dataset.hubTargetTab || "chat";
       activeSpaceId = sid;
-      activeSpaceTab = "chat";
+      activeSpaceTab = sid === "global" || sid === "meet" ? "chat" : targetTab;
       mobileDrawerOpen = false;
       syncSpaceChatListener();
       render();
+      return;
+    }
+
+    const focusScreenBtn = target.closest("[data-hub-focus-screen]");
+    if (focusScreenBtn) {
+      selectedScreenPeerId = focusScreenBtn.dataset.hubFocusScreen || "";
+      lastScreenStageSig = "";
+      patchVoiceUiSurgically();
       return;
     }
 
@@ -2472,16 +3172,59 @@ export function createVaxurHubController({
       if (act === "voice-join") {
         const offId = actionEl.dataset.officeId;
         if (offId) {
-          void voiceManager?.joinRoom?.(offId, OFFICE_LABELS[offId] || "Oficina VAXUR");
+          activeSpaceId = offId;
+          activeSpaceTab = "voice";
+          mobileDrawerOpen = false;
+          syncSpaceChatListener();
+          void voiceManager?.joinRoom?.(offId, OFFICE_LABELS[offId] || "Oficina VAXUR", {
+            hubMode: true,
+          });
+          render();
         }
         return;
       }
       if (act === "voice-mute") {
-        voiceManager?.toggleMute?.();
+        void voiceManager?.toggleMute?.();
         return;
       }
       if (act === "voice-deafen") {
         voiceManager?.toggleDeafen?.();
+        return;
+      }
+      if (act === "voice-screen") {
+        void voiceManager?.toggleScreenShare?.();
+        return;
+      }
+      if (act === "voice-stop-screen") {
+        void voiceManager?.stopScreenShare?.();
+        return;
+      }
+      if (act === "voice-toggle-chat") {
+        voiceSideChatOpen = !voiceSideChatOpen;
+        render();
+        return;
+      }
+      if (act === "voice-fullscreen-screen") {
+        const frame =
+          rootEl.querySelector("[data-hub-screen-stage-card]") ||
+          rootEl.querySelector("[data-hub-screen-video]");
+        if (frame) {
+          if (document.fullscreenElement) {
+            document.exitFullscreen?.().catch(() => {});
+          } else {
+            frame.requestFullscreen?.().catch(() => {});
+          }
+        }
+        return;
+      }
+      if (act === "voice-goto-active") {
+        if (voiceSnapshot?.roomId) {
+          navigateView("spaces", {
+            spaceId: voiceSnapshot.roomId,
+            spaceTab: "voice",
+            pushUrl: true,
+          });
+        }
         return;
       }
       if (act === "voice-leave") {
@@ -2791,10 +3534,12 @@ export function createVaxurHubController({
   }
 
   // ── Public Controller API ──────────────────────────────────────────────────
-  function open({ view = "home", spaceId = null, pushUrl = false } = {}) {
+  function open({ view = "home", spaceId = null, spaceTab = null, pushUrl = false } = {}) {
     openState = true;
     activeView = view || "home";
     if (spaceId) activeSpaceId = spaceId;
+    if (spaceTab) activeSpaceTab = spaceTab;
+    voiceSnapshot = voiceManager?.getSnapshot?.() || voiceSnapshot;
     mobileDrawerOpen = false;
     rootEl.hidden = false;
     syncBodyFlag();
@@ -2868,14 +3613,27 @@ export function createVaxurHubController({
   }
 
   function handleVoiceSnapshot(snap) {
+    const prevConnected = Boolean(voiceSnapshot?.connected);
+    const prevRoomId = voiceSnapshot?.roomId || "";
+    const prevMicError = voiceSnapshot?.micError || "";
+    const prevScreenError = voiceSnapshot?.screenError || "";
     voiceSnapshot = snap || null;
-    if (openState) {
-      patchVoiceControlsOnly();
-      if (activeView === "spaces") {
-        // Also update voice dot in rail if not typing
-        scheduleSoftRefresh();
-      }
+    if (!openState) return;
+    const nextConnected = Boolean(voiceSnapshot?.connected);
+    const nextRoomId = voiceSnapshot?.roomId || "";
+    const nextMicError = voiceSnapshot?.micError || "";
+    const nextScreenError = voiceSnapshot?.screenError || "";
+    const structuralTransition =
+      prevConnected !== nextConnected ||
+      prevRoomId !== nextRoomId ||
+      prevMicError !== nextMicError ||
+      prevScreenError !== nextScreenError;
+
+    if (activeView === "spaces" && activeSpaceTab === "voice" && structuralTransition) {
+      render();
+      return;
     }
+    patchVoiceUiSurgically();
   }
 
   function notifyExternalStateChange() {

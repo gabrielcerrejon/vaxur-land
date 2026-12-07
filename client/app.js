@@ -1304,7 +1304,7 @@ engine = createMeadowWorldEngine(
         }
         workspaceUI?.setOfficeContext?.(roomInfo.roomId);
         syncActiveChatRoom(roomInfo.roomId || "global");
-        void voiceManager?.joinRoom?.(roomInfo.roomId, roomInfo.name);
+        void voiceManager?.joinRoom?.(roomInfo.roomId, roomInfo.name, { hubMode: false });
         if (currentProfile) {
           void updateLivePresence(currentProfile, {
             online: true,
@@ -1457,6 +1457,29 @@ voiceManager = createOfficeVoiceManager({
     engine?.getLocalAppearance?.()?.name ||
     "Tú",
   getPeerProximity: (peerId) => engine?.getRemotePeerProximity?.(peerId) || null,
+  isHubOpen: () => Boolean(vaxurHub?.isOpen?.()),
+  onVoiceRoomChange: (roomId, meta = {}) => {
+    mpClient?.setActiveVoiceRoom?.(roomId || null);
+    if (!currentProfile) return;
+    const physicalRoom = engine?.getCurrentRoomId?.() || "";
+    if (roomId && meta?.connected) {
+      const voiceTag = meta.screenSharing ? `voice:${roomId}:screen` : `voice:${roomId}`;
+      const patch = {
+        online: true,
+        currentRoomId: physicalRoom || roomId,
+      };
+      if (!physicalRoom) {
+        patch.currentDeskId = voiceTag;
+      }
+      void updateLivePresence(currentProfile, patch);
+    } else if (!physicalRoom) {
+      void updateLivePresence(currentProfile, {
+        online: true,
+        currentRoomId: "",
+        currentDeskId: "",
+      });
+    }
+  },
   onStateChange: (snapshot) => {
     workspaceUI?.handleVoiceSnapshot?.(snapshot);
     vaxurHub?.handleVoiceSnapshot?.(snapshot);
@@ -2184,6 +2207,7 @@ vaxurHub = createVaxurHubController({
   getCampusConfigs: () => getAllCampusConfigs(),
   getGitHubOverview: () => linearStation?.getOverview?.() || null,
   refreshGitHubOverview: (opts) => linearStation?.refreshData?.(opts),
+  getVoiceRoomPeers: (roomId) => mpClient?.getVoiceRoomPeers?.(roomId) || [],
   voiceManager,
   onEnterWorld({ officeId } = {}) {
     enterVirtualWorldFromHub({ officeId });
@@ -2222,6 +2246,11 @@ vaxurHub = createVaxurHubController({
     pushCampusRoute(path || "/");
   },
   onOpenChange(isOpen) {
+    if (isOpen) {
+      voiceManager?.setHubMode?.(true);
+    } else if (engine?.getCurrentRoomId?.()) {
+      voiceManager?.setHubMode?.(false);
+    }
     syncPlayerPhoneState();
     syncWalkJoystickVisibility();
     if (chatWrapEl) {

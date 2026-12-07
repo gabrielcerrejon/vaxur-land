@@ -363,9 +363,11 @@ export interface MultiplayerSocketAttachment extends MultiplayerPlayerState {
   connectedAt: number;
   lastSeenAt: number;
   lastChatAt?: number;
+  voiceRoom?: string | null;
   voiceMuted?: boolean;
   voiceDeafened?: boolean;
   voiceSpeaking?: boolean;
+  voiceScreenSharing?: boolean;
 }
 
 export type MultiplayerClientMessage =
@@ -409,6 +411,7 @@ export type MultiplayerClientMessage =
       muted: boolean;
       deafened: boolean;
       speaking: boolean;
+      screenSharing?: boolean;
     };
 
 export type MultiplayerServerMessage =
@@ -466,6 +469,7 @@ export type MultiplayerServerMessage =
       muted: boolean;
       deafened: boolean;
       speaking: boolean;
+      screenSharing?: boolean;
     }
   | {
       type: "mp_leave";

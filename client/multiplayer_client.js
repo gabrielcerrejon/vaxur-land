@@ -232,6 +232,7 @@ export function createMultiplayerClient(options = {}) {
   let firestoreSubscribedScope = null;
   let firestoreVoiceUnsub = null;
   let firestoreVoiceRoom = null;
+  let activeVoiceRoomOverride = null;
   let firestorePoseTimer = null;
   let firestoreReaperTimer = null;
   let firestorePublishInFlight = false;
@@ -429,6 +430,19 @@ export function createMultiplayerClient(options = {}) {
     }
   }
 
+  function setActiveVoiceRoom(roomId) {
+    const clean = sanitizeOptionalId(roomId, ROOM_ID_RE);
+    if (clean === activeVoiceRoomOverride) return;
+    activeVoiceRoomOverride = clean;
+    if (firestoreModeActive && !disposed) {
+      const pose = resolveCurrentPose();
+      const effectiveVoiceRoom = activeVoiceRoomOverride || pose.room;
+      syncFirestoreVoiceRoomSubscription(effectiveVoiceRoom);
+      ensureFirestorePresenceSubscription(effectiveVoiceRoom);
+      void publishFirestoreStateNow(true);
+    }
+  }
+
   async function publishFirestoreStateNow(force = false) {
     if (disposed || !firestoreModeActive || !authUid || !multiplayerEnabled || trafficGateBlocked) {
       return false;
@@ -436,7 +450,12 @@ export function createMultiplayerClient(options = {}) {
     if (!force && isTabHiddenAndPaused()) {
       return false;
     }
-    const pose = resolveCurrentPose();
+    const rawPose = resolveCurrentPose();
+    const effectiveVoiceRoom = activeVoiceRoomOverride || rawPose.room;
+    const pose =
+      effectiveVoiceRoom && !rawPose.room
+        ? { ...rawPose, room: effectiveVoiceRoom }
+        : rawPose;
     const now = Date.now();
     const keepaliveMs = firestoreSaverActive ? Math.max(FIRESTORE_KEEPALIVE_MS, 40_000) : FIRESTORE_KEEPALIVE_MS;
     if (
@@ -454,8 +473,8 @@ export function createMultiplayerClient(options = {}) {
       return false;
     }
 
-    syncFirestoreVoiceRoomSubscription(pose.room);
-    ensureFirestorePresenceSubscription(pose.room);
+    syncFirestoreVoiceRoomSubscription(effectiveVoiceRoom);
+    ensureFirestorePresenceSubscription(effectiveVoiceRoom);
 
     if (firestorePublishInFlight) {
       firestorePublishQueued = true;
@@ -721,7 +740,9 @@ export function createMultiplayerClient(options = {}) {
     setOnlineCount(1);
 
     const initPose = resolveCurrentPose();
-    ensureFirestorePresenceSubscription(initPose.room);
+    const initRoom = activeVoiceRoomOverride || initPose.room;
+    ensureFirestorePresenceSubscription(initRoom);
+    syncFirestoreVoiceRoomSubscription(initRoom);
 
     void publishFirestoreStateNow(true);
     syncFirestorePoseTimerInterval();
@@ -915,13 +936,20 @@ export function createMultiplayerClient(options = {}) {
     return safeSendJson(msg);
   }
 
-  function sendVoiceState({ room, muted = false, deafened = false, speaking = false } = {}) {
+  function sendVoiceState({
+    room,
+    muted = false,
+    deafened = false,
+    speaking = false,
+    screenSharing = false,
+  } = {}) {
     if (!multiplayerEnabled || !isConnected()) return false;
     const cleanRoom = sanitizeOptionalId(room, ROOM_ID_RE);
     if (!cleanRoom) return false;
     const nextMuted = Boolean(muted);
     const nextDeafened = Boolean(deafened);
     const nextSpeaking = Boolean(speaking);
+    const nextScreenSharing = Boolean(screenSharing);
     if (firestoreModeActive) {
       if (
         firestoreLastVoiceState.muted === nextMuted &&
@@ -944,6 +972,7 @@ export function createMultiplayerClient(options = {}) {
       muted: nextMuted,
       deafened: nextDeafened,
       speaking: nextSpeaking,
+      screenSharing: nextScreenSharing,
     });
   }
 
@@ -1492,12 +1521,32 @@ export function createMultiplayerClient(options = {}) {
     };
   }
 
+  function getVoiceRoomPeers(roomId) {
+    if (!roomId) return [];
+    const out = [];
+    for (const peer of firestorePeers.values()) {
+      if (!peer || peer.isOffline || peer.room !== roomId) continue;
+      out.push({
+        id: peer.id,
+        uid: peer.uid || peer.id,
+        name: peer.name || "Miembro VAXUR",
+        division: peer.division || "VAXUR",
+        muted: Boolean(peer.voiceMuted),
+        deafened: Boolean(peer.voiceDeafened),
+        speaking: Boolean(peer.voiceSpeaking) && !peer.voiceMuted,
+      });
+    }
+    return out;
+  }
+
   return {
     sendProfile,
     sendEmote,
     sendChat,
     sendVoiceSignal,
     sendVoiceState,
+    setActiveVoiceRoom,
+    getVoiceRoomPeers,
     setAuthUser,
     forcePoseSync,
     setServerControlPolicy,
