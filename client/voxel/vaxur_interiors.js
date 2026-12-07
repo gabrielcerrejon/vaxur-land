@@ -860,8 +860,8 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
   disposableGeos.push(mainSign.mesh.geometry);
 
   // Sleek dark-slate reception plaque mounted flush on front of counter (zero mid-air floating clutter!)
-  const recPlaque = makeReceptionDeskPlaque(profile.code, profile.accentHex, 3.55, 0.54);
-  recPlaque.mesh.position.set(0, 0.6, 11.99);
+  const recPlaque = makeReceptionDeskPlaque(profile.code, profile.accentHex, 3.2, 0.54);
+  recPlaque.mesh.position.set(-6.0, 0.6, 11.99);
   group.add(recPlaque.mesh);
   disposableTexs.push(recPlaque.tex);
   disposableMats.push(recPlaque.mat);
@@ -1103,45 +1103,46 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
   }
 
   // ── 6. Furnish RECEPCIÓN (z ∈ [+9.6, +16.6]) ────────────────────────────
-  // Sculptural Reception Counter at (0, 11.45)
+  // Sculptural Reception Counter positioned cleanly on the West side (x = -6.0, z = 11.45)
+  // keeping the entire 6.2m central promenade (x ∈ [-3.1, +3.1]) 100% open to the offices!
   const receptionCounterGroup = new THREE.Group();
   decorGroup.add(receptionCounterGroup);
-  addBox(receptionCounterGroup, 5.4, 1.08, 1.05, 0, 0.54, 11.45, M.whiteMatte, { collide: true, pad: 0.08 });
-  addBox(receptionCounterGroup, 5.56, 0.1, 1.18, 0, 1.12, 11.45, M.oak);
-  addBox(receptionCounterGroup, 5.1, 0.08, 0.08, 0, 0.14, 11.98, M.accent);
+  addBox(receptionCounterGroup, 4.2, 1.08, 1.05, -6.0, 0.54, 11.45, M.whiteMatte, { collide: true, pad: 0.08 });
+  addBox(receptionCounterGroup, 4.36, 0.1, 1.18, -6.0, 1.12, 11.45, M.oak);
+  addBox(receptionCounterGroup, 3.9, 0.08, 0.08, -6.0, 0.14, 11.98, M.accent);
   // Reception slim display
-  addBox(receptionCounterGroup, 0.68, 0.42, 0.04, 1.4, 1.44, 11.3, M.mullion);
-  addBox(receptionCounterGroup, 0.62, 0.36, 0.02, 1.4, 1.44, 11.27, M.monitorScreen);
+  addBox(receptionCounterGroup, 0.68, 0.42, 0.04, -4.7, 1.44, 11.3, M.mullion);
+  addBox(receptionCounterGroup, 0.62, 0.36, 0.02, -4.7, 1.44, 11.27, M.monitorScreen);
 
-  // Reception West Lounge (generous walkway spacing + all sofas sittable!)
-  addBox(floorGroup, 6.2, 0.02, 4.9, -11.4, 0.015, 13.35, M.rug);
-  addLoungeSofa(-11.4, 11.45, 0, {
+  // Reception West Lounge (spacious 2.4m aisle between reception counter and lounge)
+  addBox(floorGroup, 5.4, 0.02, 4.9, -13.2, 0.015, 13.35, M.rug);
+  addLoungeSofa(-13.2, 11.45, 0, {
     idPrefix: "rec-west-north",
     label: "Sentarse en el sofá de recepción",
   });
-  addLoungeSofa(-11.4, 15.25, Math.PI, {
+  addLoungeSofa(-13.2, 15.25, Math.PI, {
     idPrefix: "rec-west-south",
     label: "Sentarse en el sofá de recepción",
   });
-  addCoffeeTable(-11.4, 13.35);
+  addCoffeeTable(-13.2, 13.35);
 
-  // Reception East Lounge (all sofas sittable!)
-  addBox(floorGroup, 6.2, 0.02, 4.9, 11.4, 0.015, 13.35, M.rug);
-  addLoungeSofa(11.4, 11.45, 0, {
+  // Reception East Lounge (generous wide-open east lobby + all sofas sittable!)
+  addBox(floorGroup, 6.0, 0.02, 4.9, 11.6, 0.015, 13.35, M.rug);
+  addLoungeSofa(11.6, 11.45, 0, {
     idPrefix: "rec-east-north",
     label: "Sentarse en el sofá de recepción",
   });
-  addLoungeSofa(11.4, 15.25, Math.PI, {
+  addLoungeSofa(11.6, 15.25, Math.PI, {
     idPrefix: "rec-east-south",
     label: "Sentarse en el sofá de recepción",
   });
-  addCoffeeTable(11.4, 13.35);
+  addCoffeeTable(11.6, 13.35);
 
-  // Reception Potted Greenery
-  addIndoorPlant(-4.4, 11.5, 1.18);
-  addIndoorPlant(4.4, 11.5, 1.18);
-  addIndoorPlant(-16.2, 15.4, 1.25);
-  addIndoorPlant(16.2, 15.4, 1.25);
+  // Reception Potted Greenery (framing walls cleanly without ever obstructing walkways)
+  addIndoorPlant(-8.8, 10.45, 1.12);
+  addIndoorPlant(5.2, 10.45, 1.15);
+  addIndoorPlant(-16.4, 15.6, 1.2);
+  addIndoorPlant(16.4, 15.6, 1.2);
 
   // ── 7. Furnish SALA 1 (NW) & SALA 2 (NE) + Optional SALA 4 Task Desks ───
   // 12 spacious well-spaced workstation slots across Sala 1 (NW), Sala 2 (NE), and Sala 4 (SE)
@@ -1520,10 +1521,10 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
     });
   }
 
-  // NPC 1: Fixed Recepcionista working behind the Reception counter
+  // NPC 1: Fixed Recepcionista working behind the Reception counter (west side, central corridor wide open!)
   addLivingInteriorNpc({
     ...profile.npcs.reception,
-    x: 0,
+    x: -6.0,
     z: 10.35,
     yaw: 0,
     activities: ["work", "phone", "idle"],
@@ -1546,7 +1547,7 @@ export function buildVaxurPillarRoom(creation, opts = {}) {
       { x: 1.6, z: -9.2, lookAt: { x: 12, z: -9.2 }, act: "read" },
       { x: 1.4, z: -0.2, act: "phone" },
       { x: 5.6, z: 5.5, lookAt: { x: 11.4, z: 7.25 }, act: "admire" },
-      { x: 1.3, z: 10.1, lookAt: { x: 0, z: 10.35 }, act: "phone" },
+      { x: -2.6, z: 12.2, lookAt: { x: -6.0, z: 10.35 }, act: "phone" },
       { x: -1.6, z: 5.5, lookAt: { x: -10.4, z: 5.6 }, act: "read" },
     ],
     activities: ["phone", "read", "admire"],
