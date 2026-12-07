@@ -14770,122 +14770,85 @@ body[data-hub-open="1"] .vx-friends-drawer {
   inset: 0;
   z-index: 54;
   overflow: hidden;
-  background: #f3f7f7;
+  background: #f4f7f7;
   color: #0b0b0c;
-  font-family: var(--font-sans, "Inter", -apple-system, BlinkMacSystemFont, sans-serif);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
 }
 
 .vx-hub-shell[hidden] {
   display: none !important;
 }
 
-/* ── Animated Living Neon Backdrop ("Fondo bonito neón móvil") ───────────── */
+/* ── Ultra-Fluid GPU-Only Living Neon Backdrop (Zero filter:blur) ───────── */
 .vx-hub-neon-bg {
   position: absolute;
   inset: 0;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
+  contain: strict;
+  transform: translateZ(0);
   background:
-    radial-gradient(circle at 14% 18%, rgba(0, 245, 160, 0.24) 0%, transparent 46%),
-    radial-gradient(circle at 86% 14%, rgba(0, 217, 245, 0.24) 0%, transparent 48%),
-    radial-gradient(circle at 50% 96%, rgba(67, 255, 186, 0.2) 0%, transparent 52%),
-    linear-gradient(155deg, #f4faf9 0%, #edf6f9 48%, #f2f9f7 100%);
+    radial-gradient(ellipse 68% 58% at 14% 16%, rgba(0, 232, 162, 0.2) 0%, rgba(0, 232, 162, 0.06) 44%, transparent 72%),
+    radial-gradient(ellipse 64% 56% at 88% 14%, rgba(0, 206, 245, 0.19) 0%, rgba(0, 206, 245, 0.05) 45%, transparent 72%),
+    radial-gradient(ellipse 62% 52% at 54% 94%, rgba(255, 30, 142, 0.09) 0%, rgba(0, 229, 153, 0.08) 42%, transparent 74%),
+    linear-gradient(160deg, #f7fbfb 0%, #eff6f8 52%, #f5f9f8 100%);
 }
 
 .vxh-orb {
   position: absolute;
   border-radius: 999px;
   will-change: transform;
-  filter: blur(62px) saturate(145%);
-  opacity: 0.74;
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
+  contain: strict;
 }
 
 .vxh-orb-1 {
-  width: clamp(320px, 46vw, 620px);
-  height: clamp(320px, 46vw, 620px);
-  top: -12%;
-  left: -10%;
-  background: radial-gradient(circle at 35% 35%, rgba(0, 245, 160, 0.85) 0%, rgba(0, 229, 153, 0.48) 46%, transparent 72%);
-  animation: vxhDriftA 18s ease-in-out infinite alternate;
+  width: min(68vw, 760px);
+  height: min(68vw, 760px);
+  top: -22%;
+  left: -14%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(0, 238, 160, 0.26) 0%,
+    rgba(0, 224, 166, 0.13) 34%,
+    rgba(0, 212, 255, 0.04) 56%,
+    transparent 72%
+  );
+  animation: vxhDriftA 22s ease-in-out infinite alternate;
 }
 
 .vxh-orb-2 {
-  width: clamp(300px, 44vw, 580px);
-  height: clamp(300px, 44vw, 580px);
-  top: 6%;
-  right: -12%;
-  background: radial-gradient(circle at 50% 45%, rgba(0, 212, 255, 0.85) 0%, rgba(14, 165, 233, 0.42) 48%, transparent 72%);
-  animation: vxhDriftB 21s ease-in-out infinite alternate;
-}
-
-.vxh-orb-3 {
-  width: clamp(280px, 42vw, 560px);
-  height: clamp(280px, 42vw, 560px);
-  bottom: -16%;
-  left: 16%;
-  background: radial-gradient(circle at 48% 50%, rgba(77, 255, 184, 0.8) 0%, rgba(34, 211, 238, 0.36) 52%, transparent 74%);
-  animation: vxhDriftC 24s ease-in-out infinite alternate;
-}
-
-.vxh-orb-4 {
-  width: clamp(240px, 34vw, 440px);
-  height: clamp(240px, 34vw, 440px);
-  bottom: -8%;
-  right: 8%;
-  background: radial-gradient(circle at 50% 50%, rgba(255, 113, 206, 0.48) 0%, rgba(0, 245, 212, 0.42) 46%, transparent 74%);
-  opacity: 0.62;
-  animation: vxhDriftD 19s ease-in-out infinite alternate;
-}
-
-.vxh-neon-beam {
-  position: absolute;
-  inset: -40%;
-  background: linear-gradient(
-    118deg,
-    transparent 34%,
-    rgba(0, 245, 160, 0.16) 46%,
-    rgba(0, 217, 255, 0.2) 52%,
-    rgba(255, 255, 255, 0.26) 56%,
-    transparent 68%
+  width: min(64vw, 720px);
+  height: min(64vw, 720px);
+  bottom: -24%;
+  right: -16%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(0, 208, 255, 0.24) 0%,
+    rgba(255, 30, 142, 0.08) 38%,
+    rgba(0, 229, 153, 0.04) 58%,
+    transparent 74%
   );
-  will-change: transform;
-  animation: vxhBeamSweep 16s ease-in-out infinite alternate;
+  animation: vxhDriftB 26s ease-in-out infinite alternate;
 }
 
 @keyframes vxhDriftA {
-  0% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(18%, 14%, 0) scale(1.12); }
-  100% { transform: translate3d(8%, 24%, 0) scale(0.96); }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(7%, 9%, 0); }
 }
 
 @keyframes vxhDriftB {
-  0% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(-16%, 18%, 0) scale(1.08); }
-  100% { transform: translate3d(-24%, -6%, 0) scale(1.14); }
-}
-
-@keyframes vxhDriftC {
-  0% { transform: translate3d(0%, 0%, 0) scale(1); }
-  50% { transform: translate3d(16%, -18%, 0) scale(1.14); }
-  100% { transform: translate3d(-12%, -10%, 0) scale(0.95); }
-}
-
-@keyframes vxhDriftD {
-  0% { transform: translate3d(0%, 0%, 0) scale(0.95); }
-  50% { transform: translate3d(-20%, -14%, 0) scale(1.12); }
-  100% { transform: translate3d(-6%, -22%, 0) scale(1.02); }
-}
-
-@keyframes vxhBeamSweep {
-  0% { transform: translate3d(-12%, -6%, 0) rotate(-3deg); }
-  100% { transform: translate3d(12%, 6%, 0) rotate(4deg); }
+  0% { transform: translate3d(0, 0, 0); }
+  100% { transform: translate3d(-8%, -7%, 0); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .vxh-orb,
-  .vxh-neon-beam {
+  .vxh-orb {
     animation: none !important;
   }
 }
@@ -14910,10 +14873,8 @@ body[data-hub-open="1"] .vx-friends-drawer {
   gap: 12px;
   min-height: 56px;
   padding: max(8px, env(safe-area-inset-top, 8px)) max(18px, env(safe-area-inset-right, 18px)) 8px max(18px, env(safe-area-inset-left, 18px));
-  background: rgba(255, 255, 255, 0.78);
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
-  border-bottom: 1px solid rgba(11, 11, 12, 0.12);
+  background: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid rgba(11, 11, 12, 0.1);
 }
 
 .vxh-topbar-left,
@@ -14934,7 +14895,7 @@ body[data-hub-open="1"] .vx-friends-drawer {
   gap: 8px;
   cursor: pointer;
   color: #0b0b0c;
-  font-family: "Space Grotesk", var(--font-sans, sans-serif);
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
   font-size: 0.98rem;
   font-weight: 700;
   letter-spacing: -0.02em;
@@ -17323,44 +17284,22 @@ body {
   --vxh-pink: #ff1e8e;
   --vxh-pink-hot: #ff007f;
   --vxh-pink-soft: rgba(255, 30, 142, 0.14);
-  --vxh-pink-glow: rgba(255, 30, 142, 0.38);
+  --vxh-pink-glow: rgba(255, 30, 142, 0.34);
   --vxh-emerald: #00e599;
   --vxh-cyan: #00d4ff;
   --vxh-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --vxh-font-sf: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif;
+  --vxh-font-sf-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
 }
 
-/* ── Ambient Pointer-Following Halo & Subtle Pink Edge Aura ──────────────── */
-.vxh-cursor-halo {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 340px;
-  height: 340px;
-  margin-left: -170px;
-  margin-top: -170px;
-  border-radius: 999px;
-  pointer-events: none;
-  opacity: 0;
-  will-change: transform, opacity;
-  background: radial-gradient(
-    circle at 50% 50%,
-    rgba(255, 30, 142, 0.15) 0%,
-    rgba(0, 229, 153, 0.14) 36%,
-    rgba(0, 212, 255, 0.08) 60%,
-    transparent 74%
-  );
-  filter: blur(28px);
-  transition: opacity 0.35s ease;
-}
-
-/* ── Controlled Scroll Progress Hairline (vaxur.es editorial rail) ───────── */
+/* ── Controlled Scroll Progress Hairline (GPU transform-only) ────────────── */
 .vxh-scroll-rail {
   position: relative;
   flex: 0 0 2px;
   width: 100%;
   height: 2px;
   background: transparent;
-  overflow: visible;
+  overflow: hidden;
   pointer-events: none;
   z-index: 6;
 }
@@ -17373,25 +17312,24 @@ body {
   transform: scaleX(0);
   opacity: 0;
   background: linear-gradient(90deg, var(--vxh-emerald) 0%, var(--vxh-cyan) 76%, var(--vxh-pink) 100%);
-  box-shadow: 0 0 10px rgba(255, 30, 142, 0.48);
-  transition: opacity 0.2s ease;
+  transition: opacity 0.16s ease;
   will-change: transform;
 }
 
 .vxh-topbar {
-  transition: background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  transition: border-color 0.16s ease;
 }
 
 .vxh-topbar.is-scrolled {
-  background: rgba(255, 255, 255, 0.9);
-  box-shadow: 0 8px 24px rgba(11, 11, 12, 0.06);
+  background: #ffffff;
+  border-bottom-color: rgba(11, 11, 12, 0.15);
 }
 
-/* ── Choreographed Entrance Cascade (Game Start Screen) ──────────────────── */
+/* ── Snappy Entrance Cascade (Compositor transform + opacity only) ───────── */
 @keyframes vxhRevealUp {
   0% {
     opacity: 0;
-    transform: translate3d(0, 12px, 0);
+    transform: translate3d(0, 8px, 0);
   }
   100% {
     opacity: 1;
@@ -17400,35 +17338,38 @@ body {
 }
 
 .vxh-stagger {
-  animation: vxhRevealUp 0.42s var(--vxh-ease-out) both;
-  animation-delay: calc(var(--vxh-i, 0) * 48ms);
+  animation: vxhRevealUp 0.24s var(--vxh-ease-out) both;
+  animation-delay: calc(var(--vxh-i, 0) * 26ms);
 }
 
-/* ── Brand Logo & Topbar Mini-Button Halos ───────────────────────────────── */
+/* ── Brand Logo & Topbar Mini-Button Micro-Interactions ──────────────────── */
 .vxh-brand-btn {
   position: relative;
   overflow: hidden;
   border-radius: 3px;
-  transition: transform 0.18s var(--vxh-ease-out);
+  transition: transform 0.14s var(--vxh-ease-out);
 }
 
 .vxh-brand-btn:hover {
-  transform: translateY(-1px);
+  transform: translate3d(0, -1px, 0);
+}
+
+.vxh-brand-btn:active {
+  transform: scale(0.97);
 }
 
 .vxh-brand-logo {
-  transition: filter 0.22s var(--vxh-ease-out), transform 0.22s var(--vxh-ease-out);
+  transition: transform 0.16s var(--vxh-ease-out);
 }
 
 .vxh-brand-btn:hover .vxh-brand-logo {
-  filter: drop-shadow(0 0 8px rgba(0, 229, 153, 0.52)) drop-shadow(0 0 4px rgba(255, 30, 142, 0.32));
-  transform: scale(1.04);
+  transform: scale(1.05);
 }
 
 .vxh-mini-btn {
   position: relative;
   overflow: hidden;
-  transition: transform 0.16s var(--vxh-ease-out), border-color 0.16s ease, box-shadow 0.2s ease, background 0.16s ease;
+  transition: transform 0.13s var(--vxh-ease-out), border-color 0.13s ease, background-color 0.13s ease;
 }
 
 .vxh-mini-btn::after {
@@ -17440,15 +17381,13 @@ body {
   height: 2px;
   border-radius: 999px;
   background: var(--vxh-pink);
-  box-shadow: 0 0 8px var(--vxh-pink-glow);
   transform: scaleX(0);
-  transition: transform 0.2s var(--vxh-ease-out);
+  transition: transform 0.16s var(--vxh-ease-out);
 }
 
 .vxh-mini-btn:hover {
-  border-color: rgba(11, 11, 12, 0.85);
-  box-shadow: 0 0 0 1px rgba(255, 30, 142, 0.22), 0 6px 16px rgba(255, 30, 142, 0.16);
-  transform: translateY(-1.5px);
+  border-color: rgba(11, 11, 12, 0.78);
+  transform: translate3d(0, -1px, 0);
 }
 
 .vxh-mini-btn:hover::after,
@@ -17460,7 +17399,7 @@ body {
   transform: scale(0.94);
 }
 
-/* ── Surgical Fluorescent Pink & Specular Card Halos ─────────────────────── */
+/* ── Surgical Fluorescent Pink & Compositor-Only Card Micro-Interactions ─── */
 .vxh-game-item,
 .vxh-sector-card,
 .vxh-subsector-card,
@@ -17473,32 +17412,6 @@ body {
   contain: layout style;
 }
 
-/* Pointer-following inner specular halo */
-.vxh-game-item::before,
-.vxh-sector-card::before,
-.vxh-subsector-card::before,
-.vxh-task-row::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0;
-  background: radial-gradient(
-    240px circle at var(--vxh-px, 50%) var(--vxh-py, 50%),
-    rgba(255, 30, 142, 0.13) 0%,
-    rgba(0, 229, 153, 0.12) 40%,
-    transparent 74%
-  );
-  transition: opacity 0.22s ease;
-}
-
-.vxh-game-item.is-halo-hot::before,
-.vxh-sector-card.is-halo-hot::before,
-.vxh-subsector-card.is-halo-hot::before,
-.vxh-task-row.is-halo-hot::before {
-  opacity: 1;
-}
-
 /* Architectural laser hairline accent along left edge of Game Menu items */
 .vxh-game-item::after {
   content: "";
@@ -17508,10 +17421,9 @@ body {
   left: 0;
   width: 2.5px;
   background: linear-gradient(180deg, var(--vxh-emerald) 0%, var(--vxh-cyan) 52%, var(--vxh-pink) 100%);
-  box-shadow: 0 0 12px var(--vxh-pink-glow);
   transform-origin: top center;
   transform: scaleY(0);
-  transition: transform 0.24s var(--vxh-ease-out);
+  transition: transform 0.18s var(--vxh-ease-out);
   pointer-events: none;
 }
 
@@ -17521,16 +17433,16 @@ body {
 }
 
 .vxh-game-item:hover {
-  transform: translate3d(5px, -1px, 0);
-  border-color: rgba(11, 11, 12, 0.88);
-  box-shadow:
-    0 16px 36px rgba(0, 229, 153, 0.14),
-    0 6px 22px rgba(255, 30, 142, 0.14),
-    0 4px 14px rgba(11, 11, 12, 0.06);
+  transform: translate3d(4px, -1px, 0);
+  border-color: rgba(11, 11, 12, 0.85);
+}
+
+.vxh-game-item:active {
+  transform: scale(0.99);
 }
 
 .vxh-game-item.is-world:hover .vxh-card-icon {
-  box-shadow: 0 0 0 1px rgba(255, 30, 142, 0.55), 0 0 18px rgba(255, 30, 142, 0.38);
+  border-color: rgba(255, 30, 142, 0.72);
 }
 
 .vxh-game-meta-right {
@@ -17545,22 +17457,21 @@ body {
   font-weight: 700;
   letter-spacing: 0.08em;
   color: rgba(11, 11, 12, 0.36);
-  transition: color 0.18s ease, text-shadow 0.18s ease;
+  transition: color 0.14s ease;
 }
 
 .vxh-game-item:hover .vxh-game-index {
   color: var(--vxh-pink);
-  text-shadow: 0 0 10px rgba(255, 30, 142, 0.35);
 }
 
 .vxh-game-item:hover .vxh-game-arrow,
 .vxh-game-item:hover .vxh-game-action svg {
   color: var(--vxh-pink);
-  transform: translateX(4px);
+  transform: translate3d(4px, 0, 0);
 }
 
 .vxh-game-action svg {
-  transition: transform 0.18s var(--vxh-ease-out), color 0.18s ease;
+  transition: transform 0.15s var(--vxh-ease-out), color 0.14s ease;
 }
 
 /* Surgical fluorescent pink signal on pending task badge */
@@ -17582,47 +17493,6 @@ body {
   border-radius: 999px;
   transform: translateY(-50%);
   background: var(--vxh-pink);
-  box-shadow: 0 0 8px var(--vxh-pink-glow);
-}
-
-/* ── Tactile Expanding Tap / Click Halo Ring ─────────────────────────────── */
-@keyframes vxhTapHaloExpand {
-  0% {
-    opacity: 0.62;
-    transform: translate(-50%, -50%) scale(0.12);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(1);
-  }
-}
-
-.vxh-tap-halo {
-  position: absolute;
-  width: 190px;
-  height: 190px;
-  border-radius: 999px;
-  pointer-events: none;
-  z-index: 4;
-  background: radial-gradient(
-    circle,
-    rgba(0, 229, 153, 0.28) 0%,
-    rgba(0, 212, 255, 0.16) 45%,
-    transparent 70%
-  );
-  border: 1.5px solid rgba(0, 229, 153, 0.55);
-  animation: vxhTapHaloExpand 0.44s var(--vxh-ease-out) forwards;
-}
-
-.vxh-tap-halo.is-pink {
-  background: radial-gradient(
-    circle,
-    rgba(255, 30, 142, 0.3) 0%,
-    rgba(255, 30, 142, 0.12) 48%,
-    transparent 72%
-  );
-  border-color: rgba(255, 30, 142, 0.7);
-  box-shadow: 0 0 16px rgba(255, 30, 142, 0.35);
 }
 
 /* ── Subtle vaxur.es Editorial Home Footer (MADRID HH:MM · vaxur.es) ─────── */
@@ -17632,9 +17502,11 @@ body {
   justify-content: space-between;
   gap: 12px;
   padding-top: 4px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
+  font-family: var(--vxh-font-sf);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.72rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
   color: rgba(11, 11, 12, 0.54);
 }
 
@@ -17652,11 +17524,9 @@ body {
 @keyframes vxhPinkPulse {
   0%, 100% {
     opacity: 1;
-    box-shadow: 0 0 8px rgba(255, 30, 142, 0.8);
   }
   50% {
-    opacity: 0.55;
-    box-shadow: 0 0 14px rgba(255, 30, 142, 0.95);
+    opacity: 0.38;
   }
 }
 
@@ -17666,6 +17536,7 @@ body {
   border-radius: 999px;
   background: var(--vxh-pink);
   animation: vxhPinkPulse 2.6s ease-in-out infinite;
+  will-change: opacity;
 }
 
 .vxh-ext-link {
@@ -19277,6 +19148,103 @@ body {
     padding: 8px 12px;
   }
 }
+
+/* ============================================================================
+   VAXUR HUB — ULTRA-FLUID 120FPS PERFORMANCE & APPLE SF PRO TYPOGRAPHY
+   ============================================================================ */
+.vx-hub-shell,
+.vx-hub-shell button,
+.vx-hub-shell input,
+.vx-hub-shell select,
+.vx-hub-shell textarea,
+.vx-hub-shell .vxh-kicker,
+.vx-hub-shell .vxh-card-tag,
+.vx-hub-shell .vxh-rail-label,
+.vx-hub-shell .vxh-game-index,
+.vx-hub-shell .vxh-ch-num {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", system-ui, sans-serif !important;
+  font-variant-numeric: tabular-nums;
+}
+
+.vx-hub-shell h1,
+.vx-hub-shell h2,
+.vx-hub-shell h3,
+.vx-hub-shell h4,
+.vxh-home-title,
+.vxh-game-item-main h2,
+.vxh-space-head-info h2,
+.vxh-card-body h2,
+.vxh-info-hero h3,
+.vxh-page-head h2,
+.vxh-kpi-val,
+.vxh-voice-lobby-head h3,
+.vxh-brand-btn,
+.vxh-brand-wordmark {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif !important;
+  letter-spacing: -0.025em;
+}
+
+/* Eliminate all heavy multi-pass backdrop-filter glass blurs inside Hub for silky 60/120fps scrolling */
+.vx-hub-shell .vxh-topbar,
+.vx-hub-shell .vxh-rail,
+.vx-hub-shell .vxh-space-main,
+.vx-hub-shell .vxh-game-item,
+.vx-hub-shell .vxh-primary-card,
+.vx-hub-shell .vxh-page,
+.vx-hub-shell .vxh-timer-banner,
+.vx-hub-shell .vxh-voice-dock,
+.vx-hub-shell .vxh-rail-backdrop,
+.vx-hub-shell .vxh-space-head,
+.vx-hub-shell .vxh-subtabs,
+.vx-hub-shell .vxh-kpi-card,
+.vx-hub-shell .vxh-sector-card,
+.vx-hub-shell .vxh-task-row {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+.vx-hub-shell .vxh-topbar {
+  background: rgba(255, 255, 255, 0.96);
+}
+
+.vx-hub-shell .vxh-rail {
+  background: rgba(255, 255, 255, 0.94);
+}
+
+.vx-hub-shell .vxh-space-main {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.vx-hub-shell .vxh-game-item {
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 4px 16px rgba(11, 11, 12, 0.05);
+}
+
+.vx-hub-shell .vxh-game-item:hover {
+  background: #ffffff;
+  box-shadow: 0 8px 22px rgba(11, 11, 12, 0.08);
+}
+
+.vx-hub-shell .vxh-game-item.is-world {
+  background: #ffffff;
+  box-shadow: 0 6px 20px rgba(11, 11, 12, 0.07);
+}
+
+.vx-hub-shell .vxh-page {
+  background: rgba(255, 255, 255, 0.92);
+}
+
+.vx-hub-shell .vxh-voice-dock {
+  background: #ffffff;
+}
+
+.vx-hub-shell .vxh-btn:active:not(:disabled),
+.vx-hub-shell .vxh-dock-btn:active:not(:disabled),
+.vx-hub-shell .vxh-channel-btn:active,
+.vx-hub-shell .vxh-subtab:active {
+  transform: scale(0.975);
+}
+
 
 
 

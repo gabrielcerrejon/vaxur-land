@@ -2931,10 +2931,6 @@ export function createVaxurHubController({
       <div class="vx-hub-neon-bg" aria-hidden="true">
         <span class="vxh-orb vxh-orb-1"></span>
         <span class="vxh-orb vxh-orb-2"></span>
-        <span class="vxh-orb vxh-orb-3"></span>
-        <span class="vxh-orb vxh-orb-4"></span>
-        <span class="vxh-neon-beam"></span>
-        <span class="vxh-cursor-halo" data-hub-cursor-halo></span>
       </div>
       <div class="vxh-shell-inner" data-hub-view="${escapeHtml(activeView)}">
         ${renderTopbarHtml()}
@@ -3381,94 +3377,8 @@ export function createVaxurHubController({
     }
   });
 
-  // ── Pointer-Tracked Halos & Fluorescent Pink Tactile Micro-Interactions ────
-  const prefersFinePointer =
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-
-  let haloRafId = 0;
-  let lastPointerEvent = null;
-  let hoveredHaloEl = null;
-
-  function updatePointerHaloFrame() {
-    haloRafId = 0;
-    const ev = lastPointerEvent;
-    if (!ev || !openState) return;
-    const ambientHalo = rootEl.querySelector("[data-hub-cursor-halo]");
-    if (ambientHalo) {
-      ambientHalo.style.transform = `translate3d(${Math.round(ev.clientX)}px, ${Math.round(ev.clientY)}px, 0)`;
-      ambientHalo.style.opacity = "1";
-    }
-    const card =
-      ev.target instanceof Element
-        ? ev.target.closest(".vxh-game-item, .vxh-sector-card, .vxh-subsector-card, .vxh-task-row, .vxh-mini-btn")
-        : null;
-    if (hoveredHaloEl && hoveredHaloEl !== card) {
-      hoveredHaloEl.classList.remove("is-halo-hot");
-    }
-    hoveredHaloEl = card;
-    if (card) {
-      const rect = card.getBoundingClientRect();
-      const rx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100;
-      const ry = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 100;
-      card.style.setProperty("--vxh-px", `${rx.toFixed(1)}%`);
-      card.style.setProperty("--vxh-py", `${ry.toFixed(1)}%`);
-      card.classList.add("is-halo-hot");
-    }
-  }
-
-  if (prefersFinePointer) {
-    rootEl.addEventListener(
-      "pointermove",
-      (ev) => {
-        if (!openState || ev.pointerType === "touch") return;
-        lastPointerEvent = ev;
-        if (!haloRafId) haloRafId = requestAnimationFrame(updatePointerHaloFrame);
-      },
-      { passive: true },
-    );
-    rootEl.addEventListener("pointerleave", () => {
-      if (hoveredHaloEl) {
-        hoveredHaloEl.classList.remove("is-halo-hot");
-        hoveredHaloEl = null;
-      }
-      const ambientHalo = rootEl.querySelector("[data-hub-cursor-halo]");
-      if (ambientHalo) ambientHalo.style.opacity = "0";
-    });
-  }
-
-  // Tactile tap / click halo ring (surgical fluorescent pink on signature actions)
-  function spawnTapHalo(el, clientX, clientY, isPink = false) {
-    if (!el || typeof window === "undefined") return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-    const rect = el.getBoundingClientRect();
-    const x = Number.isFinite(clientX) && clientX > 0 ? clientX - rect.left : rect.width * 0.5;
-    const y = Number.isFinite(clientY) && clientY > 0 ? clientY - rect.top : rect.height * 0.5;
-    const ring = document.createElement("span");
-    ring.className = `vxh-tap-halo ${isPink ? "is-pink" : ""}`;
-    ring.style.left = `${x}px`;
-    ring.style.top = `${y}px`;
-    el.appendChild(ring);
-    window.setTimeout(() => ring.remove(), 460);
-  }
-
-  rootEl.addEventListener(
-    "pointerdown",
-    (ev) => {
-      if (!openState || !(ev.target instanceof Element)) return;
-      const interactive = ev.target.closest(
-        ".vxh-game-item, .vxh-mini-btn, .vxh-brand-btn, .vxh-btn, .vxh-subtab, .vxh-channel-btn, .vxh-subsector-card",
-      );
-      if (!interactive) return;
-      const usePink = Boolean(
-        interactive.matches(".is-world, .vxh-mini-btn, .vxh-brand-btn, .vxh-btn-voice, .vxh-subtab") ||
-          interactive.dataset?.haloAccent === "pink",
-      );
-      spawnTapHalo(interactive, ev.clientX, ev.clientY, usePink);
-    },
-    { passive: true },
-  );
+  // Micro-interactions are handled purely in GPU-composited CSS (transform/opacity)
+  // with zero pointermove layout reads or DOM node injection for ultra-smooth 60/120fps.
 
   // Video-game start-screen keyboard shortcuts (desktop power-users, guarded when typing)
   window.addEventListener("keydown", (ev) => {
