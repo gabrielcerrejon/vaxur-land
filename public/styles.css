@@ -18056,3 +18056,106 @@ body {
   }
 }
 
+/* ============================================================================
+   VAXUR WORDMARK (VA[X]UR) + APPLE SF PRO "HUB" + PROFILE 3D CANVAS FIX
+   ============================================================================ */
+.vxh-brand-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  padding: 2px 6px 2px 0 !important;
+}
+
+.vxh-brand-wordmark {
+  display: inline-flex;
+  align-items: center;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #0b0b0c;
+  line-height: 1;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.vxh-brand-va,
+.vxh-brand-ur {
+  display: inline-block;
+  line-height: 1;
+}
+
+.vxh-brand-logo {
+  height: 1.38em !important;
+  width: auto !important;
+  margin: 0 -0.1em !important;
+  transform: translateY(-0.02em);
+  display: block;
+  object-fit: contain;
+  flex: 0 0 auto;
+}
+
+.vxh-brand-btn:hover .vxh-brand-logo {
+  transform: translateY(-0.02em) scale(1.06);
+}
+
+.vxh-brand-text {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif !important;
+  font-size: 0.94rem !important;
+  font-weight: 400 !important;
+  letter-spacing: -0.015em !important;
+  color: rgba(11, 11, 12, 0.62) !important;
+  line-height: 1 !important;
+  padding-left: 7px;
+  border-left: 1px solid rgba(11, 11, 12, 0.14);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Isolated flex canvas wrapper so WebKit/iOS NEVER squashes the 3D avatar */
+.cb-shell:focus {
+  outline: none;
+}
+
+.cb-canvas-wrap {
+  position: relative;
+  flex: 1 1 0;
+  width: 100%;
+  min-width: 0;
+  min-height: 120px;
+  overflow: hidden;
+}
+
+.cb-stage .cb-canvas-wrap .cb-preview-canvas {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  display: block !important;
+}
+
+@media (max-width: 860px) {
+  .vxh-brand-wordmark {
+    font-size: 0.98rem;
+  }
+
+  .vxh-brand-text {
+    font-size: 0.88rem !important;
+    padding-left: 6px;
+  }
+
+  .cb-stage {
+    height: 236px !important;
+    min-height: 224px !important;
+  }
+
+  .cb-canvas-wrap {
+    min-height: 146px !important;
+  }
+
+  .cb-name-input[readonly] {
+    cursor: pointer;
+  }
+}
+
+

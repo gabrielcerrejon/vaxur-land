@@ -141,7 +141,7 @@ export function createCharacterBuilderController({
   }
 
   dialogEl.innerHTML = `
-    <div class="cb-shell">
+    <div class="cb-shell" tabindex="-1" autofocus>
       <div class="cb-stage">
         <div class="vx-prof-stage-head">
           <div class="vx-prof-identity">
@@ -154,7 +154,9 @@ export function createCharacterBuilderController({
           </div>
           <span class="vx-prof-div-badge">HQ</span>
         </div>
-        <canvas class="cb-preview-canvas" aria-label="Vista 3D de tu perfil"></canvas>
+        <div class="cb-canvas-wrap">
+          <canvas class="cb-preview-canvas" aria-label="Vista 3D de tu perfil"></canvas>
+        </div>
         <div class="vx-prof-xp-bar-wrap">
           <div class="vx-prof-xp-meta">
             <span class="vx-prof-level-tag">VAXUR // HUB</span>
@@ -167,13 +169,17 @@ export function createCharacterBuilderController({
           <input
             type="text"
             id="cb-name-input"
-            name="characterName"
+            name="vaxur_profile_handle"
             class="cb-name-input"
             placeholder="Nombre en VAXUR HUB"
             maxlength="24"
             aria-label="Nombre de perfil"
             autocomplete="off"
+            autocorrect="off"
+            data-form-type="other"
+            data-lpignore="true"
             spellcheck="false"
+            readonly
           />
           <button type="button" class="cb-close-btn" aria-label="Cerrar">&times;</button>
         </div>
@@ -202,7 +208,9 @@ export function createCharacterBuilderController({
     </div>
   `;
 
+  const shellEl = dialogEl.querySelector(".cb-shell");
   const stageEl = dialogEl.querySelector(".cb-stage");
+  const canvasWrapEl = dialogEl.querySelector(".cb-canvas-wrap");
   const canvasEl = dialogEl.querySelector(".cb-preview-canvas");
   const nameInputEl = dialogEl.querySelector(".cb-name-input");
   const closeBtnEl = dialogEl.querySelector(".cb-close-btn");
@@ -369,15 +377,27 @@ export function createCharacterBuilderController({
         if (dialogEl.open) syncCanvasSize();
       });
       resizeObserver.observe(stageEl);
+      if (canvasWrapEl) resizeObserver.observe(canvasWrapEl);
+      if (canvasEl) resizeObserver.observe(canvasEl);
     }
   }
 
-  function syncCanvasSize() {
+  let lastCanvasW = 0;
+  let lastCanvasH = 0;
+  let lastCanvasDpr = 0;
+
+  function syncCanvasSize(force = false) {
     if (!renderer || !camera || !canvasEl) return;
-    const rect = canvasEl.getBoundingClientRect();
-    const w = Math.max(120, Math.round(rect.width));
-    const h = Math.max(120, Math.round(rect.height));
+    const host = canvasWrapEl || canvasEl;
+    const rect = host.getBoundingClientRect();
+    const w = Math.round(rect.width || canvasEl.clientWidth || 0);
+    const h = Math.round(rect.height || canvasEl.clientHeight || 0);
+    if (w < 8 || h < 8) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    if (!force && w === lastCanvasW && h === lastCanvasH && dpr === lastCanvasDpr) return;
+    lastCanvasW = w;
+    lastCanvasH = h;
+    lastCanvasDpr = dpr;
     renderer.setPixelRatio(dpr);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -406,6 +426,9 @@ export function createCharacterBuilderController({
   function renderPreviewFrame(nowMs) {
     rafId = 0;
     if (!dialogEl.open) return;
+
+    // Continuously keep WebGL aspect ratio locked 1:1 to actual rendered CSS dimensions (zero squashing!)
+    syncCanvasSize(false);
 
     const dt = lastFrameMs > 0 ? Math.min(0.05, Math.max(0.001, (nowMs - lastFrameMs) * 0.001)) : 0.016;
     lastFrameMs = nowMs;
@@ -468,9 +491,9 @@ export function createCharacterBuilderController({
   function startPreviewLoop() {
     if (!dialogEl.open || rafId) return;
     ensurePreviewStage();
-    syncCanvasSize();
+    syncCanvasSize(true);
     requestAnimationFrame(() => {
-      if (dialogEl.open) syncCanvasSize();
+      if (dialogEl.open) syncCanvasSize(true);
     });
     lastFrameMs = 0;
     rafId = requestAnimationFrame(renderPreviewFrame);
@@ -1093,6 +1116,19 @@ export function createCharacterBuilderController({
 
   // ---------------- Input & Footer Listeners ----------------
 
+  // Keep name input non-editable until explicitly tapped so opening Profile on iOS/Android never pops open the keyboard
+  const unlockNameInput = () => {
+    if (nameInputEl.readOnly) {
+      nameInputEl.readOnly = false;
+    }
+  };
+  nameInputEl.addEventListener("pointerdown", unlockNameInput);
+  nameInputEl.addEventListener("touchstart", unlockNameInput, { passive: true });
+  nameInputEl.addEventListener("click", unlockNameInput);
+  nameInputEl.addEventListener("blur", () => {
+    nameInputEl.readOnly = true;
+  });
+
   nameInputEl.addEventListener("input", () => {
     const rawVal = nameInputEl.value.slice(0, 24);
     const trimmed = rawVal.trim();
@@ -1167,6 +1203,7 @@ export function createCharacterBuilderController({
 
   dialogEl.addEventListener("close", () => {
     stopPreviewLoop();
+    nameInputEl.readOnly = true;
   });
 
   // ---------------- Public Controller API ----------------
@@ -1215,10 +1252,13 @@ export function createCharacterBuilderController({
     } else if (!profileOverride?.appearance) {
       draft = loadSavedAppearance();
     }
+    nameInputEl.readOnly = true;
     nameInputEl.value = draft.name || profileMeta.displayName || "";
     previewYaw = -0.32;
     goalPreviewYaw = -0.32;
     yawVelocity = 0;
+    lastCanvasW = 0;
+    lastCanvasH = 0;
 
     ensurePreviewStage();
     if (previewRig) {
@@ -1236,6 +1276,10 @@ export function createCharacterBuilderController({
         dialogEl.setAttribute("open", "");
       }
     }
+
+    // Prevent browser/iOS from focusing the text input and opening the virtual keyboard on open
+    nameInputEl.blur();
+    shellEl?.focus?.({ preventScroll: true });
 
     void refreshActivitySessions();
     triggerCheerReaction("wave");

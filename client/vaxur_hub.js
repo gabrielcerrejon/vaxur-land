@@ -927,8 +927,10 @@ export function createVaxurHubController({
     return `
       <header class="vxh-topbar">
         <div class="vxh-topbar-left">
-          <button type="button" class="vxh-brand-btn" data-hub-nav="home" title="VAXUR HUB · Inicio">
-            <img class="vxh-brand-logo" src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="VAXUR" />
+          <button type="button" class="vxh-brand-btn" data-hub-nav="home" title="VAXUR HUB · Inicio" aria-label="VAXUR HUB">
+            <span class="vxh-brand-wordmark" aria-hidden="true">
+              <span class="vxh-brand-va">VA</span><img class="vxh-brand-logo" src="/assets/aistudio/equissinfondo_c2819c8c.png" alt="" /><span class="vxh-brand-ur">UR</span>
+            </span>
             <span class="vxh-brand-text">HUB</span>
           </button>
         </div>
