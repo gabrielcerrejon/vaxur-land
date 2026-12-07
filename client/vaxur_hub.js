@@ -51,6 +51,26 @@ function escapeHtml(value) {
     .replace(/'/g, "&#39;");
 }
 
+const VAXUR_DIVISION_SUBS = Object.freeze({
+  "c-vaxur-studio": "INFRAESTRUCTURA Y WEB",
+  "c-vaxur-ai": "SISTEMAS AUTÓNOMOS Y AGENTES",
+  "c-vaxur-innova": "LABORATORIO I+D Y PAPERS",
+  "c-vaxur-numbers": "ANALÍTICA MASIVA Y CUÁNTICA",
+});
+
+function formatMadridClock() {
+  try {
+    return new Intl.DateTimeFormat("es-ES", {
+      timeZone: "Europe/Madrid",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  } catch {
+    return formatTimeHHMM(Date.now());
+  }
+}
+
 function formatTimeHHMM(ms) {
   if (!ms) return "";
   try {
@@ -948,7 +968,7 @@ export function createVaxurHubController({
     `;
   }
 
-  // ── VIEW 1: MENÚ INICIAL (VIDEO-GAME START SCREEN) ─────────────────────────
+  // ── VIEW 1: MENÚ INICIAL (VIDEO-GAME START SCREEN · VAXUR.ES DNA) ─────────
   function renderHomeViewHtml() {
     const profile = getProfile?.();
     const firstName = (profile?.appearance?.name || profile?.displayName || "Equipo").split(/\s+/)[0];
@@ -959,7 +979,7 @@ export function createVaxurHubController({
     return `
       <main class="vxh-home">
         <div class="vxh-home-center">
-          <div class="vxh-home-intro">
+          <div class="vxh-home-intro vxh-stagger" style="--vxh-i:0">
             <h1 class="vxh-home-title">Hola, ${escapeHtml(firstName)}</h1>
             <p class="vxh-home-sub">
               <button type="button" class="vxh-sub-stat-btn" data-hub-action="open-team">
@@ -974,10 +994,13 @@ export function createVaxurHubController({
           ${renderTimerBarHtml()}
 
           <div class="vxh-game-menu" role="menu" aria-label="Menú principal de VAXUR HUB">
-            <button type="button" class="vxh-game-item is-world" role="menuitem" data-hub-action="enter-world">
+            <button type="button" class="vxh-game-item is-world vxh-stagger vxh-halo-card" style="--vxh-i:1" role="menuitem" data-hub-action="enter-world" data-halo-accent="pink">
               <div class="vxh-game-item-head">
                 <span class="vxh-card-icon">${ICONS.world}</span>
-                <span class="vxh-game-arrow">${ICONS.arrowRight}</span>
+                <div class="vxh-game-meta-right">
+                  <span class="vxh-game-index">01</span>
+                  <span class="vxh-game-arrow">${ICONS.arrowRight}</span>
+                </div>
               </div>
               <div class="vxh-game-item-main">
                 <h2>Entrar al mundo</h2>
@@ -985,10 +1008,13 @@ export function createVaxurHubController({
               </div>
             </button>
 
-            <button type="button" class="vxh-game-item is-spaces" role="menuitem" data-hub-nav="spaces">
+            <button type="button" class="vxh-game-item is-spaces vxh-stagger vxh-halo-card" style="--vxh-i:2" role="menuitem" data-hub-nav="spaces" data-halo-accent="emerald">
               <div class="vxh-game-item-head">
                 <span class="vxh-card-icon">${ICONS.spaces}</span>
-                <span class="vxh-card-tag">FORO · CHAT · VOZ</span>
+                <div class="vxh-game-meta-right">
+                  <span class="vxh-card-tag">FORO · CHAT · VOZ</span>
+                  <span class="vxh-game-index">02</span>
+                </div>
               </div>
               <div class="vxh-game-item-main">
                 <h2>Salas de trabajo</h2>
@@ -996,10 +1022,13 @@ export function createVaxurHubController({
               </div>
             </button>
 
-            <button type="button" class="vxh-game-item is-tasks" role="menuitem" data-hub-nav="tasks">
+            <button type="button" class="vxh-game-item is-tasks vxh-stagger vxh-halo-card" style="--vxh-i:3" role="menuitem" data-hub-nav="tasks" data-halo-accent="emerald">
               <div class="vxh-game-item-head">
                 <span class="vxh-card-icon">${ICONS.tasks}</span>
-                <span class="vxh-card-tag">${pendingTasks} PENDIENTES</span>
+                <div class="vxh-game-meta-right">
+                  <span class="vxh-card-tag ${pendingTasks > 0 ? "has-pink-signal" : ""}">${pendingTasks} PENDIENTES</span>
+                  <span class="vxh-game-index">03</span>
+                </div>
               </div>
               <div class="vxh-game-item-main">
                 <h2>Mis tareas</h2>
@@ -1007,6 +1036,14 @@ export function createVaxurHubController({
               </div>
             </button>
           </div>
+
+          <footer class="vxh-home-foot vxh-stagger" style="--vxh-i:4">
+            <span class="vxh-madrid-clock">
+              <span class="vxh-pink-spark" aria-hidden="true"></span>
+              <span>MADRID <strong data-hub-madrid-clock>${escapeHtml(formatMadridClock())}</strong></span>
+            </span>
+            <a class="vxh-ext-link" href="https://vaxur.es" target="_blank" rel="noopener noreferrer">vaxur.es ↗</a>
+          </footer>
         </div>
       </main>
     `;
@@ -1053,10 +1090,14 @@ export function createVaxurHubController({
             const meta = PILLAR_META[sec.id];
             const n = countInRoom(sec.id);
             const hasVoice = Boolean(voiceSnapshot?.connected && voiceSnapshot?.roomId === sec.id);
+            const divSub = VAXUR_DIVISION_SUBS[sec.id] || "";
             return `
-              <button type="button" class="vxh-channel-btn ${activeSpaceId === sec.id ? "is-active" : ""}" data-hub-select-space="${escapeHtml(sec.id)}">
+              <button type="button" class="vxh-channel-btn vxh-channel-division ${activeSpaceId === sec.id ? "is-active" : ""}" data-hub-select-space="${escapeHtml(sec.id)}" title="${escapeHtml(divSub)}">
                 <span class="vxh-ch-num">${escapeHtml(meta?.num || "·")}</span>
-                <span class="vxh-ch-name">${escapeHtml(sec.shortName)}</span>
+                <span class="vxh-ch-stack">
+                  <span class="vxh-ch-name">${escapeHtml(sec.shortName)}</span>
+                  ${divSub ? `<span class="vxh-ch-sub">${escapeHtml(divSub)}</span>` : ""}
+                </span>
                 ${hasVoice ? `<span class="vxh-ch-voice-dot" title="Conectado a voz">●</span>` : ""}
                 ${!isAuthorized ? `<span class="vxh-ch-lock" title="Solo Workers/Admins">🔒</span>` : n > 0 ? `<span class="vxh-ch-meta">${n}</span>` : ""}
               </button>
@@ -2134,7 +2175,50 @@ export function createVaxurHubController({
     `;
   }
 
-  // ── Master Render ──────────────────────────────────────────────────────────
+  // ── Master Render & Micro-Interaction Bindings ─────────────────────────────
+  let scrollCleanup = null;
+  function detachScrollObserver() {
+    if (scrollCleanup) {
+      try {
+        scrollCleanup();
+      } catch {
+        // ignore
+      }
+      scrollCleanup = null;
+    }
+  }
+
+  function attachGuidedScrollObserver() {
+    detachScrollObserver();
+    const scroller = rootEl.querySelector(".vxh-page, .vxh-space-scroll, .vxh-chat-log, .vxh-home");
+    const barEl = rootEl.querySelector("[data-hub-scroll-bar]");
+    const topbarEl = rootEl.querySelector(".vxh-topbar");
+    if (!scroller) return;
+
+    let rafId = 0;
+    const syncScroll = () => {
+      rafId = 0;
+      const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+      const ratio = maxScroll > 4 ? Math.max(0, Math.min(1, scroller.scrollTop / maxScroll)) : 0;
+      if (barEl) {
+        barEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+        barEl.style.opacity = maxScroll > 12 ? "1" : "0";
+      }
+      if (topbarEl) {
+        topbarEl.classList.toggle("is-scrolled", scroller.scrollTop > 8);
+      }
+    };
+    const onScroll = () => {
+      if (!rafId) rafId = requestAnimationFrame(syncScroll);
+    };
+    scroller.addEventListener("scroll", onScroll, { passive: true });
+    syncScroll();
+    scrollCleanup = () => {
+      scroller.removeEventListener("scroll", onScroll);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
+  }
+
   function render() {
     if (!openState) return;
     let viewHtml = "";
@@ -2157,9 +2241,11 @@ export function createVaxurHubController({
         <span class="vxh-orb vxh-orb-3"></span>
         <span class="vxh-orb vxh-orb-4"></span>
         <span class="vxh-neon-beam"></span>
+        <span class="vxh-cursor-halo" data-hub-cursor-halo></span>
       </div>
       <div class="vxh-shell-inner" data-hub-view="${escapeHtml(activeView)}">
         ${renderTopbarHtml()}
+        <div class="vxh-scroll-rail" aria-hidden="true"><span class="vxh-scroll-bar" data-hub-scroll-bar></span></div>
         ${viewHtml}
       </div>
     `;
@@ -2169,6 +2255,7 @@ export function createVaxurHubController({
     if (logEl) {
       logEl.scrollTop = logEl.scrollHeight;
     }
+    attachGuidedScrollObserver();
   }
 
   // ── Navigation Helpers ─────────────────────────────────────────────────────
@@ -2549,16 +2636,157 @@ export function createVaxurHubController({
     }
   });
 
-  // Allow keyboard activation of the Spaces home card
-  rootEl.addEventListener("keydown", (ev) => {
-    if (ev.key === "Enter" || ev.key === " ") {
-      const card = ev.target instanceof Element ? ev.target.closest('.vxh-primary-card[role="button"]') : null;
-      if (card && card === ev.target) {
+  // ── Pointer-Tracked Halos & Fluorescent Pink Tactile Micro-Interactions ────
+  const prefersFinePointer =
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+
+  let haloRafId = 0;
+  let lastPointerEvent = null;
+  let hoveredHaloEl = null;
+
+  function updatePointerHaloFrame() {
+    haloRafId = 0;
+    const ev = lastPointerEvent;
+    if (!ev || !openState) return;
+    const ambientHalo = rootEl.querySelector("[data-hub-cursor-halo]");
+    if (ambientHalo) {
+      ambientHalo.style.transform = `translate3d(${Math.round(ev.clientX)}px, ${Math.round(ev.clientY)}px, 0)`;
+      ambientHalo.style.opacity = "1";
+    }
+    const card =
+      ev.target instanceof Element
+        ? ev.target.closest(".vxh-game-item, .vxh-sector-card, .vxh-subsector-card, .vxh-task-row, .vxh-mini-btn")
+        : null;
+    if (hoveredHaloEl && hoveredHaloEl !== card) {
+      hoveredHaloEl.classList.remove("is-halo-hot");
+    }
+    hoveredHaloEl = card;
+    if (card) {
+      const rect = card.getBoundingClientRect();
+      const rx = ((ev.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+      const ry = ((ev.clientY - rect.top) / Math.max(1, rect.height)) * 100;
+      card.style.setProperty("--vxh-px", `${rx.toFixed(1)}%`);
+      card.style.setProperty("--vxh-py", `${ry.toFixed(1)}%`);
+      card.classList.add("is-halo-hot");
+    }
+  }
+
+  if (prefersFinePointer) {
+    rootEl.addEventListener(
+      "pointermove",
+      (ev) => {
+        if (!openState || ev.pointerType === "touch") return;
+        lastPointerEvent = ev;
+        if (!haloRafId) haloRafId = requestAnimationFrame(updatePointerHaloFrame);
+      },
+      { passive: true },
+    );
+    rootEl.addEventListener("pointerleave", () => {
+      if (hoveredHaloEl) {
+        hoveredHaloEl.classList.remove("is-halo-hot");
+        hoveredHaloEl = null;
+      }
+      const ambientHalo = rootEl.querySelector("[data-hub-cursor-halo]");
+      if (ambientHalo) ambientHalo.style.opacity = "0";
+    });
+  }
+
+  // Tactile tap / click halo ring (surgical fluorescent pink on signature actions)
+  function spawnTapHalo(el, clientX, clientY, isPink = false) {
+    if (!el || typeof window === "undefined") return;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
+    const rect = el.getBoundingClientRect();
+    const x = Number.isFinite(clientX) && clientX > 0 ? clientX - rect.left : rect.width * 0.5;
+    const y = Number.isFinite(clientY) && clientY > 0 ? clientY - rect.top : rect.height * 0.5;
+    const ring = document.createElement("span");
+    ring.className = `vxh-tap-halo ${isPink ? "is-pink" : ""}`;
+    ring.style.left = `${x}px`;
+    ring.style.top = `${y}px`;
+    el.appendChild(ring);
+    window.setTimeout(() => ring.remove(), 460);
+  }
+
+  rootEl.addEventListener(
+    "pointerdown",
+    (ev) => {
+      if (!openState || !(ev.target instanceof Element)) return;
+      const interactive = ev.target.closest(
+        ".vxh-game-item, .vxh-mini-btn, .vxh-brand-btn, .vxh-btn, .vxh-subtab, .vxh-channel-btn, .vxh-subsector-card",
+      );
+      if (!interactive) return;
+      const usePink = Boolean(
+        interactive.matches(".is-world, .vxh-mini-btn, .vxh-brand-btn, .vxh-btn-voice, .vxh-subtab") ||
+          interactive.dataset?.haloAccent === "pink",
+      );
+      spawnTapHalo(interactive, ev.clientX, ev.clientY, usePink);
+    },
+    { passive: true },
+  );
+
+  // Video-game start-screen keyboard shortcuts (desktop power-users, guarded when typing)
+  window.addEventListener("keydown", (ev) => {
+    if (!openState) return;
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    const activeEl = document.activeElement;
+    const tag = activeEl?.tagName?.toUpperCase() || "";
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (document.querySelector("dialog[open]")) return;
+    if (
+      document.body?.dataset?.adminOpen === "1" ||
+      document.body?.dataset?.meetOpen === "1" ||
+      document.body?.dataset?.stationOpen === "1" ||
+      document.body?.dataset?.linearOpen === "1"
+    ) {
+      return;
+    }
+
+    if (ev.key === "Escape") {
+      if (mobileDrawerOpen) {
         ev.preventDefault();
-        navigateView(card.dataset.hubNav || "spaces", { pushUrl: true });
+        mobileDrawerOpen = false;
+        render();
+      } else if (activeView !== "home") {
+        ev.preventDefault();
+        navigateView("home", { pushUrl: true });
+      }
+      return;
+    }
+
+    if (activeView === "home") {
+      if (ev.key === "1") {
+        ev.preventDefault();
+        close({ pushUrl: false });
+        onEnterWorld?.({ officeId: null });
+      } else if (ev.key === "2") {
+        ev.preventDefault();
+        navigateView("spaces", { pushUrl: true });
+      } else if (ev.key === "3") {
+        ev.preventDefault();
+        navigateView("tasks", { pushUrl: true });
       }
     }
   });
+
+  // Live Madrid clock ticker (authentic vaxur.es telemetry, surgical DOM update only)
+  let madridClockTimer = null;
+  function startMadridClock() {
+    if (madridClockTimer) clearInterval(madridClockTimer);
+    madridClockTimer = setInterval(() => {
+      if (!openState) return;
+      const clockText = formatMadridClock();
+      for (const el of rootEl.querySelectorAll("[data-hub-madrid-clock]")) {
+        el.textContent = clockText;
+      }
+    }, 20_000);
+  }
+  function stopMadridClock() {
+    if (madridClockTimer) {
+      clearInterval(madridClockTimer);
+      madridClockTimer = null;
+    }
+  }
 
   // ── Public Controller API ──────────────────────────────────────────────────
   function open({ view = "home", spaceId = null, pushUrl = false } = {}) {
@@ -2569,6 +2797,7 @@ export function createVaxurHubController({
     rootEl.hidden = false;
     syncBodyFlag();
     syncSpaceChatListener();
+    startMadridClock();
     if (isAuthorizedFn?.()) {
       if (!officeTaskUnsubs.length) ensureOfficeTaskListeners();
       if (!linearOverview && Date.now() - linearLastFetchMs > 30_000) {
@@ -2594,6 +2823,8 @@ export function createVaxurHubController({
     if (!openState) return;
     openState = false;
     mobileDrawerOpen = false;
+    detachScrollObserver();
+    stopMadridClock();
     clearSpaceChatListener();
     rootEl.hidden = true;
     rootEl.innerHTML = "";
