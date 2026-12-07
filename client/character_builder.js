@@ -22,11 +22,11 @@ const BACK_MOUNTED_GEAR = new Set([]);
 
 const CATEGORIES = [
   { id: "profile", label: "Perfil" },
-  { id: "activity", label: "Actividad" },
+  { id: "head", label: "Cabeza" },
   { id: "body", label: "Cuerpo" },
   { id: "outfit", label: "Vestimenta" },
   { id: "gear", label: "Accesorios" },
-  { id: "head", label: "Cabeza" },
+  { id: "activity", label: "Actividad" },
 ];
 
 const DIVISION_LABELS = Object.freeze({
@@ -385,11 +385,10 @@ export function createCharacterBuilderController({
   }
 
   function updateCategoryFraming() {
-    if (activeCategory === "face") {
-      goalCamY = 1.36;
-      goalLookY = 1.31;
-      goalCamDist = 3.68;
-      goalPreviewYaw = -0.14;
+    if (activeCategory === "head") {
+      goalCamY = 1.72;
+      goalLookY = 1.66;
+      goalCamDist = 2.65;
       return;
     }
 
@@ -1039,10 +1038,13 @@ export function createCharacterBuilderController({
       );
       bodyEl.appendChild(eyeCard);
     } else if (activeCategory === "head") {
-      const hairCard = makeGroupCard("Estilo de cabeza / Diadema y color");
+      const hairCard = makeGroupCard("Pelo / Peinado y color");
       hairCard.appendChild(
         createChipRow(AVATAR_OPTIONS.hairStyles, draft.hairStyle, (hairStyle) => {
-          goalPreviewYaw = hairStyle === "sleek_bun" || hairStyle === "ponytail" ? -1.1 : -0.22;
+          goalPreviewYaw =
+            hairStyle === "sleek_bun" || hairStyle === "ponytail" || hairStyle === "long_waves"
+              ? -1.15
+              : -0.24;
           applyDraftUpdate({ hairStyle }, "hop");
         }),
       );
@@ -1056,10 +1058,15 @@ export function createCharacterBuilderController({
       );
       bodyEl.appendChild(hairCard);
 
-      const hatCard = makeGroupCard("Complemento y color");
+      const hatCard = makeGroupCard("Gorras, sombreros y complementos");
       hatCard.appendChild(
         createChipRow(AVATAR_OPTIONS.hatStyles, draft.hatStyle, (hatStyle) => {
-          goalPreviewYaw = hatStyle === "headset" ? 0.35 : -0.22;
+          goalPreviewYaw =
+            hatStyle === "cap_back"
+              ? -1.35
+              : hatStyle === "headset" || hatStyle === "headphones"
+                ? 0.42
+                : -0.24;
           applyDraftUpdate({ hatStyle }, "hop");
         }),
       );
@@ -1068,18 +1075,19 @@ export function createCharacterBuilderController({
           AVATAR_OPTIONS.hatColors,
           draft.hatColor,
           (hatColor, commit) => (commit ? applyDraftUpdate({ hatColor }, null) : applyDraftLive({ hatColor })),
-          { dimmed: draft.hatStyle === "none", allowCustom: true, customLabel: "Color de complemento" },
+          { dimmed: draft.hatStyle === "none", allowCustom: true, customLabel: "Color de gorra o complemento" },
         ),
       );
       bodyEl.appendChild(hatCard);
 
-      const skinCard = makeGroupCard("Acabado de figura");
-      skinCard.appendChild(
-        createSwatchRow(AVATAR_OPTIONS.skinColors, draft.skin, (skin) =>
-          applyDraftUpdate({ skin }, "hop"),
-        ),
+      const eyeCard = makeGroupCard("Gafas ejecutivas");
+      eyeCard.appendChild(
+        createChipRow(AVATAR_OPTIONS.eyeStyles, draft.eyeStyle, (eyeStyle) => {
+          goalPreviewYaw = -0.14;
+          applyDraftUpdate({ eyeStyle }, "hop");
+        }),
       );
-      bodyEl.appendChild(skinCard);
+      bodyEl.appendChild(eyeCard);
     }
   }
 

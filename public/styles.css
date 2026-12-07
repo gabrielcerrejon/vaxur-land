@@ -17920,3 +17920,139 @@ body {
     display: none !important;
   }
 }
+
+/* ============================================================================
+   STEP-BY-STEP TOP-TO-BOTTOM ACCOUNT AVATAR ONBOARDING STEPPER
+   ============================================================================ */
+.vx-ob-progress-fill {
+  background: linear-gradient(90deg, #0b0b0c 0%, #059669 78%, #ff1e8e 100%);
+  transition: width 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-ob-stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(11, 11, 12, 0.08);
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.vx-ob-stepper::-webkit-scrollbar {
+  display: none;
+}
+
+.vx-ob-step-pill {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(11, 11, 12, 0.1);
+  background: #ffffff;
+  color: #6b7280;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 550;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease, transform 0.12s ease;
+}
+
+.vx-ob-step-pill:hover {
+  border-color: rgba(11, 11, 12, 0.28);
+  color: #111318;
+}
+
+.vx-ob-step-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #9ca3af;
+}
+
+.vx-ob-step-pill.is-done {
+  border-color: rgba(5, 150, 105, 0.3);
+  color: #111318;
+}
+
+.vx-ob-step-pill.is-done .vx-ob-step-num {
+  color: #059669;
+}
+
+.vx-ob-step-pill.is-active {
+  background: #111318;
+  border-color: #111318;
+  color: #ffffff;
+}
+
+.vx-ob-step-pill.is-active .vx-ob-step-num {
+  color: #ff1e8e;
+}
+
+.vx-ob-stage-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.vx-ob-stage-actions .vx-ob-random-btn {
+  margin-top: 0;
+  padding: 5px 11px;
+  font-size: 0.72rem;
+}
+
+.vx-ob-stage-actions .vx-ob-random-btn.is-active {
+  background: #111318;
+  color: #ffffff;
+  border-color: #111318;
+}
+
+.vx-ob-swatches.is-dimmed {
+  opacity: 0.36;
+  transition: opacity 0.18s ease;
+}
+
+.vx-ob-div-grid-compact {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.vx-ob-div-grid-compact .vx-ob-div-card {
+  padding: 10px 12px;
+}
+
+.vx-ob-div-grid-compact .vx-ob-div-card strong {
+  font-size: 0.82rem;
+}
+
+.vx-ob-div-grid-compact .vx-ob-div-card span {
+  font-size: 0.72rem;
+}
+
+@media (max-width: 700px) {
+  .vx-ob-stepper {
+    gap: 5px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+  }
+
+  .vx-ob-step-pill {
+    padding: 4px 9px;
+    font-size: 0.7rem;
+  }
+
+  .vx-ob-div-grid-compact {
+    grid-template-columns: 1fr;
+  }
+}
+

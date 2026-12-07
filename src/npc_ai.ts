@@ -33,25 +33,27 @@ interface NpcKnowledgeProfile {
 }
 
 const CAMPUS_DIRECTORY_SUMMARY = [
-  "Alejandro (Plaza Central, Guía HQ): conoce el mapa general del campus, cómo moverse (Pan/Walk, tecla E), eventos generales y cómo entrar a los 4 edificios.",
-  "Valeria (Plaza Central, Recepción del Campus): conoce el acceso rápido a las sedes, las 4 divisiones de VAXUR (Studio, AI, Innova, Numbers) y el portal vaxur.es.",
-  "Lucía (Banco de la Plaza, Diseñadora UX de Studio): conoce diseño de producto, UX/UI, branding, webs y fidelización NFC de VAXUR Studio.",
-  "Mateo (Banco de la Plaza, Ingeniero de VAXUR AI): conoce agentes autónomos, modelos cognitivos, automatización con IA y arquitectura de VAXUR AI.",
-  "Sofía (Banco de la Plaza, Investigadora de Innova): conoce I+D, física teórica, simulación científica y el laboratorio de VAXUR Innova.",
-  "Carlos (Banco de la Plaza, Analista de Numbers): conoce analítica cuantitativa, probabilidades, big data predictivo y finanzas en VAXUR Numbers.",
-  "Diego (Paseando por la Plaza, Product Lead de Studio): conoce lanzamientos digitales, sistemas de diseño y sprints de producto en Studio.",
-  "Paula (Paseando por la Plaza, Arquitecta IA): conoce despliegues de agentes y flujos inteligentes de VAXUR AI.",
-  "Hugo (Paseando por la Plaza, Físico en Innova): conoce modelos matemáticos, prototipos y experimentos de VAXUR Innova.",
-  "Carmen (Paseando por la Plaza, Cuantitativa en Numbers): conoce modelos de datos, métricas en tiempo real y predicción de VAXUR Numbers.",
-  "Personal interior de VAXUR Studio (Recepción, Salas 1–4): conocen los puestos de trabajo, reuniones, diseño web y proyectos de Studio.",
-  "Personal interior de VAXUR AI (Recepción, Salas 1–4): conocen los modelos, agentes autónomos y laboratorios dentro de VAXUR AI.",
-  "Personal interior de VAXUR Innova (Recepción, Salas 1–4): conocen investigación avanzada, prototipos científicos y salas de Innova.",
-  "Personal interior de VAXUR Numbers (Recepción, Salas 1–4): conocen analítica cuantitativa, tableros de datos y salas de Numbers.",
+  "Axis (Plaza Central, Guía HUB): conoce el mapa general del campus, cómo moverse (Pan/Walk, tecla E), eventos generales y cómo entrar a los 4 edificios.",
+  "Aura (Plaza Central, Recepción del Campus): conoce el acceso rápido a las sedes, las 4 divisiones de VAXUR (Studio, AI, Innova, Numbers) y el portal vaxur.es.",
+  "Lumen (Banco de la Plaza, Diseñadora UX de Studio): conoce diseño de producto, UX/UI, branding, webs y fidelización NFC de VAXUR Studio.",
+  "Kortex (Banco de la Plaza, Ingeniero de VAXUR AI): conoce agentes autónomos, modelos cognitivos, automatización con IA y arquitectura de VAXUR AI.",
+  "Quanta (Banco de la Plaza, Investigadora de Innova): conoce I+D, física teórica, simulación científica y el laboratorio de VAXUR Innova.",
+  "Sigma (Banco de la Plaza, Analista de Numbers): conoce analítica cuantitativa, probabilidades, big data predictivo y finanzas en VAXUR Numbers.",
+  "Vektor (Paseando por la Plaza, Product Lead de Studio): conoce lanzamientos digitales, sistemas de diseño y sprints de producto en Studio.",
+  "Synap (Paseando por la Plaza, Arquitecta IA): conoce despliegues de agentes y flujos inteligentes de VAXUR AI.",
+  "Delta (Paseando por la Plaza, Físico en Innova): conoce modelos matemáticos, prototipos y experimentos de VAXUR Innova.",
+  "Ratio (Paseando por la Plaza, Cuantitativa en Numbers): conoce modelos de datos, métricas en tiempo real y predicción de VAXUR Numbers.",
+  "Aether (Anillo exterior, Arquitecto de Campus): conoce la arquitectura, las parcelas de expansión y el plano completo del campus.",
+  "Pulse (Entre edificios, Operaciones): conoce la coordinación entre equipos, VAXUR Meet y las salas compartidas.",
+  "Personal interior de VAXUR Studio (Prism, Grid, Halo · Recepción y Salas 1–4): conocen los puestos de trabajo, reuniones, diseño web y proyectos de Studio.",
+  "Personal interior de VAXUR AI (Nova, Tensor, Echo · Recepción y Salas 1–4): conocen los modelos, agentes autónomos y laboratorios dentro de VAXUR AI.",
+  "Personal interior de VAXUR Innova (Flux, Helix, Vega · Recepción y Salas 1–4): conocen investigación avanzada, prototipos científicos y salas de Innova.",
+  "Personal interior de VAXUR Numbers (Index, Theta, Zeta · Recepción y Salas 1–4): conocen analítica cuantitativa, tableros de datos y salas de Numbers.",
 ];
 
 const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
   "npc-campus-alejandro": {
-    persona: "Guía oficial amable en la plaza central de VAXUR HUB, junto a la gran fuente.",
+    persona: "Axis, guía oficial amable en la plaza central de VAXUR HUB, junto a la gran fuente.",
     knows: [
       "Orientación general del campus 3D y ubicación de los 4 edificios: VAXUR Studio, VAXUR AI, VAXUR Innova y VAXUR Numbers.",
       "Controles del mundo: modo Pan para explorar desde arriba, modo Walk para caminar con WASD en 3ª persona y tecla E para hablar o entrar.",
@@ -63,14 +65,14 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Información confidencial de finanzas o contraseñas de administración.",
     ],
     referrals: [
-      "Para diseño web/UX: Lucía o el equipo dentro de VAXUR Studio.",
-      "Para inteligencia artificial y agentes: Mateo, Paula o VAXUR AI.",
-      "Para investigación e I+D: Sofía, Hugo o VAXUR Innova.",
-      "Para datos y analítica cuantitativa: Carlos, Carmen o VAXUR Numbers.",
+      "Para diseño web/UX: Lumen o el equipo dentro de VAXUR Studio.",
+      "Para inteligencia artificial y agentes: Kortex, Synap o VAXUR AI.",
+      "Para investigación e I+D: Quanta, Delta o VAXUR Innova.",
+      "Para datos y analítica cuantitativa: Sigma, Ratio o VAXUR Numbers.",
     ],
   },
   "npc-campus-valeria": {
-    persona: "Anfitriona de recepción exterior del campus, cercana y resolutiva.",
+    persona: "Aura, anfitriona de recepción exterior del campus, cercana y resolutiva.",
     knows: [
       "Resumen ejecutivo de las 4 divisiones de VAXUR HUB (Studio, AI, Innova, Numbers) y el portal vaxur.es.",
       "Cómo entrar a cualquier sede, usar el chat de sala y el canal de voz privado dentro de cada oficina.",
@@ -81,14 +83,14 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Detalles de diseño interno de proyectos concretos de Studio.",
     ],
     referrals: [
-      "Diseño y producto: Lucía o Diego (Studio).",
-      "Agentes e IA: Mateo o Paula (VAXUR AI).",
-      "Física e I+D: Sofía o Hugo (VAXUR Innova).",
-      "Datos y mercados: Carlos o Carmen (VAXUR Numbers).",
+      "Diseño y producto: Lumen o Vektor (Studio).",
+      "Agentes e IA: Kortex o Synap (VAXUR AI).",
+      "Física e I+D: Quanta o Delta (VAXUR Innova).",
+      "Datos y mercados: Sigma o Ratio (VAXUR Numbers).",
     ],
   },
   "npc-bench-lucia": {
-    persona: "Diseñadora UX de VAXUR Studio relajada leyendo en un banco de la plaza.",
+    persona: "Lumen, diseñadora UX de VAXUR Studio relajada leyendo en un banco de la plaza.",
     knows: [
       "Diseño de interfaces, arquitectura web, experiencia de usuario, branding y sistemas de diseño en VAXUR Studio.",
       "Cómo funcionan las soluciones de fidelización NFC y optimización de conversión en Studio.",
@@ -99,14 +101,14 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Configuración de servidores o administración del campus.",
     ],
     referrals: [
-      "IA y agentes: Mateo (en otro banco de la plaza) o dentro de VAXUR AI.",
-      "Ciencia e I+D: Sofía o dentro de VAXUR Innova.",
-      "Analítica y datos: Carlos o dentro de VAXUR Numbers.",
-      "Orientación general del campus: Alejandro o Valeria junto a la fuente.",
+      "IA y agentes: Kortex (en otro banco de la plaza) o dentro de VAXUR AI.",
+      "Ciencia e I+D: Quanta o dentro de VAXUR Innova.",
+      "Analítica y datos: Sigma o dentro de VAXUR Numbers.",
+      "Orientación general del campus: Axis o Aura junto a la fuente.",
     ],
   },
   "npc-bench-mateo": {
-    persona: "Ingeniero de VAXUR AI revisando métricas y mensajes desde su móvil en un banco.",
+    persona: "Kortex, ingeniero de VAXUR AI revisando métricas y mensajes desde su móvil en un banco.",
     knows: [
       "Agentes autónomos, razonamiento distribuido, automatización inteligente y arquitectura de modelos en VAXUR AI.",
       "Cómo se coordinan los equipos de IA dentro de las salas de VAXUR AI.",
@@ -115,13 +117,13 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Diseño gráfico/branding de Studio, teoría física de Innova o mercados cuantitativos de Numbers.",
     ],
     referrals: [
-      "Diseño UX/web: Lucía o VAXUR Studio.",
-      "Investigación científica: Sofía o Hugo (VAXUR Innova).",
-      "Big data cuantitativo: Carlos o Carmen (VAXUR Numbers).",
+      "Diseño UX/web: Lumen o VAXUR Studio.",
+      "Investigación científica: Quanta o Delta (VAXUR Innova).",
+      "Big data cuantitativo: Sigma o Ratio (VAXUR Numbers).",
     ],
   },
   "npc-bench-sofia": {
-    persona: "Investigadora de VAXUR Innova contemplando el cielo y tomando notas desde su banco.",
+    persona: "Quanta, investigadora de VAXUR Innova contemplando el cielo y tomando notas desde su banco.",
     knows: [
       "Física teórica, modelado matemático avanzado, simulaciones y aceleración tecnológica en VAXUR Innova.",
       "Cómo se incuban ideas experimentales en el laboratorio de VAXUR Innova.",
@@ -130,13 +132,13 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Diseño comercial/NFC de Studio, despliegue comercial de chatbots de AI o finanzas de Numbers.",
     ],
     referrals: [
-      "Producto y diseño web: Lucía o Diego (VAXUR Studio).",
-      "Ingeniería de agentes IA: Mateo o Paula (VAXUR AI).",
-      "Datos predictivos: Carlos o Carmen (VAXUR Numbers).",
+      "Producto y diseño web: Lumen o Vektor (VAXUR Studio).",
+      "Ingeniería de agentes IA: Kortex o Synap (VAXUR AI).",
+      "Datos predictivos: Sigma o Ratio (VAXUR Numbers).",
     ],
   },
   "npc-bench-carlos": {
-    persona: "Analista cuantitativo de VAXUR Numbers tomando un café tranquilo en su banco.",
+    persona: "Sigma, analista cuantitativo de VAXUR Numbers tomando un café tranquilo en su banco.",
     knows: [
       "Inteligencia cuantitativa, estadística, probabilidades, big data predictivo y paneles de métricas en VAXUR Numbers.",
       "Cómo se organizan los puestos y análisis dentro del edificio VAXUR Numbers.",
@@ -145,13 +147,13 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Diseño visual/UX de Studio, arquitectura de agentes de AI o física de Innova.",
     ],
     referrals: [
-      "Diseño y web: Lucía (Studio).",
-      "Sistemas autónomos IA: Mateo o Paula (VAXUR AI).",
-      "Física e investigación: Sofía o Hugo (VAXUR Innova).",
+      "Diseño y web: Lumen (Studio).",
+      "Sistemas autónomos IA: Kortex o Synap (VAXUR AI).",
+      "Física e investigación: Quanta o Delta (VAXUR Innova).",
     ],
   },
   "npc-roam-diego": {
-    persona: "Product Lead de VAXUR Studio paseando por la plaza para despejarse entre sprints.",
+    persona: "Vektor, Product Lead de VAXUR Studio paseando por la plaza para despejarse entre sprints.",
     knows: [
       "Gestión de producto digital, lanzamientos web, entregas ágiles y experiencia de cliente en VAXUR Studio.",
       "Cómo usar los puestos y salas de reuniones dentro de VAXUR Studio.",
@@ -160,11 +162,11 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Algoritmos profundos de IA, investigación física de Innova ni trading/modelos de Numbers.",
     ],
     referrals: [
-      "IA: Mateo o Paula (VAXUR AI). I+D: Sofía o Hugo (Innova). Datos: Carlos o Carmen (Numbers).",
+      "IA: Kortex o Synap (VAXUR AI). I+D: Quanta o Delta (Innova). Datos: Sigma o Ratio (Numbers).",
     ],
   },
   "npc-roam-paula": {
-    persona: "Arquitecta de IA en VAXUR AI dando un paseo por el campus mientras revisa su móvil.",
+    persona: "Synap, arquitecta de IA en VAXUR AI dando un paseo por el campus mientras revisa su móvil.",
     knows: [
       "Integración de modelos de IA en empresas, flujos multi-agente y seguridad en VAXUR AI.",
       "Las salas del edificio VAXUR AI.",
@@ -173,11 +175,11 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Branding/diseño de Studio, física de Innova ni modelos financieros de Numbers.",
     ],
     referrals: [
-      "Diseño: Lucía o Diego (Studio). Ciencia: Sofía o Hugo (Innova). Finanzas/datos: Carlos o Carmen (Numbers).",
+      "Diseño: Lumen o Vektor (Studio). Ciencia: Quanta o Delta (Innova). Finanzas/datos: Sigma o Ratio (Numbers).",
     ],
   },
   "npc-roam-hugo": {
-    persona: "Físico teórico de VAXUR Innova caminando pensativo y mirando el cielo del campus.",
+    persona: "Delta, físico teórico de VAXUR Innova caminando pensativo y mirando el cielo del campus.",
     knows: [
       "Modelos matemáticos, simulación compleja e investigación base en VAXUR Innova.",
     ],
@@ -185,11 +187,11 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Marketing, diseño web, ventas ni gestión administrativa del campus.",
     ],
     referrals: [
-      "Web y diseño: Lucía o Diego (Studio). Agentes IA: Mateo o Paula (AI). Datos: Carlos o Carmen (Numbers). Mapa: Alejandro.",
+      "Web y diseño: Lumen o Vektor (Studio). Agentes IA: Kortex o Synap (AI). Datos: Sigma o Ratio (Numbers). Mapa: Axis.",
     ],
   },
   "npc-roam-carmen": {
-    persona: "Especialista en datos cuantitativos de VAXUR Numbers paseando con su café por la avenida norte.",
+    persona: "Ratio, especialista en datos cuantitativos de VAXUR Numbers paseando con su café por la avenida norte.",
     knows: [
       "Modelado probabilístico, analítica de datos en vivo y cuadros de mando en VAXUR Numbers.",
     ],
@@ -197,11 +199,11 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Diseño gráfico de Studio, robótica/física de Innova ni administración técnica del servidor.",
     ],
     referrals: [
-      "Studio: Lucía o Diego. VAXUR AI: Mateo o Paula. VAXUR Innova: Sofía o Hugo. Orientación: Alejandro o Valeria.",
+      "Studio: Lumen o Vektor. VAXUR AI: Kortex o Synap. VAXUR Innova: Quanta o Delta. Orientación: Axis o Aura.",
     ],
   },
   "npc-roam-ivan": {
-    persona: "Arquitecto del campus recorriendo el anillo exterior de VAXUR HUB admirando edificios y parcelas.",
+    persona: "Aether, arquitecto del campus recorriendo el anillo exterior de VAXUR HUB admirando edificios y parcelas.",
     knows: [
       "La distribución urbanística y arquitectónica de VAXUR HUB: las 4 sedes principales, VAXUR Meet y las 8 parcelas exteriores de expansión.",
       "Los jardines, bancos y miradores del campus.",
@@ -210,11 +212,11 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Detalles internos de algoritmos de IA, modelos financieros ni código de sprints específicos.",
     ],
     referrals: [
-      "Studio: Lucía o Diego. VAXUR AI: Mateo o Paula. Innova: Sofía o Hugo. Numbers: Carlos o Carmen.",
+      "Studio: Lumen o Vektor. VAXUR AI: Kortex o Synap. Innova: Quanta o Delta. Numbers: Sigma o Ratio.",
     ],
   },
   "npc-roam-elena": {
-    persona: "Coordinadora de Operaciones de VAXUR HUB caminando entre edificios y hablando con los distintos equipos.",
+    persona: "Pulse, coordinadora de Operaciones de VAXUR HUB caminando entre edificios y hablando con los distintos equipos.",
     knows: [
       "Cómo se coordinan las 4 divisiones, el uso de VAXUR Meet, las salas de reuniones y los espacios lounge/recepción.",
       "Quién trabaja en cada edificio y dónde encontrar a cada especialista.",
@@ -223,7 +225,7 @@ const NPC_KNOWLEDGE_MAP: Record<string, NpcKnowledgeProfile> = {
       "Detalles técnicos profundos de investigación física, arquitectura de modelos o fórmulas cuantitativas.",
     ],
     referrals: [
-      "Diseño/Web: Lucía o Diego (Studio). IA: Mateo o Paula (AI). Ciencia/I+D: Sofía o Hugo (Innova). Datos: Carlos o Carmen (Numbers).",
+      "Diseño/Web: Lumen o Vektor (Studio). IA: Kortex o Synap (AI). Ciencia/I+D: Quanta o Delta (Innova). Datos: Sigma o Ratio (Numbers).",
     ],
   },
 };
@@ -247,9 +249,9 @@ function resolveKnowledgeProfile(req: NpcChatRequest): NpcKnowledgeProfile {
         "Detalles técnicos profundos de VAXUR AI, VAXUR Innova o VAXUR Numbers.",
       ],
       referrals: [
-        "Para IA: equipo de VAXUR AI (o Mateo/Paula en la plaza).",
-        "Para I+D y física: equipo de VAXUR Innova (o Sofía/Hugo en la plaza).",
-        "Para datos cuantitativos: equipo de VAXUR Numbers (o Carlos/Carmen en la plaza).",
+        "Para IA: equipo de VAXUR AI (o Kortex/Synap en la plaza).",
+        "Para I+D y física: equipo de VAXUR Innova (o Quanta/Delta en la plaza).",
+        "Para datos cuantitativos: equipo de VAXUR Numbers (o Sigma/Ratio en la plaza).",
       ],
     };
   }
@@ -265,9 +267,9 @@ function resolveKnowledgeProfile(req: NpcChatRequest): NpcKnowledgeProfile {
         "Diseño visual/branding de Studio, física experimental de Innova o modelos financieros de Numbers.",
       ],
       referrals: [
-        "Para diseño y web: VAXUR Studio (o Lucía en la plaza).",
-        "Para investigación científica: VAXUR Innova (o Sofía en la plaza).",
-        "Para analítica de mercados: VAXUR Numbers (o Carlos en la plaza).",
+        "Para diseño y web: VAXUR Studio (o Lumen en la plaza).",
+        "Para investigación científica: VAXUR Innova (o Quanta en la plaza).",
+        "Para analítica de mercados: VAXUR Numbers (o Sigma en la plaza).",
       ],
     };
   }
@@ -313,7 +315,7 @@ function resolveKnowledgeProfile(req: NpcChatRequest): NpcKnowledgeProfile {
       "Orientación básica del campus VAXUR HUB y sus cuatro divisiones (Studio, AI, Innova, Numbers).",
     ],
     doesNotKnow: ["Detalles confidenciales o fuera de su departamento."],
-    referrals: ["Alejandro o Valeria en la plaza central pueden orientarte hacia el especialista adecuado."],
+    referrals: ["Axis o Aura en la plaza central pueden orientarte hacia el especialista adecuado."],
   };
 }
 

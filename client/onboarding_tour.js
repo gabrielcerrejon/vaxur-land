@@ -129,8 +129,16 @@ export function createOnboardingAndTourController({
   onTourVisibilityChange,
   onFinishTour,
 } = {}) {
+  const OB_STEPS = [
+    { id: "identity", num: "01", short: "Identidad", title: "Tu perfil en VAXUR HUB", sub: "Define cómo te verán los demás miembros y tu división principal." },
+    { id: "head", num: "02", short: "Cabeza", title: "Cabeza, pelo y gorras", sub: "Empezamos por arriba: elige tu peinado, gorra o sombrero y gafas." },
+    { id: "body", num: "03", short: "Cuerpo", title: "Silueta y acabado", sub: "Ajusta la proporción, altura, complexión y el tono de la figura." },
+    { id: "torso", num: "04", short: "Torso", title: "Prenda superior y accesorios", sub: "Elige tu vestimenta de torso y los detalles corporativos." },
+    { id: "legs", num: "05", short: "Piernas", title: "Prenda inferior y calzado", sub: "Último paso: completa pantalón o falda y el calzado formal." },
+  ];
+
   let mode = "checking"; // "checking" | "login" | "onboarding" | "tour" | "done"
-  let obStep = 0; // 0: Identity, 1: Division & Solar, 2: Appearance 3D
+  let obStep = 0; // 0: Identidad, 1: Cabeza, 2: Cuerpo, 3: Torso, 4: Piernas y Calzado
   let tourStep = 0;
   let activeUid = null;
   let activeProfile = null;
@@ -145,7 +153,7 @@ export function createOnboardingAndTourController({
   let draftSolarPref = "auto";
   let draftAppearance = sanitizeAppearance({});
 
-  // Disposable mini 3D avatar preview for Onboarding Step 3
+  // Persistent mini 3D avatar preview shared smoothly across avatar steps (obStep 1..4)
   let miniRenderer = null;
   let miniScene = null;
   let miniCamera = null;
@@ -166,8 +174,47 @@ export function createOnboardingAndTourController({
   let miniPedestalMat = null;
   let miniDiscGeo = null;
   let miniDiscMat = null;
+  let miniFullBodyOverride = false;
+  let miniCurCamY = 1.66;
+  let miniCurLookY = 1.58;
+  let miniCurCamDist = 2.7;
+  let miniGoalCamY = 1.66;
+  let miniGoalLookY = 1.58;
+  let miniGoalCamDist = 2.7;
 
-  const BACK_GEAR_SET = new Set(["backpack", "wings", "jetpack"]);
+  function updateMiniCameraForStep(stepIdx) {
+    if (miniFullBodyOverride) {
+      miniGoalCamY = 1.24;
+      miniGoalLookY = 1.06;
+      miniGoalCamDist = 4.15;
+      return;
+    }
+    if (stepIdx === 1) {
+      // Cabeza: pelo, gorras, sombreros y gafas
+      miniGoalCamY = 1.72;
+      miniGoalLookY = 1.66;
+      miniGoalCamDist = 2.55;
+    } else if (stepIdx === 2) {
+      // Cuerpo entero: silueta, altura, complexión y acabado
+      miniGoalCamY = 1.24;
+      miniGoalLookY = 1.06;
+      miniGoalCamDist = 4.15;
+    } else if (stepIdx === 3) {
+      // Torso: prenda superior y accesorios de pecho/mano
+      miniGoalCamY = 1.32;
+      miniGoalLookY = 1.18;
+      miniGoalCamDist = 3.15;
+    } else if (stepIdx === 4) {
+      // Piernas y calzado
+      miniGoalCamY = 0.74;
+      miniGoalLookY = 0.62;
+      miniGoalCamDist = 3.3;
+    } else {
+      miniGoalCamY = 1.24;
+      miniGoalLookY = 1.06;
+      miniGoalCamDist = 4.15;
+    }
+  }
 
   // Prevent keyboard events inside Login / Onboarding from leaking to the 3D world
   if (gateEl) {
@@ -398,6 +445,14 @@ export function createOnboardingAndTourController({
           }
         }
 
+        const camBlend = 1 - Math.exp(-dt * 8.5);
+        miniCurCamY += (miniGoalCamY - miniCurCamY) * camBlend;
+        miniCurLookY += (miniGoalLookY - miniCurLookY) * camBlend;
+        miniCurCamDist += (miniGoalCamDist - miniCurCamDist) * camBlend;
+        const aspectScale = Math.max(1, 0.78 / Math.max(0.45, miniCamera.aspect || 1));
+        miniCamera.position.set(0, miniCurCamY, miniCurCamDist * aspectScale);
+        miniCamera.lookAt(0, miniCurLookY, 0);
+
         const idleSway = miniDragging ? 0 : Math.sin(elapsed * 1.15) * 0.07;
         miniRig.root.position.set(0, miniHopY, 0);
         miniRig.applyPose({
@@ -533,22 +588,13 @@ export function createOnboardingAndTourController({
     }
   }
 
-  function syncStep2SelectionUI() {
+  function syncStepSelectionUI() {
     if (!gateEl) return;
     gateEl.querySelectorAll("[data-ob-division]").forEach((btn) => {
       const sel = btn.dataset.obDivision === draftDivision;
       btn.classList.toggle("is-selected", sel);
       btn.setAttribute("aria-pressed", sel ? "true" : "false");
     });
-    gateEl.querySelectorAll("[data-ob-solar]").forEach((btn) => {
-      const sel = btn.dataset.obSolar === draftSolarPref;
-      btn.classList.toggle("is-selected", sel);
-      btn.setAttribute("aria-pressed", sel ? "true" : "false");
-    });
-  }
-
-  function syncStep3SelectionUI() {
-    if (!gateEl) return;
     gateEl.querySelectorAll("[data-ob-app-key]").forEach((btn) => {
       const key = btn.dataset.obAppKey;
       const val = btn.dataset.obAppVal;
@@ -557,29 +603,28 @@ export function createOnboardingAndTourController({
       btn.classList.toggle("is-selected", sel);
       btn.setAttribute("aria-pressed", sel ? "true" : "false");
     });
-    gateEl.querySelectorAll("[data-ob-gear]").forEach((btn) => {
-      const val = btn.dataset.obGear;
-      let sel = false;
-      if (val === "none") {
-        sel =
-          draftAppearance.accessory === "none" &&
-          draftAppearance.hatStyle === "none" &&
-          draftAppearance.eyeStyle === "none";
-      } else if (val === "headset" || val === "earrings" || val === "beret") {
-        sel = draftAppearance.hatStyle === val;
-      } else if (val === "round" || val === "executive" || val === "cat_eye" || val === "shades") {
-        sel = draftAppearance.eyeStyle === val;
-      } else {
-        sel = draftAppearance.accessory === val;
+    gateEl.querySelectorAll("[data-ob-swatch-group]").forEach((grp) => {
+      const depKey = grp.dataset.obSwatchGroup;
+      if (depKey) {
+        grp.classList.toggle("is-dimmed", draftAppearance[depKey] === "none");
       }
-      btn.classList.toggle("is-selected", sel);
-      btn.setAttribute("aria-pressed", sel ? "true" : "false");
     });
     gateEl.querySelectorAll("[data-ob-color-key]").forEach((inp) => {
       const key = inp.dataset.obColorKey;
       const val = String(draftAppearance[key] || "");
+      const wrap = inp.closest(".cb-color-picker-wrap");
       if (/^#[0-9a-f]{6}$/i.test(val)) {
         inp.value = val.toLowerCase();
+        const presetMatch = Boolean(
+          gateEl.querySelector(`[data-ob-app-key="${key}"].is-selected`),
+        );
+        if (wrap) {
+          wrap.classList.toggle("is-active", !presetMatch);
+          wrap.style.background = !presetMatch ? val.toLowerCase() : "";
+        }
+      } else if (wrap) {
+        wrap.classList.remove("is-active");
+        wrap.style.background = "";
       }
     });
     gateEl.querySelectorAll("[data-ob-range-key]").forEach((rng) => {
@@ -593,9 +638,14 @@ export function createOnboardingAndTourController({
         }
       }
     });
+    const zoomBtn = gateEl.querySelector('[data-ob-action="toggle-fullbody"]');
+    if (zoomBtn) {
+      zoomBtn.classList.toggle("is-active", miniFullBodyOverride);
+      zoomBtn.textContent = miniFullBodyOverride ? "Enfocar zona" : "Cuerpo entero";
+    }
   }
 
-  function syncStep3SavingUI() {
+  function syncStepSavingUI() {
     if (!gateEl) return;
     const prevBtn = gateEl.querySelector('[data-ob-action="prev"]');
     const enterBtn = gateEl.querySelector('[data-ob-action="enter-earth"]');
@@ -606,24 +656,260 @@ export function createOnboardingAndTourController({
     }
   }
 
+  function makeObChipsHtml(values, appKey) {
+    const cur = String(draftAppearance[appKey] || "");
+    return values
+      .map(
+        (val) =>
+          `<button type="button" class="vx-ob-chip ${cur === val ? "is-selected" : ""}" data-ob-app-key="${appKey}" data-ob-app-val="${escapeHtml(val)}" aria-pressed="${cur === val ? "true" : "false"}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
+      )
+      .join("");
+  }
+
+  function makeObSwatchesHtml(colors, appKey, { allowCustom = true, customLabel = "Color personalizado", dimWhenKey = "" } = {}) {
+    const cur = String(draftAppearance[appKey] || "").toLowerCase();
+    let matchedPreset = false;
+    const items = colors
+      .map((hex) => {
+        const isNone = hex.toLowerCase() === "none";
+        const sel = cur === hex.toLowerCase();
+        if (sel) matchedPreset = true;
+        const styleAttr = isNone
+          ? `background:linear-gradient(135deg, #f5f5f3 46%, #71717a 48%, #71717a 52%, #f5f5f3 54%)`
+          : `background:${hex}`;
+        const label = isNone ? "Sin color (base)" : `${customLabel} ${hex}`;
+        return `<button type="button" class="vx-ob-swatch ${sel ? "is-selected" : ""}" style="${styleAttr}" data-ob-app-key="${appKey}" data-ob-app-val="${escapeHtml(hex)}" aria-label="${escapeHtml(label)}" aria-pressed="${sel ? "true" : "false"}"></button>`;
+      })
+      .join("");
+    let picker = "";
+    if (allowCustom) {
+      const isCustom = Boolean(!matchedPreset && /^#[0-9a-f]{6}$/i.test(cur));
+      const safeHex = /^#[0-9a-f]{6}$/i.test(cur) ? cur : "#1e2633";
+      picker = `<label class="cb-color-picker-wrap vx-ob-color-picker ${isCustom ? "is-active" : ""}" ${isCustom ? `style="background:${safeHex}"` : ""} title="${escapeHtml(customLabel)}"><input type="color" class="cb-color-picker-input" data-ob-color-key="${appKey}" value="${safeHex}" aria-label="${escapeHtml(customLabel)}" /><span class="cb-color-picker-plus" aria-hidden="true">+</span></label>`;
+    }
+    const dimAttr = dimWhenKey ? `data-ob-swatch-group="${dimWhenKey}"` : "";
+    const dimCls = dimWhenKey && draftAppearance[dimWhenKey] === "none" ? " is-dimmed" : "";
+    return `<div class="vx-ob-swatches${dimCls}" ${dimAttr}>${items}${picker}</div>`;
+  }
+
+  function renderStepperHtml() {
+    return `
+      <nav class="vx-ob-stepper" aria-label="Pasos de configuración">
+        ${OB_STEPS.map((st, idx) => {
+          const isAct = idx === obStep;
+          const isDone = idx < obStep;
+          return `
+            <button
+              type="button"
+              class="vx-ob-step-pill ${isAct ? "is-active" : isDone ? "is-done" : ""}"
+              data-ob-goto="${idx}"
+              aria-current="${isAct ? "step" : "false"}"
+            >
+              <span class="vx-ob-step-num">${st.num}</span>
+              <span class="vx-ob-step-lbl">${escapeHtml(st.short)}</span>
+            </button>
+          `;
+        }).join("")}
+      </nav>
+    `;
+  }
+
+  function renderAvatarStepControlsHtml(stepIdx) {
+    if (stepIdx === 1) {
+      // Paso 2 · Cabeza: Pelo + Gorras/Sombreros + Gafas
+      return `
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Pelo / Peinado y color</span>
+          <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.hairStyles, "hairStyle")}</div>
+          ${makeObSwatchesHtml(AVATAR_OPTIONS.hairColors, "hairColor", { customLabel: "Color de pelo", dimWhenKey: "hairStyle" })}
+        </div>
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Gorras, sombreros y complementos</span>
+          <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.hatStyles, "hatStyle")}</div>
+          ${makeObSwatchesHtml(AVATAR_OPTIONS.hatColors, "hatColor", { customLabel: "Color de gorra o sombrero", dimWhenKey: "hatStyle" })}
+        </div>
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Gafas</span>
+          <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.eyeStyles, "eyeStyle")}</div>
+        </div>
+      `;
+    }
+    if (stepIdx === 2) {
+      // Paso 3 · Cuerpo: Silueta, Altura, Complexión y Acabado de figura
+      const curH = Number(draftAppearance.bodyHeight) || 1.0;
+      const curB = Number(draftAppearance.bodyBuild) || 1.0;
+      return `
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Silueta corporal</span>
+          <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.bodyGenders, "bodyGender")}</div>
+        </div>
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Proporciones</span>
+          <div class="vx-ob-sliders-grid">
+            <label class="cb-slider-group">
+              <span class="cb-slider-head"><span class="cb-slider-label">Altura</span><strong class="cb-slider-val" data-ob-range-val="bodyHeight">${Math.round(173 * curH)} cm</strong></span>
+              <input type="range" class="cb-slider-input" data-ob-range-key="bodyHeight" min="0.84" max="1.16" step="0.01" value="${curH}" />
+            </label>
+            <label class="cb-slider-group">
+              <span class="cb-slider-head"><span class="cb-slider-label">Complexión</span><strong class="cb-slider-val" data-ob-range-val="bodyBuild">${Math.round(curB * 100)}%</strong></span>
+              <input type="range" class="cb-slider-input" data-ob-range-key="bodyBuild" min="0.82" max="1.28" step="0.01" value="${curB}" />
+            </label>
+          </div>
+        </div>
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Acabado de figura</span>
+          ${makeObSwatchesHtml(AVATAR_OPTIONS.skinColors, "skin", { allowCustom: false, customLabel: "Acabado de figura" })}
+        </div>
+      `;
+    }
+    if (stepIdx === 3) {
+      // Paso 4 · Torso: Prenda superior + Accesorios corporativos
+      return `
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Prenda superior y color</span>
+          <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.topStyles, "topStyle")}</div>
+          ${makeObSwatchesHtml(AVATAR_OPTIONS.topColors, "topColor", { customLabel: "Color prenda superior", dimWhenKey: "topStyle" })}
+        </div>
+        <div class="vx-ob-app-group">
+          <span class="vx-ob-label">Accesorios corporativos y color</span>
+          <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.accessories, "accessory")}</div>
+          ${makeObSwatchesHtml(AVATAR_OPTIONS.accessoryColors, "accessoryColor", { customLabel: "Color de accesorio", dimWhenKey: "accessory" })}
+        </div>
+      `;
+    }
+    // Paso 5 · Piernas y Calzado
+    return `
+      <div class="vx-ob-app-group">
+        <span class="vx-ob-label">Prenda inferior y color</span>
+        <div class="vx-ob-chips">${makeObChipsHtml(AVATAR_OPTIONS.bottomStyles, "bottomStyle")}</div>
+        ${makeObSwatchesHtml(AVATAR_OPTIONS.bottomColors, "bottomColor", { customLabel: "Color prenda inferior", dimWhenKey: "bottomStyle" })}
+      </div>
+      <div class="vx-ob-app-group">
+        <span class="vx-ob-label">Calzado formal</span>
+        ${makeObSwatchesHtml(AVATAR_OPTIONS.shoeColors, "shoeColor", { customLabel: "Color de calzado" })}
+      </div>
+    `;
+  }
+
+  function renderOnboardingFooterHtml() {
+    if (obStep === 0) {
+      return `
+        <span class="vx-ob-foot-note">Cuenta conectada · ${escapeHtml(activeProfile?.email || "Google")}</span>
+        <button type="button" class="vx-ob-btn is-primary" data-ob-action="next">Empezar por la cabeza →</button>
+      `;
+    }
+    const isLast = obStep === OB_STEPS.length - 1;
+    const nextStepMeta = OB_STEPS[obStep + 1];
+    return `
+      <button type="button" class="vx-ob-btn" data-ob-action="prev" ${savingProfile ? "disabled" : ""}>← Anterior</button>
+      ${
+        isLast
+          ? `<button type="button" class="vx-ob-btn is-primary" data-ob-action="enter-earth" ${savingProfile ? "disabled" : ""}>${savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HUB →"}</button>`
+          : `<button type="button" class="vx-ob-btn is-primary" data-ob-action="next">Siguiente: ${escapeHtml(nextStepMeta?.short || "")} →</button>`
+      }
+    `;
+  }
+
+  function bindAvatarControlInputs(containerEl) {
+    if (!containerEl) return;
+    containerEl.querySelectorAll("[data-ob-range-key]").forEach((rng) => {
+      rng.addEventListener("input", () => {
+        const key = rng.dataset.obRangeKey;
+        const val = Number(rng.value);
+        if (!key || !Number.isFinite(val)) return;
+        draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
+        miniRig?.setAppearance?.(draftAppearance);
+        onPreviewAppearance?.(draftAppearance);
+        const out = containerEl.querySelector(`[data-ob-range-val="${key}"]`);
+        if (out) {
+          out.textContent = key === "bodyHeight" ? `${Math.round(173 * val)} cm` : `${Math.round(val * 100)}%`;
+        }
+      });
+    });
+
+    containerEl.querySelectorAll("[data-ob-color-key]").forEach((inp) => {
+      inp.addEventListener("input", () => {
+        const key = inp.dataset.obColorKey;
+        const val = String(inp.value || "").toLowerCase();
+        if (!key || !/^#[0-9a-f]{6}$/.test(val)) return;
+        draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
+        miniRig?.setAppearance?.(draftAppearance);
+        onPreviewAppearance?.(draftAppearance);
+        const wrap = inp.closest(".cb-color-picker-wrap");
+        if (wrap) {
+          wrap.style.background = val;
+          wrap.classList.add("is-active");
+        }
+        containerEl.querySelectorAll(`[data-ob-app-key="${key}"]`).forEach((btn) => {
+          btn.classList.remove("is-selected");
+          btn.setAttribute("aria-pressed", "false");
+        });
+      });
+    });
+  }
+
+  function updatePersistentAvatarStepUI() {
+    if (!gateEl) return false;
+    const controlsEl = gateEl.querySelector("[data-ob-avatar-controls]");
+    const stepHeadEl = gateEl.querySelector("[data-ob-step-head]");
+    const stepperHostEl = gateEl.querySelector("[data-ob-stepper-host]");
+    const progressEl = gateEl.querySelector(".vx-ob-progress-fill");
+    const footerEl = gateEl.querySelector(".vx-ob-footer");
+    if (!controlsEl || !stepHeadEl || !stepperHostEl || !footerEl || !miniRenderer) return false;
+
+    const stepMeta = OB_STEPS[obStep] || OB_STEPS[1];
+    const progressPct = ((obStep + 1) / OB_STEPS.length) * 100;
+    if (progressEl) progressEl.style.width = `${progressPct}%`;
+    stepperHostEl.innerHTML = renderStepperHtml();
+    stepHeadEl.innerHTML = `
+      <div class="vx-ob-kicker">Paso ${obStep + 1} de ${OB_STEPS.length} · ${escapeHtml(stepMeta.short)}</div>
+      <h1 class="vx-ob-title">${escapeHtml(stepMeta.title)}</h1>
+      <p class="vx-ob-sub">${escapeHtml(stepMeta.sub)}</p>
+    `;
+    controlsEl.innerHTML = renderAvatarStepControlsHtml(obStep);
+    controlsEl.scrollTop = 0;
+    footerEl.innerHTML = renderOnboardingFooterHtml();
+    bindAvatarControlInputs(controlsEl);
+    miniFullBodyOverride = false;
+    updateMiniCameraForStep(obStep);
+    syncStepSelectionUI();
+    return true;
+  }
+
   function renderOnboardingStep() {
     if (!gateEl) return;
-    const progressPct = ((obStep + 1) / 2) * 100;
+    // If staying within avatar steps (1..4) and the 3D stage is already mounted, smoothly swap only controls & glide camera!
+    if (obStep >= 1 && updatePersistentAvatarStepUI()) {
+      return;
+    }
 
-    if (obStep !== 1) {
+    const stepMeta = OB_STEPS[obStep] || OB_STEPS[0];
+    const progressPct = ((obStep + 1) / OB_STEPS.length) * 100;
+
+    if (obStep === 0) {
       disposeMiniPreview();
     }
 
     let stepContentHtml = "";
-    let footerHtml = "";
 
     if (obStep === 0) {
       const firstGreeting = draftName.trim() ? `Hola, ${draftName.trim()}` : "¿Cómo te llamas?";
+      const divCardsHtml = DIVISION_CARDS.map((d) => {
+        const sel = draftDivision === d.id;
+        return `
+          <button type="button" class="vx-ob-div-card ${sel ? "is-selected" : ""}" data-ob-division="${d.id}" aria-pressed="${sel ? "true" : "false"}">
+            <strong>${escapeHtml(d.title)}</strong>
+            <span>${escapeHtml(d.desc)}</span>
+          </button>
+        `;
+      }).join("");
+
       stepContentHtml = `
-        <div class="vx-ob-step-head">
-          <div class="vx-ob-kicker">Paso 1 de 2 · Identidad</div>
+        <div data-ob-stepper-host>${renderStepperHtml()}</div>
+        <div class="vx-ob-step-head" data-ob-step-head>
+          <div class="vx-ob-kicker">Paso 1 de ${OB_STEPS.length} · Identidad</div>
           <h1 class="vx-ob-title" id="vx-ob-greeting">${escapeHtml(firstGreeting)}</h1>
-          <p class="vx-ob-sub">Así te verán los demás miembros del equipo sobre tu avatar y en el directorio de VAXUR HUB.</p>
+          <p class="vx-ob-sub">Empieza con tu perfil y después configuraremos tu avatar paso a paso, de arriba a abajo.</p>
         </div>
         <div class="vx-ob-fields">
           <label class="vx-ob-field">
@@ -649,156 +935,42 @@ export function createOnboardingAndTourController({
               value="${escapeHtml(draftBio)}"
             />
           </label>
+          <div class="vx-ob-field">
+            <span class="vx-ob-label">División VAXUR</span>
+            <div class="vx-ob-div-grid vx-ob-div-grid-compact">${divCardsHtml}</div>
+          </div>
         </div>
       `;
-      footerHtml = `
-        <span class="vx-ob-foot-note">Cuenta conectada · ${escapeHtml(activeProfile?.email || "Google")}</span>
-        <button type="button" class="vx-ob-btn is-primary" data-ob-action="next">Configurar apariencia →</button>
-      `;
     } else {
-      const skinSwatches = AVATAR_OPTIONS.skinColors
-        .slice(0, 8)
-        .map(
-          (hex) =>
-            `<button type="button" class="vx-ob-swatch ${draftAppearance.skin.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" style="background:${hex}" data-ob-app-key="skin" data-ob-app-val="${hex}" aria-label="Piel ${hex}"></button>`,
-        )
-        .join("");
-
-      const topColorSwatches = AVATAR_OPTIONS.topColors
-        .slice(0, 10)
-        .map(
-          (hex) =>
-            `<button type="button" class="vx-ob-swatch ${draftAppearance.topColor.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" style="background:${hex}" data-ob-app-key="topColor" data-ob-app-val="${hex}" aria-label="Color prenda ${hex}"></button>`,
-        )
-        .join("");
-
-      const hairColorSwatches = AVATAR_OPTIONS.hairColors
-        .slice(0, 8)
-        .map(
-          (hex) =>
-            `<button type="button" class="vx-ob-swatch ${draftAppearance.hairColor.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" style="background:${hex}" data-ob-app-key="hairColor" data-ob-app-val="${hex}" aria-label="Color pelo ${hex}"></button>`,
-        )
-        .join("");
-
-      const topChips = AVATAR_OPTIONS.topStyles
-        .map(
-          (val) =>
-            `<button type="button" class="vx-ob-chip ${draftAppearance.topStyle === val ? "is-selected" : ""}" data-ob-app-key="topStyle" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
-        )
-        .join("");
-
-      const bottomChips = AVATAR_OPTIONS.bottomStyles
-        .map(
-          (val) =>
-            `<button type="button" class="vx-ob-chip ${draftAppearance.bottomStyle === val ? "is-selected" : ""}" data-ob-app-key="bottomStyle" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
-        )
-        .join("");
-
-      const accColorSwatches = AVATAR_OPTIONS.accessoryColors
-        .slice(0, 8)
-        .map(
-          (hex) =>
-            `<button type="button" class="vx-ob-swatch ${draftAppearance.accessoryColor.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" data-ob-app-key="accessoryColor" data-ob-app-val="${hex}" style="background:${hex}" aria-label="Color accesorio ${hex}"></button>`,
-        )
-        .join("");
-
-      const gearChips = ["none", "tie", "silk_scarf", "pearls", "lanyard", "briefcase", "tote_bag", "round", "cat_eye", "headset"]
-        .map((val) => {
-          const isHat = val === "headset" || val === "earrings" || val === "beret";
-          const isEye = val === "round" || val === "executive" || val === "cat_eye" || val === "shades";
-          const key = isHat ? "hatStyle" : isEye ? "eyeStyle" : "accessory";
-          const isSel =
-            val === "none"
-              ? draftAppearance.accessory === "none" &&
-                draftAppearance.hatStyle === "none" &&
-                draftAppearance.eyeStyle === "none"
-              : draftAppearance[key] === val;
-          return `<button type="button" class="vx-ob-chip ${isSel ? "is-selected" : ""}" data-ob-gear="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`;
-        })
-        .join("");
-
-      const genderChips = AVATAR_OPTIONS.bodyGenders
-        .map(
-          (val) =>
-            `<button type="button" class="vx-ob-chip ${(draftAppearance.bodyGender || "neutral") === val ? "is-selected" : ""}" data-ob-app-key="bodyGender" data-ob-app-val="${val}">${escapeHtml(AVATAR_LABELS[val] || val)}</button>`,
-        )
-        .join("");
-
-      const bottomColorSwatches = AVATAR_OPTIONS.bottomColors
-        .slice(0, 7)
-        .map(
-          (hex) =>
-            `<button type="button" class="vx-ob-swatch ${draftAppearance.bottomColor.toLowerCase() === hex.toLowerCase() ? "is-selected" : ""}" style="background:${hex}" data-ob-app-key="bottomColor" data-ob-app-val="${hex}" aria-label="Color prenda inferior ${hex}"></button>`,
-        )
-        .join("");
-
-      const makeObColorPicker = (key, curHex, label) => {
-        const safeHex = /^#[0-9a-f]{6}$/i.test(String(curHex || "")) ? String(curHex).toLowerCase() : "#1e2633";
-        return `<label class="cb-color-picker-wrap vx-ob-color-picker" title="${escapeHtml(label)}"><input type="color" class="cb-color-picker-input" data-ob-color-key="${key}" value="${safeHex}" aria-label="${escapeHtml(label)}" /><span class="cb-color-picker-plus" aria-hidden="true">+</span></label>`;
-      };
-
-      const curH = Number(draftAppearance.bodyHeight) || 1.0;
-      const curB = Number(draftAppearance.bodyBuild) || 1.0;
-
       stepContentHtml = `
-        <div class="vx-ob-step-head">
-          <div class="vx-ob-kicker">Paso 2 de 2 · Tu avatar 3D</div>
-          <h1 class="vx-ob-title">Configura tu apariencia</h1>
-          <p class="vx-ob-sub">Arrastra el avatar para girarlo o tócalo para saludar. Podrás personalizar cada detalle después desde tu Perfil.</p>
+        <div data-ob-stepper-host>${renderStepperHtml()}</div>
+        <div class="vx-ob-step-head" data-ob-step-head>
+          <div class="vx-ob-kicker">Paso ${obStep + 1} de ${OB_STEPS.length} · ${escapeHtml(stepMeta.short)}</div>
+          <h1 class="vx-ob-title">${escapeHtml(stepMeta.title)}</h1>
+          <p class="vx-ob-sub">${escapeHtml(stepMeta.sub)}</p>
         </div>
         <div class="vx-ob-avatar-layout">
           <div class="vx-ob-stage-wrap">
             <canvas id="vx-ob-avatar-canvas" class="vx-ob-avatar-canvas" aria-label="Vista previa 3D de tu avatar"></canvas>
-            <button type="button" class="vx-ob-random-btn" data-ob-action="randomize">Aleatorio</button>
+            <div class="vx-ob-stage-actions">
+              <button type="button" class="vx-ob-random-btn" data-ob-action="randomize">Aleatorio</button>
+              <button type="button" class="vx-ob-random-btn" data-ob-action="toggle-fullbody">Cuerpo entero</button>
+            </div>
           </div>
-          <div class="vx-ob-app-controls">
-            <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Silueta y proporciones</span>
-              <div class="vx-ob-chips">${genderChips}</div>
-              <div class="vx-ob-sliders-grid">
-                <label class="cb-slider-group">
-                  <span class="cb-slider-head"><span class="cb-slider-label">Altura</span><strong class="cb-slider-val" data-ob-range-val="bodyHeight">${Math.round(173 * curH)} cm</strong></span>
-                  <input type="range" class="cb-slider-input" data-ob-range-key="bodyHeight" min="0.84" max="1.16" step="0.01" value="${curH}" />
-                </label>
-                <label class="cb-slider-group">
-                  <span class="cb-slider-head"><span class="cb-slider-label">Complexión</span><strong class="cb-slider-val" data-ob-range-val="bodyBuild">${Math.round(curB * 100)}%</strong></span>
-                  <input type="range" class="cb-slider-input" data-ob-range-key="bodyBuild" min="0.82" max="1.28" step="0.01" value="${curB}" />
-                </label>
-              </div>
-            </div>
-            <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Prenda superior y color</span>
-              <div class="vx-ob-chips">${topChips}</div>
-              <div class="vx-ob-swatches">${topColorSwatches}${makeObColorPicker("topColor", draftAppearance.topColor, "Elegir color exacto prenda superior")}</div>
-            </div>
-            <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Prenda inferior y color</span>
-              <div class="vx-ob-chips">${bottomChips}</div>
-              <div class="vx-ob-swatches">${bottomColorSwatches}${makeObColorPicker("bottomColor", draftAppearance.bottomColor, "Elegir color exacto prenda inferior")}</div>
-            </div>
-            <div class="vx-ob-app-group">
-              <span class="vx-ob-label">Accesorios corporativos y color</span>
-              <div class="vx-ob-chips">${gearChips}</div>
-              <div class="vx-ob-swatches">${accColorSwatches}${makeObColorPicker("accessoryColor", draftAppearance.accessoryColor, "Elegir color exacto de accesorio")}</div>
-            </div>
+          <div class="vx-ob-app-controls" data-ob-avatar-controls>
+            ${renderAvatarStepControlsHtml(obStep)}
           </div>
         </div>
-      `;
-      footerHtml = `
-        <button type="button" class="vx-ob-btn" data-ob-action="prev" ${savingProfile ? "disabled" : ""}>← Anterior</button>
-        <button type="button" class="vx-ob-btn is-primary" data-ob-action="enter-earth" ${savingProfile ? "disabled" : ""}>
-          ${savingProfile ? "Guardando perfil…" : "Entrar a VAXUR HUB →"}
-        </button>
       `;
     }
 
     gateEl.innerHTML = `
-      <div class="vx-ob-card ${obStep === 1 ? "vx-ob-card-wide" : ""}">
+      <div class="vx-ob-card ${obStep >= 1 ? "vx-ob-card-wide" : ""}">
         <div class="vx-ob-progress-track" aria-hidden="true">
           <div class="vx-ob-progress-fill" style="width:${progressPct}%"></div>
         </div>
         <div class="vx-ob-body">${stepContentHtml}</div>
-        <div class="vx-ob-footer">${footerHtml}</div>
+        <div class="vx-ob-footer">${renderOnboardingFooterHtml()}</div>
       </div>
     `;
 
@@ -850,61 +1022,37 @@ export function createOnboardingAndTourController({
       });
     }
 
-    // Mount live 3D avatar preview on Step 2 (only created once per visit to Step 2)
-    if (obStep === 1) {
+    // Mount live 3D avatar preview on entering avatar steps (1..4)
+    if (obStep >= 1) {
+      miniFullBodyOverride = false;
+      updateMiniCameraForStep(obStep);
+      miniCurCamY = miniGoalCamY;
+      miniCurLookY = miniGoalLookY;
+      miniCurCamDist = miniGoalCamDist;
       const canvasEl = gateEl.querySelector("#vx-ob-avatar-canvas");
       mountMiniPreview(canvasEl);
-
-      gateEl.querySelectorAll("[data-ob-range-key]").forEach((rng) => {
-        rng.addEventListener("input", () => {
-          const key = rng.dataset.obRangeKey;
-          const val = Number(rng.value);
-          if (!key || !Number.isFinite(val)) return;
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
-          miniRig?.setAppearance?.(draftAppearance);
-          onPreviewAppearance?.(draftAppearance);
-          const out = gateEl.querySelector(`[data-ob-range-val="${key}"]`);
-          if (out) {
-            out.textContent = key === "bodyHeight" ? `${Math.round(173 * val)} cm` : `${Math.round(val * 100)}%`;
-          }
-        });
-      });
-
-      gateEl.querySelectorAll("[data-ob-color-key]").forEach((inp) => {
-        inp.addEventListener("input", () => {
-          const key = inp.dataset.obColorKey;
-          const val = String(inp.value || "").toLowerCase();
-          if (!key || !/^#[0-9a-f]{6}$/.test(val)) return;
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
-          miniRig?.setAppearance?.(draftAppearance);
-          onPreviewAppearance?.(draftAppearance);
-          const wrap = inp.closest(".cb-color-picker-wrap");
-          if (wrap) {
-            wrap.style.background = val;
-            wrap.classList.add("is-active");
-          }
-          gateEl.querySelectorAll(`[data-ob-app-key="${key}"]`).forEach((btn) => {
-            btn.classList.remove("is-selected");
-            btn.setAttribute("aria-pressed", "false");
-          });
-        });
-      });
+      bindAvatarControlInputs(gateEl.querySelector("[data-ob-avatar-controls]"));
     }
 
     // Event delegation on onboarding card
     gateEl.querySelector(".vx-ob-card")?.addEventListener("click", async (ev) => {
-      const divBtn = ev.target.closest("[data-ob-division]");
-      if (divBtn) {
-        draftDivision = divBtn.dataset.obDivision || "Explorer";
-        syncStep2SelectionUI();
+      const gotoBtn = ev.target.closest("[data-ob-goto]");
+      if (gotoBtn && !savingProfile) {
+        const targetIdx = Number(gotoBtn.dataset.obGoto);
+        if (Number.isInteger(targetIdx) && targetIdx >= 0 && targetIdx < OB_STEPS.length && targetIdx !== obStep) {
+          if (obStep === 0 && !draftName.trim()) {
+            draftName = (activeProfile?.displayName || "VAXUR Member").slice(0, 24);
+          }
+          obStep = targetIdx;
+          renderOnboardingStep();
+        }
         return;
       }
 
-      const solarBtn = ev.target.closest("[data-ob-solar]");
-      if (solarBtn) {
-        draftSolarPref = solarBtn.dataset.obSolar || "auto";
-        onPreviewSolar?.(draftSolarPref);
-        syncStep2SelectionUI();
+      const divBtn = ev.target.closest("[data-ob-division]");
+      if (divBtn) {
+        draftDivision = divBtn.dataset.obDivision || "Explorer";
+        syncStepSelectionUI();
         return;
       }
 
@@ -914,45 +1062,22 @@ export function createOnboardingAndTourController({
         const val = appBtn.dataset.obAppVal;
         if (key && val) {
           draftAppearance = sanitizeAppearance({ ...draftAppearance, [key]: val });
-          if (Math.abs(miniGoalYaw) > 1.5) {
+          if (key === "hairStyle" && (val === "sleek_bun" || val === "ponytail" || val === "long_waves")) {
+            miniGoalYaw = -1.15;
+          } else if (key === "hatStyle" && val === "cap_back") {
+            miniGoalYaw = -1.35;
+          } else if (key === "hatStyle" && (val === "headset" || val === "headphones")) {
+            miniGoalYaw = 0.42;
+          } else if (key === "accessory" && (val === "briefcase" || val === "tote_bag")) {
+            miniGoalYaw = 0.36;
+          } else if (Math.abs(miniGoalYaw) > 0.9) {
             miniGoalYaw = -0.22;
           }
           miniRig?.setAppearance?.(draftAppearance);
           triggerMiniCheer("hop");
           onPreviewAppearance?.(draftAppearance);
-          syncStep3SelectionUI();
+          syncStepSelectionUI();
         }
-        return;
-      }
-
-      const gearBtn = ev.target.closest("[data-ob-gear]");
-      if (gearBtn) {
-        const val = gearBtn.dataset.obGear;
-        if (val === "none") {
-          draftAppearance = sanitizeAppearance({
-            ...draftAppearance,
-            hatStyle: "none",
-            eyeStyle: "none",
-            accessory: "none",
-          });
-          miniGoalYaw = -0.22;
-        } else if (val === "headset" || val === "earrings" || val === "beret") {
-          const nextHat = draftAppearance.hatStyle === val ? "none" : val;
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, hatStyle: nextHat });
-          miniGoalYaw = -0.22;
-        } else if (val === "round" || val === "executive" || val === "cat_eye" || val === "shades") {
-          const nextEye = draftAppearance.eyeStyle === val ? "none" : val;
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, eyeStyle: nextEye });
-          miniGoalYaw = -0.14;
-        } else {
-          const nextAcc = draftAppearance.accessory === val ? "none" : val;
-          draftAppearance = sanitizeAppearance({ ...draftAppearance, accessory: nextAcc });
-          miniGoalYaw = nextAcc === "briefcase" || nextAcc === "tote_bag" ? 0.36 : -0.22;
-        }
-        miniRig?.setAppearance?.(draftAppearance);
-        triggerMiniCheer("hop");
-        onPreviewAppearance?.(draftAppearance);
-        syncStep3SelectionUI();
         return;
       }
 
@@ -960,11 +1085,18 @@ export function createOnboardingAndTourController({
       if (!actBtn) return;
       const action = actBtn.dataset.obAction;
 
+      if (action === "toggle-fullbody") {
+        miniFullBodyOverride = !miniFullBodyOverride;
+        updateMiniCameraForStep(obStep);
+        syncStepSelectionUI();
+        return;
+      }
+
       if (action === "next") {
         if (obStep === 0 && !draftName.trim()) {
           draftName = (activeProfile?.displayName || "VAXUR Member").slice(0, 24);
         }
-        obStep = Math.min(1, obStep + 1);
+        obStep = Math.min(OB_STEPS.length - 1, obStep + 1);
         renderOnboardingStep();
         return;
       }
@@ -984,14 +1116,14 @@ export function createOnboardingAndTourController({
         miniRig?.setAppearance?.(draftAppearance);
         triggerMiniCheer("wave");
         onPreviewAppearance?.(draftAppearance);
-        syncStep3SelectionUI();
+        syncStepSelectionUI();
         return;
       }
 
       if (action === "enter-earth") {
         if (savingProfile) return;
         savingProfile = true;
-        syncStep3SavingUI();
+        syncStepSavingUI();
         const cleanDisplayName = (draftName.trim() || activeProfile?.displayName || "VAXUR Member").slice(0, 48);
         const cleanHandle = cleanDisplayName.slice(0, 24) || "VAXUR";
         const finalAppearance = sanitizeAppearance({
