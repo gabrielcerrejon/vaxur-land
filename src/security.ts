@@ -15,6 +15,7 @@ const SECRET_PATTERNS: RegExp[] = [
   /(x-goog-api-key\s*[:=]\s*)([^\s"',;}\]]+)/gi,
   /([?&](?:key|api_key|token|secret)=)([^&\s"'#]+)/gi,
   /(Bearer\s+)([0-9A-Za-z._~+/=-]+)/gi,
+  /(firebase\.)([A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)/g,
 ];
 
 let runtimeHmacSecret: string | null = null;
@@ -77,6 +78,7 @@ export function redactSecrets(
   out = out.replace(SECRET_PATTERNS[3], "$1[REDACTED]");
   out = out.replace(SECRET_PATTERNS[4], "$1[REDACTED]");
   out = out.replace(SECRET_PATTERNS[5], "$1[REDACTED]");
+  out = out.replace(SECRET_PATTERNS[6], "$1[REDACTED]");
 
   return out.slice(0, 400);
 }

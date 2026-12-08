@@ -6,7 +6,7 @@ import url from "node:url";
 import { createServer as createViteServer } from "vite";
 import { checkIslandContentPolicy } from "./src/content_policy";
 import { type AppEnv, resolveRuntimeEnv } from "./src/env_types";
-import { requireWorkerOrAdmin } from "./src/firebase_auth_guard";
+import { requireWorkerOrAdmin, verifyFirebaseBearerToken } from "./src/firebase_auth_guard";
 import {
   addGitHubIssueComment,
   addLinearIssueComment,
@@ -231,11 +231,18 @@ export async function startServer(customPort?: number) {
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const parsed = await readBoundedJsonBody(request, 65_536);
         if (!parsed.ok) {
           return jsonResponse(request, { ok: false, error: parsed.error }, parsed.status);
         }
-        const syncRes = mpHub.handleHttpSync(parsed.data);
+        const syncRes = mpHub.handleHttpSync(parsed.data, authCheck);
+        if (!syncRes.ok) {
+          return jsonResponse(request, { ok: false, error: syncRes.error }, syncRes.status);
+        }
         return jsonResponse(request, syncRes, 200);
       }
 
@@ -461,6 +468,10 @@ export async function startServer(customPort?: number) {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const id = await resolveVisitorIdentity(request, env);
         const snapshot = worldStore.getWorldSnapshot(id.cookieId, id.dayKey);
         return jsonResponse(
@@ -477,6 +488,10 @@ export async function startServer(customPort?: number) {
       if (url.pathname === "/api/job") {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
+        }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
         }
         const id = await resolveVisitorIdentity(request, env);
         const jobId = sanitizePlainText(url.searchParams.get("id") ?? "", 64, true);
@@ -502,10 +517,14 @@ export async function startServer(customPort?: number) {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const snapshot = worldStore.getWorldSnapshot("", "");
         const feeds = await resolveWorldLiveFeeds(snapshot.creations);
         return jsonResponse(request, { ok: true, feeds }, 200, {
-          "cache-control": "public, max-age=20",
+          "cache-control": "private, no-store",
         });
       }
 
@@ -513,9 +532,13 @@ export async function startServer(customPort?: number) {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const report = worldStore.getWorldAuditReport();
         return jsonResponse(request, report, 200, {
-          "cache-control": "public, max-age=10",
+          "cache-control": "private, no-store",
         });
       }
 
@@ -523,13 +546,17 @@ export async function startServer(customPort?: number) {
         if (request.method !== "GET") {
           return jsonResponse(request, { ok: false, error: "Method not allowed." }, 405);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const telemetry = worldStore.getBuildEtaTelemetry();
         const diagnostics = worldStore.getBuildDiagnostics();
         return jsonResponse(
           request,
           { ok: true, telemetry, diagnostics },
           200,
-          { "cache-control": "public, max-age=5" },
+          { "cache-control": "private, no-store" },
         );
       }
 
@@ -540,6 +567,10 @@ export async function startServer(customPort?: number) {
         const csrfErr = verifyMutationSecurity(request);
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
         }
         const id = await resolveVisitorIdentity(request, env);
         if (!allowTrafficIncidentReport(id.ipHash)) {
@@ -587,6 +618,10 @@ export async function startServer(customPort?: number) {
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const apiKey = env.GEMINI_API_KEY;
         if (!apiKey) {
           return jsonResponse(
@@ -628,6 +663,10 @@ export async function startServer(customPort?: number) {
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
         }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
+        }
         const apiKey = env.GEMINI_API_KEY;
         if (!apiKey) {
           return jsonResponse(
@@ -666,6 +705,10 @@ export async function startServer(customPort?: number) {
         const csrfErr = verifyMutationSecurity(request);
         if (csrfErr) {
           return jsonResponse(request, { ok: false, error: csrfErr }, 403);
+        }
+        const authCheck = await verifyFirebaseBearerToken(request);
+        if (!authCheck.ok) {
+          return jsonResponse(request, { ok: false, error: authCheck.error }, authCheck.status);
         }
         const apiKey = env.GEMINI_API_KEY;
         if (!apiKey) {
@@ -831,10 +874,19 @@ export async function startServer(customPort?: number) {
   });
 
   httpServer.on("upgrade", (req: NodeIncomingReq, socket: NodeUpgradeSocket, head: Uint8Array) => {
-    const handled = mpHub.handleUpgrade(req, socket, head);
-    if (!handled && !viteMiddleware) {
-      socket.destroy();
+    if (!mpHub.isMultiplayerUpgradePath(req)) {
+      if (!viteMiddleware) {
+        socket.destroy();
+      }
+      return;
     }
+    void mpHub.handleUpgrade(req, socket, head).catch(() => {
+      try {
+        socket.destroy();
+      } catch {
+        // ignore
+      }
+    });
   });
 
   const listenPort = customPort ?? PORT;

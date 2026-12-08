@@ -20,6 +20,7 @@ export interface VerifiedCaller {
   email: string;
   name: string;
   role: PlatformRole;
+  tokenExpSec: number;
 }
 
 export interface AuthFailure {
@@ -32,6 +33,8 @@ interface FirebaseAppletConfig {
   projectId: string;
   firestoreDatabaseId?: string;
 }
+
+const JWT_TOKEN_RE = /^[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+$/;
 
 let cachedFirebaseConfig: FirebaseAppletConfig | null = null;
 function loadFirebaseConfig(): FirebaseAppletConfig {
@@ -139,21 +142,17 @@ async function lookupFirestoreUserRole(uid: string, idToken: string): Promise<Pl
   }
 }
 
-export async function verifyFirebaseBearerToken(
-  request: Request,
+export async function verifyFirebaseIdToken(
+  rawToken: string,
 ): Promise<VerifiedCaller | AuthFailure> {
-  const authHeader = request.headers.get("authorization") || "";
-  const match = /^Bearer\s+([A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)$/.exec(
-    authHeader.trim(),
-  );
-  if (!match) {
+  const token = typeof rawToken === "string" ? rawToken.trim() : "";
+  if (!token || token.length > 8192 || !JWT_TOKEN_RE.test(token)) {
     return {
       ok: false,
       status: 401,
       error: "Autenticación requerida. Inicia sesión con tu cuenta de VAXUR.",
     };
   }
-  const token = match[1];
   const parts = token.split(".");
   if (parts.length !== 3) {
     return { ok: false, status: 401, error: "Token de sesión inválido." };
@@ -239,7 +238,53 @@ export async function verifyFirebaseBearerToken(
     email,
     name: name || email.split("@")[0] || "Usuario",
     role,
+    tokenExpSec: exp,
   };
+}
+
+export function extractFirebaseWebSocketToken(
+  headers: Record<string, string | string[] | undefined>,
+): string | null {
+  const rawAuth = headers.authorization ?? headers.Authorization;
+  const authStr = Array.isArray(rawAuth) ? rawAuth[0] : rawAuth;
+  if (typeof authStr === "string") {
+    const bearerMatch = /^Bearer\s+([A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)$/.exec(
+      authStr.trim(),
+    );
+    if (bearerMatch) return bearerMatch[1];
+  }
+
+  const rawProto = headers["sec-websocket-protocol"] ?? headers["Sec-WebSocket-Protocol"];
+  const protoStr = Array.isArray(rawProto) ? rawProto.join(",") : rawProto;
+  if (typeof protoStr === "string" && protoStr.length <= 12_000) {
+    for (const part of protoStr.split(",")) {
+      const tokenPart = part.trim();
+      if (tokenPart.startsWith("firebase.")) {
+        const candidate = tokenPart.slice("firebase.".length).trim();
+        if (JWT_TOKEN_RE.test(candidate)) {
+          return candidate;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+export async function verifyFirebaseBearerToken(
+  request: Request,
+): Promise<VerifiedCaller | AuthFailure> {
+  const authHeader = request.headers.get("authorization") || "";
+  const match = /^Bearer\s+([A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+\.[A-Za-z0-9\-_]+)$/.exec(
+    authHeader.trim(),
+  );
+  if (!match) {
+    return {
+      ok: false,
+      status: 401,
+      error: "Autenticación requerida. Inicia sesión con tu cuenta de VAXUR.",
+    };
+  }
+  return verifyFirebaseIdToken(match[1]);
 }
 
 export async function requireWorkerOrAdmin(

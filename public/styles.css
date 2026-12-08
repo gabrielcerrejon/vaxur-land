@@ -19248,3 +19248,9 @@ body {
 
 
 
+
+/* 3D world stays hidden until an authenticated user enters it */
+body:not([data-world-loaded="1"]) #world-canvas,
+body:not([data-world-loaded="1"]) #cam-controls {
+  display: none !important;
+}

@@ -11,6 +11,12 @@ interface UpgradeSocket {
   write(chunk: string | Uint8Array): boolean;
   destroy(): void;
 }
+import {
+  type PlatformRole,
+  type VerifiedCaller,
+  extractFirebaseWebSocketToken,
+  verifyFirebaseIdToken,
+} from "./firebase_auth_guard";
 import { verifyWebSocketOrigin } from "./security";
 import type {
   MultiplayerAnim,
@@ -32,7 +38,13 @@ const MP_MAX_POSES_PER_WINDOW = 60;
 const MP_MIN_PROFILE_INTERVAL_MS = 200;
 const MP_MIN_EMOTE_INTERVAL_MS = 250;
 const MP_MIN_CHAT_INTERVAL_MS = 500;
-const MP_UID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+
+const AUTHORIZED_OFFICE_ROOMS = new Set<string>([
+  "c-vaxur-studio",
+  "c-vaxur-ai",
+  "c-vaxur-innova",
+  "c-vaxur-numbers",
+]);
 
 const MP_VALID_ANIMS = new Set<MultiplayerAnim>([
   "idle",
@@ -108,12 +120,6 @@ function sanitizeMpName(raw: unknown, fallback = ""): string {
 function sanitizeMpChatText(raw: unknown): string {
   if (typeof raw !== "string") return "";
   return stripMpControlChars(raw).replace(/\s+/g, " ").trim().slice(0, 140);
-}
-
-function sanitizeMpUid(raw: unknown, fallback = ""): string {
-  if (typeof raw !== "string") return fallback;
-  const cleaned = stripMpControlChars(raw).trim().slice(0, 128);
-  return MP_UID_RE.test(cleaned) ? cleaned : fallback;
 }
 
 function sanitizeMpDivision(raw: unknown, fallback = "Explorer"): string {
@@ -261,6 +267,11 @@ interface ClientSession {
   sessionId: string;
   transport: "ws" | "http";
   ws: NodeWebSocket | null;
+  verifiedUid: string;
+  verifiedEmail: string;
+  verifiedName: string;
+  role: PlatformRole;
+  tokenExpSec: number;
   outbox: unknown[];
   state: MultiplayerSocketAttachment;
   windowStartMs: number;
@@ -271,11 +282,24 @@ interface ClientSession {
   lastPollMs: number;
 }
 
+export type HttpSyncResult =
+  | {
+      ok: true;
+      sessionId: string;
+      messages: unknown[];
+    }
+  | {
+      ok: false;
+      status: number;
+      error: string;
+    };
+
 /**
  * Dual-transport Multiplayer Hub for AI Studio Applets & Cloud Run:
- *  1. Native WebSocket (`/ws`) for instant low-latency avatar & world streaming.
- *  2. Automatic HTTP `/api/mp` fallback so multiplayer continues seamlessly even inside
- *     Service-Worker-proxied preview iframes where `Upgrade: websocket` may be intercepted.
+ *  1. Native WebSocket (`/ws`) authenticated via Firebase RS256 ID token.
+ *  2. Automatic HTTP `/api/mp` fallback authenticated via `Authorization: Bearer <idToken>`.
+ * Both transports bind sessions to verified Firebase identities and enforce worker/admin
+ * RBAC and explicit voice channel membership before relaying any WebRTC signaling or state.
  */
 export class MultiplayerHub {
   private wss: WebSocketServer;
@@ -284,60 +308,88 @@ export class MultiplayerHub {
   private cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor() {
-    this.wss = new WebSocketServer({ noServer: true, maxPayload: MP_MAX_WS_BYTES * 2 });
-
-    this.wss.on("connection", (ws: NodeWebSocket) => {
-      const session = this.createSession("ws", ws);
-      this.wsToSessionId.set(ws, session.sessionId);
-
-      ws.on("message", (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
-        const raw = isBinary
-          ? Buffer.isBuffer(data)
-            ? data.toString("utf8")
-            : Buffer.from(data as ArrayBuffer).toString("utf8")
-          : String(data);
-        if (raw === "ping") {
-          this.deliverToSession(session, { type: "pong" });
-          return;
-        }
-        if (Buffer.byteLength(raw, "utf8") > MP_MAX_WS_BYTES) {
-          this.destroySession(session.sessionId, 1009, "Message too large");
-          return;
-        }
-        let parsed: unknown;
-        try {
-          parsed = JSON.parse(raw);
-        } catch {
-          return;
-        }
-        this.handleClientEvent(session, parsed);
-      });
-
-      ws.on("close", () => {
-        this.destroySession(session.sessionId);
-      });
-
-      ws.on("error", () => {
-        this.destroySession(session.sessionId);
-      });
+    this.wss = new WebSocketServer({
+      noServer: true,
+      maxPayload: MP_MAX_WS_BYTES * 2,
+      handleProtocols: (protocols: Set<string>) => {
+        if (protocols.has("vaxur-mp")) return "vaxur-mp";
+        return false;
+      },
     });
 
+    this.wss.on(
+      "connection",
+      (ws: NodeWebSocket, _req: UpgradeIncomingRequest, caller?: VerifiedCaller) => {
+        if (!caller || !caller.ok || !caller.uid) {
+          try {
+            ws.close(4401, "Unauthorized");
+          } catch {
+            // ignore
+          }
+          return;
+        }
+
+        const session = this.createSession("ws", ws, caller);
+        this.wsToSessionId.set(ws, session.sessionId);
+
+        ws.on("message", (data: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+          const raw = isBinary
+            ? Buffer.isBuffer(data)
+              ? data.toString("utf8")
+              : Buffer.from(data as ArrayBuffer).toString("utf8")
+            : String(data);
+          if (raw === "ping") {
+            if (Math.floor(Date.now() / 1000) >= session.tokenExpSec) {
+              this.destroySession(session.sessionId, 4401, "Token expired");
+              return;
+            }
+            this.deliverToSession(session, { type: "pong" });
+            return;
+          }
+          if (Buffer.byteLength(raw, "utf8") > MP_MAX_WS_BYTES) {
+            this.destroySession(session.sessionId, 1009, "Message too large");
+            return;
+          }
+          let parsed: unknown;
+          try {
+            parsed = JSON.parse(raw);
+          } catch {
+            return;
+          }
+          this.handleClientEvent(session, parsed);
+        });
+
+        ws.on("close", () => {
+          this.destroySession(session.sessionId);
+        });
+
+        ws.on("error", () => {
+          this.destroySession(session.sessionId);
+        });
+      },
+    );
+
     this.cleanupTimer = setInterval(() => {
-      this.pruneStaleHttpSessions();
+      this.pruneStaleSessions();
     }, 8_000);
     this.cleanupTimer.unref?.();
   }
 
-  public handleUpgrade(
+  public isMultiplayerUpgradePath(req: UpgradeIncomingRequest): boolean {
+    const rawUrl = req.url || "/";
+    const pathname = rawUrl.split("?")[0];
+    return pathname === "/ws";
+  }
+
+  public async handleUpgrade(
     req: UpgradeIncomingRequest,
     socket: UpgradeSocket,
     head: Uint8Array,
-  ): boolean {
-    const rawUrl = req.url || "/";
-    const pathname = rawUrl.split("?")[0];
-    if (pathname !== "/ws") {
+  ): Promise<boolean> {
+    if (!this.isMultiplayerUpgradePath(req)) {
       return false;
     }
+    const rawUrl = req.url || "/";
 
     const host = req.headers.host || "localhost:3000";
     const proto = req.headers["x-forwarded-proto"] === "https" ? "https" : "http";
@@ -352,7 +404,25 @@ export class MultiplayerHub {
 
     const originErr = verifyWebSocketOrigin(syntheticReq);
     if (originErr) {
-      socket.write("HTTP/1.1 403 Forbidden\r\n\r\n");
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return true;
+    }
+
+    const wsToken = extractFirebaseWebSocketToken(req.headers);
+    if (!wsToken) {
+      socket.write("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return true;
+    }
+
+    const verified = await verifyFirebaseIdToken(wsToken);
+    if ((socket as { destroyed?: boolean }).destroyed) {
+      return true;
+    }
+    if (!verified.ok) {
+      const statusLine = verified.status === 403 ? "403 Forbidden" : "401 Unauthorized";
+      socket.write(`HTTP/1.1 ${statusLine}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
       return true;
     }
@@ -367,35 +437,50 @@ export class MultiplayerHub {
       socket as Parameters<WebSocketServer["handleUpgrade"]>[1],
       head as Parameters<WebSocketServer["handleUpgrade"]>[2],
       (ws: NodeWebSocket) => {
-        this.wss.emit("connection", ws, req);
+        this.wss.emit("connection", ws, req, verified);
       },
     );
     return true;
   }
 
-  public handleHttpSync(body: Record<string, unknown>): {
-    ok: true;
-    sessionId: string;
-    messages: unknown[];
-  } {
+  public handleHttpSync(body: Record<string, unknown>, caller: VerifiedCaller): HttpSyncResult {
+    if (!caller || !caller.ok || !caller.uid) {
+      return { ok: false, status: 401, error: "Autenticación requerida." };
+    }
+
     const now = Date.now();
     const requestedId =
       typeof body.sessionId === "string" && /^mps-[a-zA-Z0-9_-]{8,48}$/.test(body.sessionId)
         ? body.sessionId
         : "";
 
-    if (body.disconnect === true && requestedId) {
-      this.destroySession(requestedId);
+    const existing = requestedId ? this.sessions.get(requestedId) : undefined;
+    if (existing) {
+      if (existing.transport !== "http" || existing.verifiedUid !== caller.uid) {
+        return { ok: false, status: 403, error: "La sesión no corresponde a tu identidad." };
+      }
+    }
+
+    if (body.disconnect === true) {
+      if (existing) {
+        this.destroySession(existing.sessionId);
+      }
       return { ok: true, sessionId: requestedId, messages: [] };
     }
 
-    let session = requestedId ? this.sessions.get(requestedId) : undefined;
-    if (!session || session.transport !== "http") {
+    let session = existing;
+    if (!session) {
       if (this.sessions.size >= 200) {
         const oldest = this.sessions.keys().next().value;
         if (oldest) this.destroySession(oldest);
       }
-      session = this.createSession("http", null);
+      session = this.createSession("http", null, caller);
+    } else {
+      session.verifiedEmail = caller.email;
+      session.verifiedName = caller.name;
+      session.role = caller.role;
+      session.tokenExpSec = caller.tokenExpSec;
+      this.evictUnauthorizedSessionRooms(session);
     }
     session.lastPollMs = now;
 
@@ -414,6 +499,7 @@ export class MultiplayerHub {
 
   public broadcastWorldEvent(payload: unknown): void {
     for (const session of this.sessions.values()) {
+      if (!session.verifiedUid) continue;
       this.deliverToSession(session, payload);
     }
   }
@@ -426,24 +512,110 @@ export class MultiplayerHub {
     this.wss.close();
   }
 
-  private createSession(transport: "ws" | "http", ws: NodeWebSocket | null): ClientSession {
+  private isSessionWorkerOrAdmin(session: ClientSession): boolean {
+    return (
+      Boolean(session.verifiedUid) && (session.role === "worker" || session.role === "admin")
+    );
+  }
+
+  private sanitizeAuthorizedPhysicalRoom(
+    session: ClientSession,
+    rawRoom: string | null,
+  ): string | null {
+    if (!rawRoom || !AUTHORIZED_OFFICE_ROOMS.has(rawRoom)) return null;
+    if (!this.isSessionWorkerOrAdmin(session)) return null;
+    return rawRoom;
+  }
+
+  private evictUnauthorizedSessionRooms(session: ClientSession): void {
+    if (this.isSessionWorkerOrAdmin(session)) return;
+
+    if (session.state.voiceRoom) {
+      const prevVoice = session.state.voiceRoom;
+      session.state.voiceRoom = null;
+      session.state.voiceScreenSharing = false;
+      this.broadcastToAuthorizedVoiceRoomExcept(prevVoice, session.sessionId, {
+        type: "mp_voice_signal",
+        from: session.state.id,
+        fromName: session.state.name,
+        room: prevVoice,
+        kind: "voice_leave",
+      });
+    }
+
+    if (session.state.room) {
+      session.state.room = null;
+      if (session.state.joined) {
+        this.broadcastLocalExcept(session.sessionId, {
+          type: "mp_pose",
+          id: session.state.id,
+          mode: session.state.mode,
+          x: session.state.x,
+          y: session.state.y,
+          z: session.state.z,
+          yaw: session.state.yaw,
+          pitch: session.state.pitch,
+          vx: session.state.vx,
+          vz: session.state.vz,
+          anim: session.state.anim,
+          ride: session.state.ride,
+          seat: session.state.seat,
+          room: null,
+        });
+      }
+    }
+  }
+
+  private async handleSessionAuthRefresh(session: ClientSession, rawToken: unknown): Promise<void> {
+    if (typeof rawToken !== "string" || !rawToken.trim()) {
+      this.destroySession(session.sessionId, 4401, "Invalid refresh token");
+      return;
+    }
+    const verified = await verifyFirebaseIdToken(rawToken);
+    if (!this.sessions.has(session.sessionId)) return;
+    if (!verified.ok) {
+      this.destroySession(session.sessionId, 4401, "Refresh verification failed");
+      return;
+    }
+    if (verified.uid !== session.verifiedUid) {
+      this.destroySession(session.sessionId, 4403, "Identity mismatch");
+      return;
+    }
+    session.verifiedEmail = verified.email;
+    session.verifiedName = verified.name;
+    session.role = verified.role;
+    session.tokenExpSec = verified.tokenExpSec;
+    this.evictUnauthorizedSessionRooms(session);
+  }
+
+  private createSession(
+    transport: "ws" | "http",
+    ws: NodeWebSocket | null,
+    caller: VerifiedCaller,
+  ): ClientSession {
     const now = Date.now();
     const sessionId = `mps-${nodeCrypto.randomUUID().replace(/-/g, "").slice(0, 16)}`;
     const playerId = `p-${nodeCrypto.randomUUID().slice(0, 8)}`;
+    const defaultName = sanitizeMpName(caller.name, "");
     const session: ClientSession = {
       sessionId,
       transport,
       ws,
+      verifiedUid: caller.uid,
+      verifiedEmail: caller.email,
+      verifiedName: caller.name,
+      role: caller.role,
+      tokenExpSec: caller.tokenExpSec,
       outbox: [],
       state: {
         id: playerId,
-        uid: "",
+        uid: caller.uid,
         division: "Explorer",
         level: 1,
         joined: false,
         connectedAt: now,
         lastSeenAt: now,
-        name: "",
+        name: defaultName,
         appearance: { ...DEFAULT_MP_APPEARANCE },
         voiceRoom: null,
         ...DEFAULT_MP_POSE,
@@ -490,30 +662,53 @@ export class MultiplayerHub {
   private broadcastLocalExcept(excludeSessionId: string, payload: MultiplayerServerMessage): void {
     for (const peer of this.sessions.values()) {
       if (peer.sessionId === excludeSessionId) continue;
-      if (!peer.state.joined) continue;
+      if (!peer.state.joined || !peer.verifiedUid) continue;
       this.deliverToSession(peer, payload);
     }
   }
 
-  private broadcastToRoomExcept(
+  private broadcastChatExcept(
+    sender: ClientSession,
+    payload: Extract<MultiplayerServerMessage, { type: "mp_chat" }>,
+  ): void {
+    const senderRoom = sender.state.room;
+    if (senderRoom && (!AUTHORIZED_OFFICE_ROOMS.has(senderRoom) || !this.isSessionWorkerOrAdmin(sender))) {
+      return;
+    }
+    for (const peer of this.sessions.values()) {
+      if (peer.sessionId === sender.sessionId) continue;
+      if (!peer.state.joined || !peer.verifiedUid) continue;
+      if (senderRoom) {
+        if (!this.isSessionWorkerOrAdmin(peer) || peer.state.room !== senderRoom) continue;
+      } else if (peer.state.room) {
+        continue;
+      }
+      this.deliverToSession(peer, payload);
+    }
+  }
+
+  private broadcastToAuthorizedVoiceRoomExcept(
     roomId: string,
     excludeSessionId: string,
     payload: MultiplayerServerMessage,
   ): void {
-    if (!roomId) return;
+    if (!roomId || !AUTHORIZED_OFFICE_ROOMS.has(roomId)) return;
     for (const peer of this.sessions.values()) {
       if (peer.sessionId === excludeSessionId) continue;
-      if (!peer.state.joined) continue;
-      if (peer.state.room !== roomId && peer.state.voiceRoom !== roomId) continue;
+      if (!peer.state.joined || !this.isSessionWorkerOrAdmin(peer)) continue;
+      if (peer.state.voiceRoom !== roomId) continue;
       this.deliverToSession(peer, payload);
     }
   }
 
-  private findPeerInRoom(roomId: string, targetPlayerId: string): ClientSession | null {
-    if (!roomId || !targetPlayerId) return null;
+  private findAuthorizedVoicePeerInRoom(
+    roomId: string,
+    targetPlayerId: string,
+  ): ClientSession | null {
+    if (!roomId || !AUTHORIZED_OFFICE_ROOMS.has(roomId) || !targetPlayerId) return null;
     for (const peer of this.sessions.values()) {
-      if (!peer.state.joined) continue;
-      if (peer.state.room !== roomId && peer.state.voiceRoom !== roomId) continue;
+      if (!peer.state.joined || !this.isSessionWorkerOrAdmin(peer)) continue;
+      if (peer.state.voiceRoom !== roomId) continue;
       if (peer.state.id === targetPlayerId) return peer;
     }
     return null;
@@ -523,7 +718,7 @@ export class MultiplayerHub {
     const out: MultiplayerPlayerState[] = [];
     for (const peer of this.sessions.values()) {
       if (peer.sessionId === excludeSessionId) continue;
-      if (!peer.state.joined) continue;
+      if (!peer.state.joined || !peer.verifiedUid) continue;
       if (nowMs - peer.state.lastSeenAt > MP_STALE_TIMEOUT_MS) continue;
       out.push(toPublicPlayerState(peer.state));
     }
@@ -531,6 +726,7 @@ export class MultiplayerHub {
   }
 
   private applyLocalHello(session: ClientSession, parsed: Record<string, unknown>): void {
+    if (!session.verifiedUid) return;
     const now = Date.now();
     const rawAppObj = isPlainRecord(parsed.appearance)
       ? parsed.appearance
@@ -539,16 +735,20 @@ export class MultiplayerHub {
         : undefined;
     const rawAppName = rawAppObj ? rawAppObj.name : undefined;
     const nameSource = parsed.name !== undefined ? parsed.name : rawAppName;
-    const nextPose = sanitizeMpPose(parsed, session.state);
+    const rawPose = sanitizeMpPose(parsed, session.state);
+    const nextPose: MultiplayerPose = {
+      ...rawPose,
+      room: this.sanitizeAuthorizedPhysicalRoom(session, rawPose.room),
+    };
 
     session.state = {
       ...session.state,
       joined: true,
       lastSeenAt: now,
-      uid: sanitizeMpUid(parsed.uid, session.state.uid || ""),
+      uid: session.verifiedUid,
       division: sanitizeMpDivision(parsed.division, session.state.division || "Explorer"),
       level: sanitizeMpLevel(parsed.level, session.state.level || 1),
-      name: sanitizeMpName(nameSource, session.state.name),
+      name: sanitizeMpName(nameSource, session.state.name || sanitizeMpName(session.verifiedName, "Explorer")),
       appearance: sanitizeMpAppearance(rawAppObj, session.state.appearance),
       ...nextPose,
     };
@@ -571,7 +771,21 @@ export class MultiplayerHub {
 
   private handleClientEvent(session: ClientSession, rawEvent: unknown): void {
     if (!isPlainRecord(rawEvent) || typeof rawEvent.t !== "string") return;
+    if (!session.verifiedUid) return;
     const now = Date.now();
+
+    const t = rawEvent.t;
+    if (t === "auth") {
+      if (session.transport === "ws") {
+        void this.handleSessionAuthRefresh(session, rawEvent.idToken);
+      }
+      return;
+    }
+
+    if (Math.floor(now / 1000) >= session.tokenExpSec) {
+      this.destroySession(session.sessionId, 4401, "Token expired");
+      return;
+    }
 
     if (now - session.windowStartMs >= MP_POSE_WINDOW_MS) {
       session.windowStartMs = now;
@@ -580,7 +794,6 @@ export class MultiplayerHub {
     session.windowCount += 1;
     if (session.windowCount > MP_MAX_POSES_PER_WINDOW) return;
 
-    const t = rawEvent.t;
     if (t === "hello") {
       this.applyLocalHello(session, rawEvent);
       return;
@@ -588,11 +801,17 @@ export class MultiplayerHub {
 
     if (t === "pose") {
       const prevRoom = session.state.room;
-      const nextPose = sanitizeMpPose(rawEvent, session.state);
-      session.state = { ...session.state, ...nextPose, lastSeenAt: now };
+      const rawPose = sanitizeMpPose(rawEvent, session.state);
+      const nextPose: MultiplayerPose = {
+        ...rawPose,
+        room: this.sanitizeAuthorizedPhysicalRoom(session, rawPose.room),
+      };
+      session.state = { ...session.state, ...nextPose, uid: session.verifiedUid, lastSeenAt: now };
       if (session.state.joined) {
-        if (prevRoom && prevRoom !== nextPose.room) {
-          this.broadcastToRoomExcept(prevRoom, session.sessionId, {
+        if (prevRoom && prevRoom !== nextPose.room && session.state.voiceRoom === prevRoom) {
+          session.state.voiceRoom = null;
+          session.state.voiceScreenSharing = false;
+          this.broadcastToAuthorizedVoiceRoomExcept(prevRoom, session.sessionId, {
             type: "mp_voice_signal",
             from: session.state.id,
             fromName: session.state.name,
@@ -610,9 +829,9 @@ export class MultiplayerHub {
     }
 
     if (t === "voice_signal") {
-      if (!session.state.joined) return;
+      if (!session.state.joined || !this.isSessionWorkerOrAdmin(session)) return;
       const reqRoom = sanitizeMpOptionalId(rawEvent.room, MP_ROOM_ID_RE, null);
-      if (!reqRoom) return;
+      if (!reqRoom || !AUTHORIZED_OFFICE_ROOMS.has(reqRoom)) return;
       if (
         typeof rawEvent.kind !== "string" ||
         !MP_VALID_VOICE_SIGNALS.has(rawEvent.kind as VoiceSignalKind)
@@ -620,10 +839,22 @@ export class MultiplayerHub {
         return;
       }
       const kind = rawEvent.kind as VoiceSignalKind;
+
+      let safePayload: unknown = undefined;
+      if (rawEvent.payload !== undefined) {
+        try {
+          const encoded = JSON.stringify(rawEvent.payload);
+          if (!encoded || encoded.length > 16_384) return;
+          safePayload = rawEvent.payload;
+        } catch {
+          return;
+        }
+      }
+
       if (kind === "voice_join") {
         const prevVoice = session.state.voiceRoom;
         if (prevVoice && prevVoice !== reqRoom) {
-          this.broadcastToRoomExcept(prevVoice, session.sessionId, {
+          this.broadcastToAuthorizedVoiceRoomExcept(prevVoice, session.sessionId, {
             type: "mp_voice_signal",
             from: session.state.id,
             fromName: session.state.name,
@@ -632,47 +863,62 @@ export class MultiplayerHub {
           });
         }
         session.state.voiceRoom = reqRoom;
-      } else if (kind === "voice_leave") {
-        if (session.state.voiceRoom === reqRoom) {
-          session.state.voiceRoom = null;
-          session.state.voiceScreenSharing = false;
-        }
-      } else if (session.state.voiceRoom !== reqRoom && session.state.room !== reqRoom) {
-        session.state.voiceRoom = reqRoom;
+        session.state.lastSeenAt = now;
+        this.broadcastToAuthorizedVoiceRoomExcept(reqRoom, session.sessionId, {
+          type: "mp_voice_signal",
+          from: session.state.id,
+          fromName: session.state.name,
+          room: reqRoom,
+          kind: "voice_join",
+        });
+        return;
       }
+
+      if (kind === "voice_leave") {
+        if (session.state.voiceRoom !== reqRoom) return;
+        session.state.voiceRoom = null;
+        session.state.voiceScreenSharing = false;
+        session.state.lastSeenAt = now;
+        this.broadcastToAuthorizedVoiceRoomExcept(reqRoom, session.sessionId, {
+          type: "mp_voice_signal",
+          from: session.state.id,
+          fromName: session.state.name,
+          room: reqRoom,
+          kind: "voice_leave",
+        });
+        return;
+      }
+
+      // offer / answer / ice require active authorized membership in reqRoom by both sender and recipient
+      if (session.state.voiceRoom !== reqRoom) return;
+      if (typeof rawEvent.to !== "string" || !rawEvent.to.trim()) return;
+      const target = this.findAuthorizedVoicePeerInRoom(reqRoom, rawEvent.to.trim().slice(0, 32));
+      if (!target || target.sessionId === session.sessionId) return;
+
       session.state.lastSeenAt = now;
-      const msg: MultiplayerServerMessage = {
+      this.deliverToSession(target, {
         type: "mp_voice_signal",
         from: session.state.id,
         fromName: session.state.name,
         room: reqRoom,
         kind,
-        ...(rawEvent.payload !== undefined ? { payload: rawEvent.payload } : {}),
-      };
-      if (typeof rawEvent.to === "string" && rawEvent.to.trim()) {
-        const target = this.findPeerInRoom(reqRoom, rawEvent.to.trim().slice(0, 32));
-        if (target && target.sessionId !== session.sessionId) {
-          this.deliverToSession(target, msg);
-        }
-      } else if (kind === "voice_join" || kind === "voice_leave") {
-        this.broadcastToRoomExcept(reqRoom, session.sessionId, msg);
-      }
+        ...(safePayload !== undefined ? { payload: safePayload } : {}),
+      });
       return;
     }
 
     if (t === "voice_state") {
-      if (!session.state.joined) return;
+      if (!session.state.joined || !this.isSessionWorkerOrAdmin(session)) return;
       const reqRoom = sanitizeMpOptionalId(rawEvent.room, MP_ROOM_ID_RE, null);
-      if (!reqRoom) return;
-      if (session.state.voiceRoom !== reqRoom && session.state.room !== reqRoom) {
-        session.state.voiceRoom = reqRoom;
-      }
+      if (!reqRoom || !AUTHORIZED_OFFICE_ROOMS.has(reqRoom)) return;
+      if (session.state.voiceRoom !== reqRoom) return;
+
       session.state.lastSeenAt = now;
       session.state.voiceMuted = Boolean(rawEvent.muted);
       session.state.voiceDeafened = Boolean(rawEvent.deafened);
       session.state.voiceSpeaking = Boolean(rawEvent.speaking);
       session.state.voiceScreenSharing = Boolean(rawEvent.screenSharing);
-      this.broadcastToRoomExcept(reqRoom, session.sessionId, {
+      this.broadcastToAuthorizedVoiceRoomExcept(reqRoom, session.sessionId, {
         type: "mp_voice_state",
         id: session.state.id,
         name: session.state.name,
@@ -701,13 +947,12 @@ export class MultiplayerHub {
         rawAppObj !== undefined
           ? sanitizeMpAppearance(rawAppObj, session.state.appearance)
           : session.state.appearance;
-      const nextUid = sanitizeMpUid(rawEvent.uid, session.state.uid || "");
       const nextDivision = sanitizeMpDivision(rawEvent.division, session.state.division || "Explorer");
       const nextLevel = sanitizeMpLevel(rawEvent.level, session.state.level || 1);
 
       session.state = {
         ...session.state,
-        uid: nextUid,
+        uid: session.verifiedUid,
         division: nextDivision,
         level: nextLevel,
         name: nextName,
@@ -718,7 +963,7 @@ export class MultiplayerHub {
         this.broadcastLocalExcept(session.sessionId, {
           type: "mp_profile",
           id: session.state.id,
-          ...(nextUid ? { uid: nextUid } : {}),
+          uid: session.verifiedUid,
           name: nextName,
           division: nextDivision,
           level: nextLevel,
@@ -735,10 +980,10 @@ export class MultiplayerHub {
       session.lastChatMs = now;
       session.state.lastSeenAt = now;
       if (session.state.joined) {
-        this.broadcastLocalExcept(session.sessionId, {
+        this.broadcastChatExcept(session, {
           type: "mp_chat",
           id: session.state.id,
-          ...(session.state.uid ? { uid: session.state.uid } : {}),
+          uid: session.verifiedUid,
           name: session.state.name || "Explorer",
           text,
           room: session.state.room,
@@ -769,9 +1014,14 @@ export class MultiplayerHub {
     }
   }
 
-  private pruneStaleHttpSessions(): void {
+  private pruneStaleSessions(): void {
     const now = Date.now();
+    const nowSec = Math.floor(now / 1000);
     for (const [sid, session] of this.sessions.entries()) {
+      if (nowSec >= session.tokenExpSec) {
+        this.destroySession(sid, 4401, "Token expired");
+        continue;
+      }
       if (session.transport === "http" && now - session.lastPollMs > MP_HTTP_SESSION_TTL_MS) {
         this.destroySession(sid);
       }
@@ -793,15 +1043,12 @@ export class MultiplayerHub {
     }
 
     if (session.state.joined) {
-      const leaveRooms = new Set<string>();
-      if (session.state.room) leaveRooms.add(session.state.room);
-      if (session.state.voiceRoom) leaveRooms.add(session.state.voiceRoom);
-      for (const roomId of leaveRooms) {
-        this.broadcastToRoomExcept(roomId, sessionId, {
+      if (session.state.voiceRoom && this.isSessionWorkerOrAdmin(session)) {
+        this.broadcastToAuthorizedVoiceRoomExcept(session.state.voiceRoom, sessionId, {
           type: "mp_voice_signal",
           from: session.state.id,
           fromName: session.state.name,
-          room: roomId,
+          room: session.state.voiceRoom,
           kind: "voice_leave",
         });
       }

@@ -29,17 +29,28 @@ export function computeProximityVoiceVolume(distance, { inRoom = true, sameRoom 
   return Math.max(0, Math.min(1, Math.pow(linear, 1.45)));
 }
 
+const VALID_VOICE_OFFICE_ROOMS = new Set([
+  "c-vaxur-studio",
+  "c-vaxur-ai",
+  "c-vaxur-innova",
+  "c-vaxur-numbers",
+]);
+
 export function createOfficeVoiceManager({
   sendVoiceSignal,
   sendVoiceState,
   getSelfId,
   getSelfName,
   getPeerProximity,
+  canUseVoice,
   isHubOpen,
   onVoiceRoomChange,
   onStateChange,
   onPeerVoiceState,
 } = {}) {
+  function isVoiceAuthorized() {
+    return typeof canUseVoice === "function" ? Boolean(canUseVoice()) : true;
+  }
   let activeRoomId = null;
   let activeOfficeName = "";
   let connected = false;
@@ -606,12 +617,12 @@ export function createOfficeVoiceManager({
     peers.set(peerId, entry);
     updatePeerProximityVolume(peerId, entry);
 
-    if (localStream) {
+    if (isVoiceAuthorized() && localStream) {
       for (const track of localStream.getAudioTracks()) {
         pc.addTrack(track, localStream);
       }
     }
-    if (localScreenStream) {
+    if (isVoiceAuthorized() && localScreenStream) {
       const vTrack = localScreenStream.getVideoTracks()[0];
       if (vTrack && vTrack.readyState === "live") {
         entry.screenSender = pc.addTrack(vTrack, localScreenStream);
@@ -734,7 +745,12 @@ export function createOfficeVoiceManager({
   }
 
   async function startScreenShare() {
-    if (!activeRoomId || !connected) {
+    if (!isVoiceAuthorized()) {
+      screenError = "Acceso restringido a Workers y Admins.";
+      emitState();
+      return false;
+    }
+    if (!activeRoomId || !connected || !VALID_VOICE_OFFICE_ROOMS.has(activeRoomId)) {
       screenError = "Conéctate primero a una sala de voz para compartir pantalla.";
       emitState();
       return false;
@@ -853,7 +869,7 @@ export function createOfficeVoiceManager({
   }
 
   async function joinRoom(roomId, officeName = "", options = {}) {
-    if (!roomId) return;
+    if (!roomId || !VALID_VOICE_OFFICE_ROOMS.has(roomId) || !isVoiceAuthorized()) return;
     const nextHubMode =
       options && typeof options.hubMode === "boolean"
         ? options.hubMode
@@ -968,7 +984,19 @@ export function createOfficeVoiceManager({
   }
 
   async function handleVoiceSignal(msg) {
-    if (!msg || !activeRoomId || !connected || msg.room !== activeRoomId) return;
+    if (!isVoiceAuthorized()) {
+      if (connected) leaveRoom(false);
+      return;
+    }
+    if (
+      !msg ||
+      !activeRoomId ||
+      !VALID_VOICE_OFFICE_ROOMS.has(activeRoomId) ||
+      !connected ||
+      msg.room !== activeRoomId
+    ) {
+      return;
+    }
     const fromId = String(msg.from || "");
     if (!fromId || fromId === getSelfId?.()) return;
     const fromName = typeof msg.fromName === "string" ? msg.fromName : "";

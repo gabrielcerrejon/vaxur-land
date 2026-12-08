@@ -1012,10 +1012,26 @@ const SHARED_OUTLINE_MAT = new THREE.MeshBasicMaterial({
 
 const CORP_MATERIAL_CACHE = new Map();
 
+let SHARED_PHONE_SCREEN_MAT = null;
+function getSharedPhoneScreenMat() {
+  if (!SHARED_PHONE_SCREEN_MAT) {
+    SHARED_PHONE_SCREEN_MAT = new THREE.MeshStandardMaterial({
+      color: 0xdcfce7,
+      emissive: 0x38bdf8,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+      metalness: 0.05,
+    });
+  }
+  return SHARED_PHONE_SCREEN_MAT;
+}
+
 function getCorpMat(hex, { roughness = 0.48, metalness = 0.04, transparent = false, opacity = 1, side = THREE.FrontSide } = {}) {
   const key = `${hex}|${roughness}|${metalness}|${transparent ? 1 : 0}|${opacity}|${side}`;
   let mat = CORP_MATERIAL_CACHE.get(key);
   if (!mat) {
+    // Bound the cache so remote appearance updates cannot leak materials unboundedly
+    if (CORP_MATERIAL_CACHE.size >= 512) CORP_MATERIAL_CACHE.clear();
     mat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(hex),
       roughness,
@@ -2832,13 +2848,7 @@ export function buildCharacterAvatarRig(appearance, options = {}) {
     // =========================================================================
     const handY = -0.295 * H;
     const phoneBodyMat = getCorpMat("#111318", { roughness: 0.3, metalness: 0.48 });
-    const phoneScreenMat = new THREE.MeshStandardMaterial({
-      color: 0xdcfce7,
-      emissive: 0x38bdf8,
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
-      metalness: 0.05,
-    });
+    const phoneScreenMat = getSharedPhoneScreenMat();
     phoneProp = new THREE.Group();
     phoneProp.name = "activityPhoneProp";
     const pChassis = new THREE.Mesh(

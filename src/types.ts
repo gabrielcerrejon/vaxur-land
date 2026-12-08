@@ -406,6 +406,10 @@ export type MultiplayerClientMessage =
       payload?: unknown;
     }
   | {
+      t: "auth";
+      idToken: string;
+    }
+  | {
       t: "voice_state";
       room: string;
       muted: boolean;

@@ -1,4 +1,3 @@
-import { createMeadowWorldEngine } from "./voxel/meadow_engine.js";
 import { PROXIMITY_CHAT_RADIUS } from "./voxel/character_system.js";
 import { createCharacterBuilderController } from "./character_builder.js";
 import { createMultiplayerClient } from "./multiplayer_client.js";
@@ -46,10 +45,12 @@ import {
   subscribeUserRoles,
   unkickUserAsAdmin,
   updateLivePresence,
+  getAuthIdToken,
 } from "./firebase_profile.js";
 
 const urlParams = new URLSearchParams(location.search);
-const isOgCapture = urlParams.get("og") === "1";
+// Login-gate bypass (?og=1) removed for security: never trust URL params for auth.
+const isOgCapture = false;
 if (isOgCapture) {
   document.body.dataset.ogCapture = "1";
 }
@@ -310,6 +311,17 @@ function buildVisitorHeaders(extra = {}) {
   }
   return headers;
 }
+async function buildAuthHeaders(extra = {}) {
+  const headers = buildVisitorHeaders({ "x-meadow-client": "1", ...extra });
+  try {
+    const token = await getAuthIdToken();
+    if (token) headers.Authorization = `Bearer ${token}`;
+  } catch {
+    // unauthenticated: server will reject
+  }
+  return headers;
+}
+
 window.__geminIslandVisitorHeaders = buildVisitorHeaders;
 
 async function parseJsonResponse(res) {
@@ -435,7 +447,7 @@ function enforceVisitorRestrictions({ announce = false } = {}) {
   voiceManager?.leaveRoom?.(false);
   void workspaceUI?.handleSeatChange?.(null);
   if (engine?.isInsideBuilding?.()) {
-    engine.exitCurrentBuilding?.();
+    engine?.exitCurrentBuilding?.();
   }
   const path = String(window.location.pathname || "/").toLowerCase();
   if (
@@ -1050,9 +1062,10 @@ async function reportTrafficIncidentToObserver(incident) {
   if (nowMs - prevMs < 25_000) return;
   lastIncidentSentByVehicle.set(incident.vehicleId, nowMs);
   try {
+    if (!currentUser) return;
     await fetch("/api/traffic-incident", {
       method: "POST",
-      headers: buildVisitorHeaders({
+      headers: await buildAuthHeaders({
         "content-type": "application/json",
         "x-meadow-client": "1",
       }),
@@ -1069,6 +1082,7 @@ async function reportTrafficIncidentToObserver(incident) {
   }
 }
 
+function instantiateEngine(createMeadowWorldEngine) {
 engine = createMeadowWorldEngine(
   worldCanvas,
   {
@@ -1366,8 +1380,10 @@ engine = createMeadowWorldEngine(
   { ogMode: isOgCapture, deferIntro: !isOgCapture },
 );
 
-window.__geminIslandCam = () => engine.getCameraState();
+window.__geminIslandCam = () => engine?.getCameraState?.();
 window.__geminIslandEngine = engine;
+}
+
 
 interactPromptBtn?.addEventListener("click", (e) => {
   e.stopPropagation();
@@ -1403,12 +1419,13 @@ characterBuilder = createCharacterBuilderController({
     engine?.setWalkPerspective?.("third");
   },
   onSolarPrefChange() {},
-  onReplayTour() {
+  async onReplayTour() {
+    if (!(await ensureVirtualWorldLoaded())) return;
     if (engine?.isInsideBuilding?.()) {
-      engine.exitCurrentBuilding?.();
+      engine?.exitCurrentBuilding?.();
     }
     if (engine?.isFirstPerson?.()) {
-      engine.setDragMode?.("pan");
+      engine?.setDragMode?.("pan");
     }
     onboardingTour?.startPlanetTour?.(0);
   },
@@ -1448,6 +1465,7 @@ characterBuilder = createCharacterBuilderController({
 });
 
 voiceManager = createOfficeVoiceManager({
+  canUseVoice: () => isCurrentUserWorkerOrAdmin(),
   sendVoiceSignal: (payload) => mpClient?.sendVoiceSignal?.(payload),
   sendVoiceState: (payload) => mpClient?.sendVoiceState?.(payload),
   getSelfId: () => mpClient?.getSelfId?.(),
@@ -1713,7 +1731,7 @@ function openNpcDialog(npc) {
     try {
       const res = await fetch("/api/npc/chat", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await buildAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({
           npcId: npc.id,
           npcName: npc.name,
@@ -1836,6 +1854,7 @@ async function navigateToCampusZone(officeId, { pushUrl = true } = {}) {
     if (pushUrl) pushCampusRoute("/", { replace: true });
     return;
   }
+  if (!(await ensureVirtualWorldLoaded())) return;
   const currentRoom = engine?.getCurrentRoomId?.() || null;
   if (targetRoom === currentRoom) return;
 
@@ -1945,7 +1964,7 @@ stationController = createVaxurStationController({
   onFocusPillar(buildingId) {
     hoverCard.hidden = true;
     if (engine?.isFirstPerson?.()) {
-      engine.setDragMode("pan");
+      engine?.setDragMode("pan");
     }
     engine?.focusCreationById?.(buildingId);
   },
@@ -2149,8 +2168,9 @@ meetingRoom = createVaxurMeetingRoomController({
   showToast: (msg, ms = 3000) => showToast(msg, ms),
 });
 
-function enterVirtualWorldFromHub({ officeId = null } = {}) {
+async function enterVirtualWorldFromHub({ officeId = null } = {}) {
   if (isOgCapture || serverGateReason) return;
+  if (!(await ensureVirtualWorldLoaded())) return;
   vaxurHub?.close?.({ pushUrl: false });
   hoverCard.hidden = true;
   if (chatWrapEl && currentUser) {
@@ -2323,6 +2343,15 @@ function applyRouteFromLocation(
   if (isOgCapture || !currentUser || !currentProfile) return;
   const normalized = String(rawPath || "/").replace(/\/+$/, "") || "/";
   const parts = normalized.split("/").filter(Boolean);
+  if (
+    !engine &&
+    ["world", "fountain", "parcela", "studio", "ai", "innova", "numbers"].includes(parts[0])
+  ) {
+    void ensureVirtualWorldLoaded().then((e) => {
+      if (e) applyRouteFromLocation(rawPath, rawSearch);
+    });
+    return;
+  }
   suppressRoutePush = true;
   try {
     if (parts[0] === "admin") {
@@ -2934,16 +2963,16 @@ onboardingTour = createOnboardingAndTourController({
   onPreviewSolar() {},
   onFocusTourTarget(focus) {
     if (!engine || !focus) return;
-    if (engine.isInsideBuilding?.()) {
-      engine.exitCurrentBuilding?.();
+    if (engine?.isInsideBuilding?.()) {
+      engine?.exitCurrentBuilding?.();
     }
-    if (engine.isFirstPerson?.()) {
-      engine.setDragMode?.("pan");
+    if (engine?.isFirstPerson?.()) {
+      engine?.setDragMode?.("pan");
     }
     if (focus.creationId) {
-      engine.focusCreationById?.(focus.creationId);
+      engine?.focusCreationById?.(focus.creationId);
     } else if (typeof focus.x === "number" && typeof focus.z === "number") {
-      engine.focusOn?.(focus.x, focus.z, focus.zoom || 1.25);
+      engine?.focusOn?.(focus.x, focus.z, focus.zoom || 1.25);
     }
   },
   onTourVisibilityChange({ gateActive, tourActive }) {
@@ -3028,8 +3057,9 @@ if (isOgCapture) {
       mpClient?.setAuthUser?.(null, null);
       workspaceUI?.setAuthenticatedUser?.(null);
       syncProfileButtonUI(null);
-      if (engine?.isInsideBuilding?.()) engine.exitCurrentBuilding?.();
-      if (engine?.isFirstPerson?.()) engine.setDragMode?.("pan");
+      if (engine?.isInsideBuilding?.()) engine?.exitCurrentBuilding?.();
+      if (engine?.isFirstPerson?.()) engine?.setDragMode?.("pan");
+      suspendVirtualWorld();
       onboardingTour.showLogin();
       return;
     }
@@ -3123,13 +3153,13 @@ if (isOgCapture) {
 }
 
 camPanBtn?.addEventListener("click", () => {
-  engine.setDragMode("pan");
+  engine?.setDragMode("pan");
   camPanBtn.blur();
 });
 
 camWalkBtn?.addEventListener("click", () => {
   hoverCard.hidden = true;
-  if (engine.isFirstPerson()) {
+  if (engine?.isFirstPerson()) {
     camWalkBtn.blur();
     return;
   }
@@ -3139,13 +3169,13 @@ camWalkBtn?.addEventListener("click", () => {
     uiState = "idle";
     syncDockUI();
   }
-  engine.setDragMode("walk");
+  engine?.setDragMode("walk");
   camWalkBtn.blur();
 });
 
 recenterBtn?.addEventListener("click", () => {
-  engine.recenterCamera();
-  engine.setDragMode("pan");
+  engine?.recenterCamera();
+  engine?.setDragMode("pan");
   recenterBtn.blur();
 });
 
@@ -3388,10 +3418,10 @@ window.addEventListener("keydown", (e) => {
     ) {
       return;
     }
-    if (engine.isFirstPerson()) {
+    if (engine?.isFirstPerson()) {
       e.preventDefault();
       hoverCard.hidden = true;
-      engine.setDragMode("pan");
+      engine?.setDragMode("pan");
     }
   }
 });
@@ -3403,8 +3433,9 @@ worldCanvas.addEventListener("pointerleave", () => {
 async function refreshLiveFeeds() {
   if (isStaticHostingMode) return;
   try {
+    if (!currentUser) return;
     const res = await fetch("/api/feeds", {
-      headers: { accept: "application/json" },
+      headers: await buildAuthHeaders(),
     });
     if (res.status === 404 || res.status === 405) {
       isStaticHostingMode = true;
@@ -3417,7 +3448,7 @@ async function refreshLiveFeeds() {
       return;
     }
     if (data?.ok && data.feeds) {
-      engine.applyLiveFeeds(data.feeds);
+      engine?.applyLiveFeeds(data.feeds);
     }
   } catch {
     // ignore transient feed errors
@@ -3427,8 +3458,9 @@ async function refreshLiveFeeds() {
 async function refreshDailyEligibility() {
   if (isStaticHostingMode || isOgCapture) return;
   try {
+    if (!currentUser) return;
     const res = await fetch("/api/world", {
-      headers: buildVisitorHeaders(),
+      headers: await buildAuthHeaders(),
     });
     if (res.status === 404 || res.status === 405) {
       isStaticHostingMode = true;
@@ -3439,7 +3471,7 @@ async function refreshDailyEligibility() {
     if (!latest || !Array.isArray(latest.creations)) return;
     if (latest?.visitorToken) storeVisitorToken(latest.visitorToken);
     worldData = filterAllowedCampusWorld(latest);
-    engine.applyWorldSnapshot(worldData);
+    engine?.applyWorldSnapshot(worldData);
   } catch {
     // ignore transient network errors
   }
@@ -3458,7 +3490,7 @@ function handleWorldMessage(msg) {
       ...msg.world,
       myCreationId,
     });
-    engine.applyWorldSnapshot(worldData);
+    engine?.applyWorldSnapshot(worldData);
     refreshLiveFeeds();
   }
 }
@@ -3612,7 +3644,7 @@ async function fetchInitialWorldWithRetry() {
   for (let attempt = 0; attempt <= retryDelaysMs.length; attempt++) {
     try {
       const res = await fetch("/api/world", {
-        headers: buildVisitorHeaders(),
+        headers: await buildAuthHeaders(),
         cache: "no-store",
       });
       if (res.status === 404 || res.status === 405) {
@@ -3639,11 +3671,12 @@ async function fetchInitialWorldWithRetry() {
 }
 
 async function initWorld() {
+  if (!engine || !currentUser) return;
   const loaded = await fetchInitialWorldWithRetry();
   if (loaded) {
     worldData = filterAllowedCampusWorld(loaded);
     if (worldData?.visitorToken) storeVisitorToken(worldData.visitorToken);
-    engine.applyWorldSnapshot(worldData);
+    engine?.applyWorldSnapshot(worldData);
     if (!isOgCapture) {
       uiState = "idle";
       syncDockUI();
@@ -3654,10 +3687,59 @@ async function initWorld() {
   }
 
   refreshLiveFeeds();
-  if (!isOgCapture) {
-    setInterval(refreshLiveFeeds, 90_000);
-    setInterval(refreshDailyEligibility, 10 * 60_000);
-  }
+  clearWorldTimers();
+  worldTimers.push(setInterval(refreshLiveFeeds, 90_000));
+  worldTimers.push(setInterval(refreshDailyEligibility, 10 * 60_000));
 }
 
-initWorld();
+const worldTimers = [];
+function clearWorldTimers() {
+  while (worldTimers.length) clearInterval(worldTimers.pop());
+}
+
+let worldLoadPromise = null;
+/** Lazy-loads the 3D engine. Only for authenticated, admitted users. */
+async function ensureVirtualWorldLoaded() {
+  if (!currentUser || !currentProfile || serverGateReason) return null;
+  if (engine) return engine;
+  if (!worldLoadPromise) {
+    worldLoadPromise = (async () => {
+      if (zoneLoaderEl) {
+        zoneLoaderEl.hidden = false;
+        zoneLoaderEl.classList.add("is-visible");
+      }
+      try {
+        const mod = await import("./voxel/meadow_engine.js");
+        if (!currentUser || !currentProfile) return null;
+        instantiateEngine(mod.createMeadowWorldEngine);
+        document.body.dataset.worldLoaded = "1";
+        if (currentProfile.appearance) engine?.setLocalAppearance?.(currentProfile.appearance);
+        engine?.setWalkPerspective?.("third");
+        try {
+          engine?.syncMultiplayerWelcome?.(mpClient?.getKnownPeers?.() || []);
+        } catch {
+          // ignore
+        }
+        await initWorld();
+        return engine;
+      } finally {
+        if (zoneLoaderEl) {
+          zoneLoaderEl.hidden = true;
+          zoneLoaderEl.classList.remove("is-visible");
+        }
+        worldLoadPromise = null;
+      }
+    })();
+  }
+  return worldLoadPromise;
+}
+
+function suspendVirtualWorld() {
+  clearWorldTimers();
+  delete document.body.dataset.worldLoaded;
+  try {
+    engine?.syncMultiplayerWelcome?.([]);
+  } catch {
+    // ignore
+  }
+}

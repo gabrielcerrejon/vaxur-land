@@ -3166,6 +3166,13 @@ export function createVaxurHubController({
         return;
       }
       if (act === "voice-join") {
+        if (!isAuthorizedFn?.()) {
+          showToast?.(
+            "Acceso restringido · Solicita el rol WORKER a Dirección para acceder a los canales de voz.",
+            3400,
+          );
+          return;
+        }
         const offId = actionEl.dataset.officeId;
         if (offId) {
           activeSpaceId = offId;
